@@ -1,0 +1,78 @@
+{
+  "name": "Exfol",
+  "scopeName": "source.exfol",
+  "patterns": [
+    {
+      "name": "comment.line.number-sign.exfol",
+      "begin": "#",
+      "end": "$"
+    },
+    {
+      "name": "string.quoted.double.exfol",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.exfol",
+          "match": "\\\\[\"\\\\nrt]"
+        },
+        {
+          "name": "invalid.illegal.escape.exfol",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "variable.parameter.exfol",
+      "match": "\\?[A-Za-z_][A-Za-z0-9_]*\\b"
+    },
+    {
+      "name": "constant.language.boolean.exfol",
+      "match": "\\b(?:true|false)\\b"
+    },
+    {
+      "name": "keyword.declaration.exfol",
+      "match": "\\b(?:empty|new)\\b"
+    },
+    {
+      "name": "keyword.operator.word.exfol",
+      "match": "\\b(?:if|unless|then|else|converse)\\b"
+    },
+    {
+      "name": "invalid.illegal.unsupported.exfol",
+      "match": "\\bfunction\\b"
+    },
+    {
+      "name": "entity.name.namespace.exfol",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\{)"
+    },
+    {
+      "name": "entity.name.function.exfol",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*=\\s*(?!>))"
+    },
+    {
+      "name": "constant.numeric.integer.exfol",
+      "match": "(?<![\\w?])-?[0-9]+\\b"
+    },
+    {
+      "name": "keyword.operator.association.exfol",
+      "match": "=>|="
+    },
+    {
+      "name": "punctuation.separator.exfol",
+      "match": "[;,.]"
+    },
+    {
+      "name": "punctuation.section.exfol",
+      "match": "[{}\\[\\]()]"
+    },
+    {
+      "name": "variable.other.exfol",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+    },
+    {
+      "name": "invalid.illegal.symbol.exfol",
+      "match": "[:@]"
+    }
+  ]
+}

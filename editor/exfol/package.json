@@ -1,0 +1,35 @@
+{
+  "name": "exfol",
+  "displayName": "Exfol",
+  "description": "Syntax highlighting for the experimental Exfol relational language.",
+  "version": "0.1.0",
+  "publisher": "exfol-local",
+  "engines": {
+    "vscode": "^1.96.2"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "exfol",
+        "aliases": [
+          "Exfol",
+          "exfol"
+        ],
+        "extensions": [
+          ".exfol"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "exfol",
+        "scopeName": "source.exfol",
+        "path": "./syntaxes/exfol.tmLanguage.json"
+      }
+    ]
+  }
+}

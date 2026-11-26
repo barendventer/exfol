@@ -1,0 +1,2 @@
+forward = { "a" => 1; "b" => 1; "c" => 2 }
+main = (converse forward)(1)

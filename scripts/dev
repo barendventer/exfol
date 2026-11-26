@@ -16,6 +16,8 @@ Usage: ./scripts/dev TASK [arguments...]
   check    Run the Nix package checks
   docs     Generate Haddock documentation
   repl     Open GHCi for the library
+  parse    Parse an Exfol source file (no evaluation)
+  eval     Evaluate FILE and print EXIT_NAME (default: main)
   editor   Open pinned VS Code with Haskell, Nix, and Codex extensions
   lock     Generate/update lock metadata for the pinned inputs
 HELP
@@ -23,7 +25,7 @@ HELP
   lock) exec nix flake lock "path:$project_root" "$@" ;;
   check) exec nix flake check "path:$project_root" "$@" ;;
   shell) exec nix develop "path:$project_root" "$@" ;;
-  build|test|doctest|docs|repl|editor) ;;
+  build|test|doctest|docs|repl|parse|eval|editor) ;;
   *) printf 'Unknown task: %s\nRun ./scripts/dev help\n' "$task" >&2; exit 2 ;;
 esac
 if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
@@ -36,8 +38,10 @@ fi
 case "$task" in
   build) exec cabal build all --offline "$@" ;;
   test) exec cabal test all --offline --test-show-details=direct "$@" ;;
-  doctest) exec doctest -isrc src/Exfol/Core.hs "$@" ;;
+  doctest) exec doctest -isrc src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Fresh.hs "$@" ;;
   docs) exec cabal haddock all --offline "$@" ;;
+  eval) exec cabal run exe:exfol --offline -- eval "$@" ;;
+  parse) exec cabal run exe:exfol --offline -- parse "$@" ;;
   repl) exec cabal repl lib:exfol --offline "$@" ;;
   editor)
     # Isolate the editor process so an existing VS Code instance cannot replace

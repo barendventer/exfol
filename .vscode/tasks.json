@@ -104,6 +104,40 @@
         "reveal": "always",
         "panel": "dedicated"
       }
+    },
+    {
+      "label": "Exfol: Parse current file",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/dev",
+      "args": [
+        "parse",
+        "${file}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Exfol: Evaluate current file (main)",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/dev",
+      "args": [
+        "eval",
+        "${file}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
     }
   ]
 }

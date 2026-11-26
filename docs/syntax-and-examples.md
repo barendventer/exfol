@@ -1,9 +1,39 @@
-# Syntax proposal and semantic examples
+# Syntax and semantic examples
 
-Status: a first proposal for discussion, not an accepted grammar or implementation.
-These examples are semantic test cases for the initial interpreter.
+A parser implements the syntax slice described below. Examples state intended
+semantics; [the evaluator](evaluation.md) implements a finite/cofinite slice with
+checked definitions. General symbolic constraints remain planned. Complete parsable
+fixtures are in `examples/*.exfol`, tested by the parser suite. Mathematical laws,
+lookup observations, and set-builder notation in this document are explanatory,
+not standalone source programs.
 
-## Proposed distinctions
+## Parser contract
+
+- Source files contain ordinary definitions, `empty` declarations/assertions, and
+  named module blocks. Definitions need no separator; an optional semicolon may
+  follow one. Whitespace, including newlines, separates tokens; `#` starts a line
+  comment. A bare lookup is an expression, not a file-level declaration.
+- Relation entries use `=>` and are separated by semicolons, with an optional
+  trailing semicolon. Tuples use comma-separated elements; `[]` and `{}` are valid.
+- Identifiers start with an ASCII letter or underscore and continue with ASCII
+  letters, digits, or underscores. Qualified names use dots. Parameters have an
+  adjacent `?` prefix; a parameter cannot use a reserved keyword.
+- Integers use ASCII decimal digits with an optional leading minus. Strings use
+  double quotes with escapes for quote, backslash, newline, carriage return, and
+  tab (`\"`, `\\`, `\n`, `\r`, `\t`). Raw line breaks and other escapes are rejected.
+- From tightest to loosest: postfix single-input calls, prefix `if`/`unless`/
+  `converse`, left-associative `then`, left-associative `else`. Parentheses override
+  grouping. Calls take one expression; multiple inputs use a tuple, as in
+  `and([true, false])`. Chained calls such as `curried(a)(b)` are supported.
+- Parsing consumes the complete input and reports filename, line, and column on
+  failure. Source ranges are retained in the syntax tree. Name resolution,
+  capture validation, fresh-tag allocation, empty assertions,
+  and constraint solving are separate passes.
+- `function` is reserved but has no declaration grammar yet. Quotation,
+  quasiquotation, imports/exports, `let`, and explicit constraint syntax are not
+  implemented. Symbolic builders use ordinary relation syntax, not special forms.
+
+## Syntax forms
 
 ```text
 "ready"                         # textual label, equal by contents
@@ -28,9 +58,10 @@ names. There is no colon-prefixed literal-symbol syntax in the first pass: use
 strings for textual labels and declared `new` tags for constructor identity.
 
 Relation literals list associations as a mathematical set, not as ordered fallback
-clauses. For the initial literal fragment, reject overlapping symbolic input
-patterns within one literal until their interaction is specified; use explicit
-`else` to express precedence. Semicolons separate associations. The
+clauses. Ground entries with the same input contribute all their outputs. The
+evaluator also accepts a symbolic identity row alongside ground entries, combining
+them as a set. Other symbolic patterns remain unsupported; their general overlap
+analysis is planned. Use explicit `else` to express precedence. Semicolons separate associations. The
 `function` declaration syntax remains undecided. Empty declarations are specified
 below; other syntax remains provisional.
 
@@ -53,10 +84,9 @@ bad = { "a" => "b" } then { "c" => "d" }     # unlabelled empty result
 empty bad = { "a" => "b" }                   # false assertion
 ```
 
-The earlier spelling `no = empty` is also not an accepted empty declaration.
-
 An unproved assertion receives a terminating diagnostic, not acceptance as proved.
-`yes` and `no` are prelude relations, distinct from literal booleans.
+`yes` and `no` are proposed prelude relations, distinct from literal booleans.
+Declare them explicitly as above; the evaluator does not load a prelude.
 
 ## Symbolic builders and module tags
 
@@ -103,7 +133,7 @@ and = {
 }
 ```
 
-These are lookup observations, not standalone definitions. Binding a failed
+The calls below are lookup observations, not standalone definitions. Binding a failed
 lookup as an ordinary definition would be a static error.
 
 Expected observations:
@@ -196,9 +226,9 @@ U then (unless P)             # expected { "c" => "c" }
 ```
 
 This composition denotes identity on `dom(U) \\ dom(P)`. Test that `"c"` succeeds,
-`"a"` fails, and values outside U fail. Complement against global identity requires
-symbolic exclusions and a decidable supported pattern fragment before it can be
-promised. Do not implement negation by an unbounded search for failure.
+`"a"` fails, and values outside U fail. The evaluator supports global complement for finite tables and finite
+modifications of identity. General symbolic complement still requires a decidable
+exclusion fragment. Do not implement negation by an unbounded search for failure.
 
 Also test the separation between acceptance and literal truth:
 
@@ -247,8 +277,8 @@ s = { "b" => "answer"; "c" => "answer" }
 
 Expected: `r then s` contains exactly `"a" => "answer"`. The failed intermediate
 match contributes nothing, and duplicate successful paths do not duplicate an
-association. Lookup's concrete result protocol for multiple outputs is open;
-the semantic test checks the set of outputs.
+association. The library returns a list of distinct output values; the CLI prints each
+alternative on its own line. The semantic test checks the set of outputs.
 
 ## Constrained parameters
 
@@ -309,7 +339,6 @@ promising a concrete witness for every supported diagnostic.
 
 ## Relation reversal
 
-
 `converse` is a provisional prefix operator that swaps inputs and outputs:
 
 ```text
@@ -342,9 +371,9 @@ The symbolic output parameter describes every possible original input. It must
 retain its binding scope even though lookup does not determine a concrete value
 for it. The result is not an undefined name, a fresh atom, or one arbitrarily
 chosen value. Its lookup/enumeration interface remains to be designed, with
-analyzer termination required. Thus reversal extends the initial restriction to
-input-determined outputs from the earlier proposal. Parameters now have constrained
-logical-variable semantics throughout. Reversing identity still yields identity.
+analyzer termination required. Parameters have constrained logical-variable
+semantics, including when they occur only in outputs. Reversing identity yields
+identity.
 
 ## A defined symbolic recursion step
 

@@ -3,6 +3,7 @@
     "haskell.haskell",
     "justusadam.language-haskell",
     "jnoortheen.nix-ide",
-    "openai.chatgpt"
+    "openai.chatgpt",
+    "exfol-local.exfol"
   ]
 }

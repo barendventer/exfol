@@ -2,6 +2,14 @@
 
 ## Accepted direction
 
+- Provide general compile-time equality assertions between terms, beyond the
+  empty-relation assertion. Concrete syntax is open (a candidate is
+  `assert left == right`). Assertions verify equality, not merely whether adding
+  an equality constraint would be satisfiable. Required checks terminate; false
+  or unproved assertions must not pass. Equality must respect nominal tags,
+  binding/alpha-equivalence, and extensional relations within the supported
+  decidable fragment. Quantification over unresolved parameters remains to be
+  specified. This mechanism is planned, not implemented by the current parser.
 - Represent free-variable occurrences by logical IDs and their joint context by
   recursive constraint formulas. Finite candidate restrictions and residual
   constraints can be nested for mixed cases; enumeration is a capability, not a
@@ -69,7 +77,7 @@
 - `empty name` declares a name for the empty relation. `empty name = expr`
   requires static proof that expr is empty, not merely permission for possible
   emptiness. An ordinary definition yielding empty is a static error, including
-  `no = empty`. Unproved assertions must produce a terminating diagnostic.
+  `no = {}`. Unproved assertions must produce a terminating diagnostic.
 - Provide `unless f` as a primitive domain-complement test and `if f` as its
   redundant positive counterpart. Both return the unchanged input on success:
   `if f` is defined exactly on `dom(f)`; `unless f` exactly outside it.
@@ -146,5 +154,5 @@ Proceed with the small core and syntax examples. Keep runtime capabilities
 explicit, add symbolic forms with specified semantics, and do not promise that
 future effects or evaluators leave all analysis guarantees unchanged.
 
-See the [roadmap](roadmap.md), [syntax proposal](syntax-and-examples.md), and
+See the [roadmap](roadmap.md), [syntax reference](syntax-and-examples.md), and
 [open questions](open-questions.md).

@@ -1,7 +1,9 @@
 # Developing the prototype
 
-The review-stage library defines representation only: no parser, solver, relation
-operations, or evaluator is implemented. Start with [Exfol.Core](../src/Exfol/Core.hs).
+The library provides core representations, a source-located surface syntax tree,
+and a parser/evaluator for finite relations and finite modifications of identity.
+General symbolic constraint solving remains planned. Start with
+[Exfol.Evaluator](../src/Exfol/Evaluator.hs) and [evaluation documentation](evaluation.md).
 Constructor comments describe invariants not yet enforced by smart constructors.
 
 ## Nix environment
@@ -12,7 +14,6 @@ package set. A global GHC installation is not required. This is a Cabal project,
 so HLS can discover the library without a separate `hie.yaml`.
 
 ```sh
-nix flake lock
 nix develop
 cabal test all --offline --test-show-details=direct
 cabal haddock
@@ -23,21 +24,39 @@ Outside the shell, `nix build` builds the package and runs its tests.
 converted with `callCabal2nix`, which uses import-from-derivation.
 For an untracked working copy, use `nix develop path:.` / `nix build path:.`, or
 stage the project files before using Git-backed flake commands: Git flakes omit
-untracked files. Commit the generated lock file when available.
+untracked files. The checked-in `flake.lock` records the pinned dependencies.
 
 Run just the executable documentation examples in the developer shell:
 
 ```sh
-doctest -isrc src/Exfol/Core.hs
+doctest -isrc src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Fresh.hs
 ```
 
-The `documentation` Cabal test suite runs these same doctests. The `core-tests`
-suite checks representation-level distinctions, not yet Exfol's relational laws.
-Those laws need executable operations before they can be meaningfully tested.
+The `documentation` Cabal test suite runs these same doctests. The `parser-tests`
+suite uses Hspec to check grouping, malformed syntax, locations, and all example files. The `core-tests`
+suite checks representation-level distinctions. `evaluator-tests` checks eager
+operations and errors, including exhaustive small-relation reference comparisons.
+The `integration-tests` suite invokes the built `exfol` executable as a subprocess
+against `.exfol` files, checking exact successful stdout, diagnostic fragments,
+exit status, and absence of partial output on failure. Cabal supplies the executable
+through an internal build-tool dependency; Nix's direct Setup runner supplies the
+fresh build path via `EXFOL_TEST_EXECUTABLE`. No separately installed Exfol is needed.
+Golden fixtures live in `test/integration/` and are included in source distributions.
+Each process has a timeout. Run just this suite inside `nix develop` with
+`cabal test integration-tests --offline --test-show-details=direct`.
+
+All regression suites use Hspec; executable documentation remains in the
+separate doctest suite. To filter an individual suite inside `nix develop`, run:
+
+```sh
+cabal test evaluator-tests --offline --test-show-details=direct --test-options='--match converse'
+```
 
 ## Common tasks and VS Code
 
-The launcher works from any directory and enters the pinned Nix shell when needed:
+Run these commands from the repository root. When invoked by its absolute path,
+the launcher also works from other directories; it resolves paths relative to the
+repository and enters the pinned Nix shell when needed:
 
 ```sh
 ./scripts/dev shell
@@ -46,11 +65,13 @@ The launcher works from any directory and enters the pinned Nix shell when neede
 ./scripts/dev doctest
 ./scripts/dev docs
 ./scripts/dev repl
+./scripts/dev parse examples/booleans.exfol
+./scripts/dev eval examples/evaluation.exfol
 ./scripts/dev check
 ./scripts/dev editor
 ```
 
-`./scripts/dev lock` generates the lock metadata. These commands use a `path:`
+`./scripts/dev lock` regenerates lock metadata when updating the pinned inputs. These commands use a `path:`
 flake reference so new, untracked source files are included. Both the shell and
 editor are built from the pinned package set. VS Code is proprietary; the flake
 explicitly permits unfree packages for this project environment.
@@ -61,6 +82,13 @@ settings select the HLS on PATH rather than letting the extension download a
 separate toolchain. VS Code tasks mirror the launcher commands; use **Terminal →
 Run Build Task** or **Terminal → Run Task** for tests, doctests, Nix checks,
 documentation, or the REPL.
+
+The local extension in `editor/exfol` registers `.exfol` files with TextMate
+highlighting, comments, brackets, and automatic pair insertion. It is included in
+the managed editor; rebuild/relaunch `./scripts/dev editor` to pick up grammar
+changes. It provides syntax coloring, not Exfol completion, diagnostics, or a
+language server. `nix flake check` tests token scopes with VS Code's actual
+TextMate/Oniguruma engines and tokenizes every example file.
 
 The editor is also available as `nix build path:.#editor`. Codex is pinned in
 `nix/codex-extension.nix` to version `26.51120.50957`, with independently fetched
@@ -93,12 +121,12 @@ package explicitly decompresses it before unzipping, retaining the original
 verified download hash. Its decoded ZIP passed a full member integrity check and
 its manifest identifies the expected extension and version.
 
-`flake.lock` now records the pinned input. Nix was found in the store even though
-it is absent from the authoring shell's PATH. Other platforms, graphical editor
-launch, Codex authentication, and HLS operation have not been verified. The full
-Haskell developer shell and test suites have not yet been validated through Nix.
-Shell syntax, task/settings JSON, launcher help/error handling, and host GHC source
-checking passed; no passing doctest run is claimed.
+`flake.lock` records the pinned input. The Nix package build passes core tests,
+parser/evaluator and CLI integration tests, and doctests. The highlighting test passes using VS Code's actual
+TextMate/Oniguruma engines. Other platforms, graphical editor launch, Codex
+authentication, and HLS operation have not been verified. Interactive developer-shell
+validation remains outstanding. Shell syntax, task/settings JSON, and launcher
+help/error handling also pass their checks.
 
 Licensing and distribution metadata are not selected yet. `cabal check` reports
 release metadata issues; this repository is a local experiment, not a release.

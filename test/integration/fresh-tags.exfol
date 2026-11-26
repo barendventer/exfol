@@ -1,0 +1,5 @@
+A { tag = new }
+B { tag = new }
+alias = A.tag
+forward = { A.tag => 1; B.tag => 2 }
+main = [forward(alias), forward(B.tag)]

@@ -2,7 +2,7 @@
 
 These notes record questions and candidate solutions, not additional language
 commitments except where explicitly identified as accepted. Examples follow the
-[syntax proposal](syntax-and-examples.md); mathematical laws and set-builder
+[syntax reference](syntax-and-examples.md); mathematical laws and set-builder
 notation are marked separately. The grammar is not yet final.
 The agreed relational core is summarized in [the README](../README.md).
 The [implementation roadmap](roadmap.md) records the planned phases.
@@ -49,7 +49,8 @@ Open questions:
   expressions are themselves values?
 - Which canonical binding representation implements the accepted single symbolic
   association, and which further symbolic patterns are supported?
-- How are restricted identities constructed from definitions?
+- `if f` constructs identity restricted to the domain of f in the supported
+  evaluator fragment. Which richer symbolic domains can remain decidable?
 - Can identity also serve as a unit type? Being a unit for composition alone
   does not establish the usual unit-type property of having one inhabitant.
 
@@ -117,7 +118,7 @@ requires a choice of objects, morphisms, products, and equality.
 
 ```text
 empty p
-q = { "a" => no }
+q = { "a" => {} }
 ```
 
 Lookup at `"a"` fails in p, but succeeds with an empty relation as its value in q.
@@ -134,7 +135,7 @@ Represent a function returning relations using an outer-domain relation plus
 flattened edges:
 
 ```text
-f = { "a" => no; "b" => { "c" => "d" } }
+f = { "a" => {}; "b" => { "c" => "d" } }
 
 # Outer domain encoded as a restricted identity:
 Outer = { "a" => "a"; "b" => "b" }

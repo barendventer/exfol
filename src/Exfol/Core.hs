@@ -29,6 +29,7 @@ module Exfol.Core
   , isExplicitlyInconsistent
   ) where
 
+import qualified Data.UUID as UUID
 import qualified Data.Set as Set
 import qualified Numeric.Natural as Natural
 
@@ -37,12 +38,11 @@ import qualified Numeric.Natural as Natural
 newtype VariableId = VariableId Natural.Natural
   deriving (Eq, Ord, Show)
 
--- | Opaque nominal identity, not a spelling or a public allocation algorithm.
--- A future allocator must guarantee distinct declaration identities across modules.
--- The two components reserve an allocation namespace and a local identity.
--- This representation alone does not guarantee global uniqueness.
+-- | Nominal identity supplied by an allocator, independent of source spelling.
+-- UUID generation is injected by the evaluator; constructing this wrapper alone
+-- does not establish freshness. Identity is preserved through aliases/imports.
 data TagId where
-  TagId :: Natural.Natural -> Natural.Natural -> TagId
+  TagId :: UUID.UUID -> TagId
   deriving (Eq, Ord, Show)
 
 -- | A lexical binding reference, separate from a tag or a relation's contents.
@@ -68,6 +68,13 @@ data Term where
 -- Variables outside the binder set refer to an enclosing lexical context.
 -- Later scope validation must reject dangling references and freshen local binders
 -- when rules are combined. Output-only binders are permitted.
+--
+-- WARNING: this exported review-stage constructor permits invalid binder sets.
+-- Producers/transformations must not treat the field as automatically validated.
+-- Replace raw construction with scope-safe or validated construction before those
+-- operations are implemented. Occurrence traversal must cover constraints and
+-- nested binders as well as input/output; occurrences alone cannot distinguish a
+-- local binder from an outer capture. Prefer correctness to cached bookkeeping.
 data Association where
   Association ::
     { boundVariables :: Set.Set VariableId

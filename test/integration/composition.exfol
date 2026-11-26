@@ -1,0 +1,3 @@
+yes = { ?x => ?x }
+not = { true => false; false => true }
+main = [(not then not)(true), (not else yes)(false)]

@@ -2,14 +2,19 @@
 
 This roadmap starts with a small boolean demo and grows only after the relational
 semantics are explicit. Syntax in these notes is illustrative. The phases below
-are planned work, not implemented features.
+track the design milestones; some finite-fragment work is already implemented,
+as summarized below. Remaining generalizations are planned.
 
 Implement the initial prototype in Haskell with Nix-provided GHC/Cabal and HLS,
 GADTs where appropriate, qualified imports, documented algorithms, and executable
 doctests. Provide a reproducible developer environment and build/test entry points;
 include `vscodeWithExtensions` packaging and common-task launch scripts. See the
 [implementation approach](implementation-approach.md) for teaching, testing, and
-tooling expectations. Begin with a directly testable core API before the parser.
+tooling expectations. The source-located parser and example fixtures are implemented; the core solver
+remains planned. A finite/cofinite evaluator implements eager relation operations
+and named exits, with injectable UUID allocation for `new`; see
+[evaluation support](evaluation.md). See the parser contract in
+[syntax and examples](syntax-and-examples.md).
 
 Hard constraint for every phase: the static analyzer terminates on every input.
 Definitions cannot execute recursion; symbolic recursive expressions are data.
@@ -43,7 +48,23 @@ composition, and equality results.
 
 ## 2. Add symbolic associations and identity
 
-The first review skeleton is in `src/Exfol/Core.hs`: GADT terms and recursive
+Binder-safety milestone for the general Core representation: the current raw `Association` permits incorrect binder
+sets. Before implementing producers or transformations (substitution, composition,
+overlay, reversal, and normalization), replace unchecked construction with a
+scope-safe representation or a validated, encapsulated construction API. Prefer
+deriving redundant occurrence information rather than caching it independently.
+Traversal must include input, output, and constraints, respect nested binders, and
+distinguish local parameters from captures; simply binding all encountered IDs
+would change lexical meaning. Cover dangling references, accidental capture,
+freshening, output-only parameters, and variables appearing only in constraints.
+Unused local binders are not automatically dangling references; specify whether
+they are allowed or normalized away. Correctness takes priority over traversal
+cost until measurements demonstrate a problem.
+
+The evaluator already uses a private canonical representation for its finite/identity
+fragment; this milestone concerns extending the general symbolic Core safely.
+
+The representation skeleton is in `src/Exfol/Core.hs`: GADT terms and recursive
 constraint formulas, shared solution spaces, and separate diagnostic provenance.
 It is representation only, not an implemented solver or normalized relation API.
 See [development instructions](development.md) for the Nix environment and checks.
@@ -101,7 +122,8 @@ preserves those relations; overlay examples obey input-domain precedence.
   rather than literal boolean results, `else` as OR and `then` as AND on this
   fragment, and complement initially relative to an explicit finite universe.
   Test successful returns of literal false and symbolic requests separately from
-  lookup failure. Global complement awaits decidable symbolic exclusion rules.
+  lookup failure. Global complement works for finite tables and finite modifications of identity;
+  general symbolic complement awaits decidable exclusion rules.
 - Implement `unless` as domain complement and provide redundant `if` as the
   positive domain guard, equivalent to double `unless`. Cover guard-preserving
   input behavior, ordinary fallback, and complementary guarded branches for
@@ -137,6 +159,73 @@ preserves those relations; overlay examples obey input-domain precedence.
 
 Completion criterion: the demo explains both successful compositions and static
 errors without requiring separately declared value-classifying types.
+
+## 3a. Add general equality assertions
+
+- Design an explicit compile-time declaration for asserting equality of two terms,
+  provisionally `assert left == right`. Select punctuation and declaration
+  boundaries before adding it to the parser; this syntax is not implemented.
+- Assertions check an existing equality rather than add a constraint or choose
+  substitutions that make it true. For unresolved variables, specify whether the
+  assertion quantifies over all assignments admitted by the current context;
+  do not silently interpret it as existential satisfiability.
+- Define equality for supported values: literal equality, nominal identity for
+  fresh tags, alpha-equivalence for bound parameters, and extensional equality for
+  relations. Structural AST equality or matching hashes alone cannot establish
+  arbitrary relational equality. Implement a terminating supported fragment first.
+- Relate `empty name = expr` to checking equality with the empty relation, while
+  preserving its declaration role. Keep failed lookup distinct from a successfully
+  returned empty relation; specify how failed assertion operands are diagnosed.
+- Report unequal terms with useful differences or a distinguishing association
+  where available. Report unsupported/undetermined comparisons as unproved
+  assertions, not successes. Provenance may enrich diagnostics without changing
+  equality or acceptance. Every assertion check must terminate.
+- Use assertions in example programs to state relational laws, expected results,
+  and alpha-equivalence cases as their supporting operations are implemented.
+  Include false assertions and unsupported comparisons as diagnostic tests.
+
+Completion criterion: source programs can check supported equalities without
+altering the terms or refining their solution spaces, and false or unproved
+assertions receive terminating diagnostics. Assertion syntax, variable semantics,
+and supported equality decisions are documented.
+
+## 3b. Add unbiased union and relational comprehensions
+
+- Add set union of associations, without `else`'s input-domain precedence.
+  Overlapping inputs retain all distinct outputs, so union need not preserve
+  functionality. Deduplicate associations according to the supported equality
+  rules. Choose concrete syntax and precedence before extending the parser.
+- Design relational comprehension syntax for matching associations from source
+  relations, imposing constraints, and constructing output associations. SQL-like
+  `from`/`where`/`select` is a starting proposal, not an implemented grammar.
+- Specify lexical scope for introduced variables, outer captures, and repeated
+  variable occurrences. Preserve correlated assignments across source matches;
+  avoid independent per-variable candidate sets.
+- Demonstrate `then`, intersection, projection/rearrangement, and parallel
+  composition as comprehensions. For example, the following schematic query
+  denotes `f then g`:
+
+  ```text
+  from x => y in f
+  from y => z in g
+  select x => z
+  ```
+
+- Evaluate comprehensions into inspectable relations at compile time, with set
+  semantics and the existing checked-empty-definition rules. Start with finite
+  sources and supported symbolic constraints; establish terminating algorithms
+  before expanding the accepted fragment.
+- Investigate correlated existence/absence tests separately. Association
+  difference tests absence of an entire pair, unlike `unless`, which tests domain
+  absence. Do not assume unrestricted correlated negation is already supported.
+- Add source examples, parser tests, highlighting, and semantic tests alongside
+  each implemented syntax form. Keep SQL-style NULL, bags, ordering, aggregation,
+  and recursive queries outside this milestone.
+
+Completion criterion: examples distinguish union from overlay and construct the
+listed derived operations through comprehensions, preserving correlations and
+duplicate elimination. Required analysis terminates; syntax and support limits
+are documented explicitly.
 
 ## 4. Normalize and optionally content-address definitions
 

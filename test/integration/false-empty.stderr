@@ -1,0 +1,2 @@
+test/integration/false-empty.exfol:1:14:
+An empty assertion requires an empty relation value

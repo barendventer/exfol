@@ -1,0 +1,2 @@
+test/integration/wrong-domain.exfol:2:8:
+Definition has no result (lookup outside the domain)

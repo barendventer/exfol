@@ -1,17 +1,34 @@
 # Exfol contributor guidance
 
 Read `docs/requirements.md`, `docs/roadmap.md`, and `docs/implementation-approach.md`
-before changing semantics. `docs/syntax-and-examples.md` is a proposal and semantic
-example collection, not an implemented grammar. The current Haskell core is a
-representation skeleton, not a solver or interpreter.
+before changing semantics. `docs/syntax-and-examples.md` documents the implemented parser slice
+and intended semantic examples. The general Core is a representation skeleton;
+the separate Evaluator implements finite/cofinite relation operations and checked
+definitions. Read docs/evaluation.md for its exact support boundary.
 
 ## Implementation style
 
+- Keep documentation current; delete superseded descriptions and leave historical
+  evolution to Git history. Clearly distinguish implemented behavior from plans.
+- Favor correctness over optimization until measured performance problems justify
+  added complexity. Prefer derived information and enforced invariants over
+  independently maintained redundant fields; do not assume a traversal is too
+  expensive without evidence.
+- The current Association constructor is unchecked: producers and transformations
+  must preserve local/captured variable scope across input, output, and constraints,
+  including nested binders. See the binder-safety milestone in docs/roadmap.md.
 - Prefer GADT declarations, explicit signatures, qualified imports, and clear names.
+  Import standard class operators such as `(<|>)` unqualified where that improves
+  readability, from their defining abstraction (for example Control.Applicative).
 - Document invariants and algorithms with Haddock and executable doctests.
+- Use Hspec for regression tests, with useful expected/actual diagnostics and
+  descriptive examples. Preserve exhaustive reference checks and report their
+  failing inputs rather than combining them into an opaque Boolean.
 - Explain unfamiliar techniques using the author's Haskell/F#/C# background.
 - Preserve correlations in joint constraints. Constraint normal form is deferred.
 - Do not derive structural equality and present it as extensional or alpha equality.
+- Keep CLI integration tests at the process boundary, using `.exfol` fixtures and
+  expected output. Cover failure exit codes and diagnostics as well as success.
 - Keep diagnostic provenance outside semantic relation/constraint data.
 - Analyzer termination is mandatory; document a termination argument for solver
   extensions. Symbolic recursion is returned data, not recursive definition execution.
@@ -27,9 +44,11 @@ Use the pinned Nix environment through `./scripts/dev`:
 - `./scripts/dev check` (Nix package checks)
 - `./scripts/dev docs`
 - `./scripts/dev repl`
+- `./scripts/dev parse examples/booleans.exfol`
+- `./scripts/dev eval examples/evaluation.exfol`
 - `./scripts/dev editor`
 
 Do not fall back silently to a globally installed toolchain. If Nix or another
 required tool is unavailable, state what could and could not be checked. Never
-claim tests passed merely because source checking succeeded. Commit a generated
-`flake.lock` when Nix is available; do not fabricate its hashes.
+claim tests passed merely because source checking succeeded. Keep the checked-in
+`flake.lock` synchronized with dependency pins; regenerate hashes with Nix.

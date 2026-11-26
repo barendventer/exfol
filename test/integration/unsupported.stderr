@@ -1,0 +1,2 @@
+test/integration/unsupported.exfol:1:10:
+Unsupported: unresolved symbolic parameter

@@ -1,0 +1,19 @@
+# Run: ./scripts/dev eval examples/evaluation.exfol
+# This file stays within the evaluator's exact finite/cofinite fragment.
+yes = { ?x => ?x }
+empty no
+not = { true => false; false => true }
+doubleNegation = not then not
+P = { "a" => "a"; "b" => "b" }
+Q = { "b" => "b"; "c" => "c" }
+U = { "a" => "a"; "b" => "b"; "c" => "c" }
+complement = U then (unless P)
+main = complement("c")
+# Alternative named exits: complement, doubleNegation, reverse, returnsEmpty.
+forward = { "a" => 1; "b" => 1; "c" => 2 }
+reverse = converse forward
+returnsEmpty = { "a" => {} }
+empty impossible = { "a" => 1 } then { 2 => "unreachable" }
+Results {
+  accepted = main
+}

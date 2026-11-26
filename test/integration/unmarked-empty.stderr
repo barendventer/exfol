@@ -1,0 +1,2 @@
+test/integration/unmarked-empty.exfol:1:8:
+Empty relation definition requires an explicit empty declaration

@@ -2,13 +2,18 @@
 
 The first Haskell representation skeleton is in [Exfol.Core](src/Exfol/Core.hs).
 See [development instructions](docs/development.md) for the Nix/Cabal environment,
-tests, and current validation limitations. No solver or parser is implemented yet.
+tests, and current validation limitations. A source-located parser, `.exfol` syntax highlighting, and a finite/cofinite
+relation evaluator are implemented. Run
+`./scripts/dev eval examples/evaluation.exfol` to evaluate the named `main` exit.
+See [evaluation interfaces and support limits](docs/evaluation.md); general symbolic
+constraint solving remains planned. Fresh nominal tags are supported through an
+injectable UUID source; try `./scripts/dev eval examples/fresh.exfol`.
 
 With Nix installed, run `./scripts/dev editor` to open the configured VS Code
 environment, `./scripts/dev build` to build, or `./scripts/dev test` to run tests
 and doctests. Run `./scripts/dev help` for all tasks.
 
-- `empty no` declares a name for the empty relation. `empty name = expr` is a statically checked assertion that `expr` is empty. Ordinary `no = empty` is a static error. Proposed prelude declarations are `yes = { ?x => ?x }` and `empty no`.
+- `empty no` declares a name for the empty relation. `empty name = expr` is a statically checked assertion that `expr` is empty. Ordinary `no = {}` is a static error. Proposed prelude declarations are `yes = { ?x => ?x }` and `empty no`.
 
 The first pass omits literal-symbol syntax: strings supply textual labels, while
 module-bound `new` tags supply distinct identities.
@@ -18,20 +23,24 @@ Planned implementation phases are recorded in [the roadmap](docs/roadmap.md).
 The [implementation approach](docs/implementation-approach.md) selects Haskell and
 records readability, documentation, doctest, and teaching expectations.
 See also [requirements and extension boundaries](docs/requirements.md) and the
-[initial syntax proposal and semantic examples](docs/syntax-and-examples.md).
+[syntax reference and semantic examples](docs/syntax-and-examples.md).
+
+The following bullets describe the design, including planned features. The
+[evaluator support boundary](docs/evaluation.md) identifies what runs today.
+`yes` and `no` below are explicitly declared names, not automatically loaded.
 
 - Exfol is an experimental programming language whose basic building block is an association between two values.
 - Associations compose through an overlay operator, `else`, to form relations that serve as functions.
 - `f else g` has all of `f`'s behavior at any input where `f` is defined. Only where `f` is undefined does it have `g`'s behavior. Where neither is defined, the overlay is also undefined.
 - Equivalently, `f else g` contains all associations in `f`, together with the associations in `g` whose inputs are outside the domain of `f`. This precedence applies to `else` itself, independently of the `function` keyword.
-- The empty function is a two-sided identity for `else`: `empty else f = f` and `f else empty = f`.
+- The empty function is a two-sided identity for `else`: `no else f = f` and `f else no = f`.
 - Functions compose through inner joins using the `then` operator.
 - Primitive reversal, provisionally `converse f`, swaps every association's input and output. It is involutive and may turn a function into a multivalued relation; it does not undo effects.
 - In the first pass, `then` and `else` execute immediately at compile time to construct their resulting inspectable relations. Compile-time expansion and binary-size consequences are deferred concerns; runtime deferral is not part of the initial plan.
 - `f then g` is relational composition: it contains `(x, z)` exactly when some intermediate value `y` satisfies `(x, y)` in `f` and `(y, z)` in `g`. Equivalently, `(f then g)(x)` is the union of `g(y)` over all outputs `y` of `f(x)`.
 - The composition is defined at an input exactly when at least one intermediate value reaches an output in `g`. Undefined intermediate lookups contribute no outputs, and duplicate paths to the same association do not duplicate that association.
 - `then` is associative: `(f then g) then h = f then (g then h)`.
-- The empty function is a two-sided annihilator for `then`: `empty then f = empty` and `f then empty = empty`. An entirely empty composition must still be explicitly labelled `empty` under the static-analysis rule.
+- The empty function is a two-sided annihilator for `then`: `no then f = no` and `f then no = no`. An entirely empty composition must still be explicitly labelled `empty` under the static-analysis rule.
 - Exfol must be able to express the identity relation `identity`, associating every value with itself. Its first-pass symbolic definition is given below. It is a two-sided identity for `then`: `identity then f = f` and `f then identity = f`.
 - The accepted first-pass representation for identity is a single symbolic association `{ ?x => ?x }`, with `?x` bound locally to the association. Matching and substitution give it meaning; alpha-equivalence makes parameter names irrelevant to definition equality. Concrete-instance enumeration is separate from inspecting the symbolic definition.
 - The identity relation could potentially also serve as the unit type; the meaning and implications of this role remain to be explored.
@@ -47,7 +56,7 @@ See also [requirements and extension boundaries](docs/requirements.md) and the
 - Associations eliminated by constraints are absent from the final relation's behavior. Optional diagnostic records may explain eliminated branches and provide witnesses or counterexamples where available, but are not associations and cannot affect relational operations.
 - Static analysis must terminate on every input. Definitions do not execute recursion; they can only represent it symbolically. The analyzer does not run symbolic recursion to completion. Termination does not by itself promise complete answers to every semantic question; handling unsupported or unknown cases remains a design question.
 - Definitions that yield an empty function must be explicitly labelled `empty`. A composition that would yield an empty function is a static error unless explicitly labelled `empty`.
-- A `function` keyword designates a relation that maps each input to at most one output. It also changes evaluation so that the first match on an input short-circuits further matching.
+- A planned `function` keyword designates a relation that maps each input to at most one output. It also changes evaluation so that the first match on an input short-circuits further matching.
 - Functions can be considered total over the domains implicitly encoded by their definitions.
 - The programming paradigm emphasizes failure-as-negation: invoking a function on a value outside its domain fails, and this failure can guide control flow.
 - `if f` is identity restricted to the domain of `f`; primitive `unless f` is identity on its complement. Both preserve the input on success. `if f` is a programmer-friendly equivalent of `unless (unless f)`. Guards test one-step output existence without evaluating returned symbolic expressions.

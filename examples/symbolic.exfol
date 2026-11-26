@@ -1,0 +1,29 @@
+# Intended exit: main. General symbolic rules remain unsupported; fresh tags are supported.
+# Parse: ./scripts/dev parse examples/symbolic.exfol
+Expr {
+  application = new
+  selfRequest = new
+}
+Maybe { some = new }
+applyExpr = {
+  [?target, ?arguments] => [Expr.application, ?target, ?arguments]
+}
+selfExpr = { ?arguments => [Expr.selfRequest, ?arguments] }
+makeSome = { ?value => [Maybe.some, ?value] }
+getSome = { [Maybe.some, ?value] => ?value }
+identity = { ?x => ?x }
+renamedIdentity = { ?value => ?value }
+duplicate = { ?x => [?x, ?x] }
+# ?x in the nested rule is a capture; the parser does not resolve it.
+capturing = { ?x => { ?y => [?x, ?y] } }
+not = { true => false; false => true }
+returnsSyntax = { "a" => applyExpr([not, [true]]) }
+# This constructs data; the self-reference interpretation is still future work.
+loop = { ?x => selfExpr([?x]) }
+nestedLookup = getSome(makeSome(5))
+escapedText = "quoted: \"hello\"; slash: \\; newline: \n"
+negativeInteger = -12
+
+# Inspect constructor lookup, a symbolic application, and a symbolic self-request.
+# Returning the self-request does not ask an evaluator to execute recursion.
+main = [nestedLookup, returnsSyntax("a"), loop(5)]

@@ -1,0 +1,38 @@
+module Main (main) where
+
+import qualified Exfol.Fresh as Fresh
+import qualified Exfol.Evaluator as Evaluator
+import qualified Exfol.Parser as Parser
+import qualified Exfol.Syntax as Syntax
+import qualified System.Environment as Environment
+import qualified System.Exit as Exit
+import qualified System.IO as IO
+
+main :: IO ()
+main = do
+  arguments <- Environment.getArgs
+  case arguments of
+    ["parse", path] -> withProgram path $ \(Syntax.Program declarations) ->
+      putStrLn ("Parsed " ++ path ++ " (" ++ show (length declarations) ++ " declarations; no evaluation)")
+    ["eval", path] -> evaluate path "main"
+    ["eval", path, name] -> evaluate path name
+    _ -> IO.hPutStrLn IO.stderr "Usage: exfol parse FILE | exfol eval FILE [EXIT_NAME]" >> Exit.exitFailure
+
+withProgram :: FilePath -> (Syntax.Program -> IO ()) -> IO ()
+withProgram path action = do
+  source <- readFile path
+  case Parser.parseProgram path source of
+    Left problem -> IO.hPutStrLn IO.stderr (Parser.renderError problem) >> Exit.exitFailure
+    Right program -> action program
+
+evaluate :: FilePath -> String -> IO ()
+evaluate path name = withProgram path $ \program -> do
+  result <- Evaluator.evaluateProgramWith Fresh.randomUUID program
+  case result >>= \environment -> Evaluator.lookupName environment (splitName name) of
+    Left problem -> IO.hPutStrLn IO.stderr (Evaluator.renderError problem) >> Exit.exitFailure
+    Right values -> mapM_ (putStrLn . Evaluator.renderValue) values
+
+splitName :: String -> [String]
+splitName name = case break (== '.') name of
+  (part, []) -> [part]
+  (part, _:rest) -> part : splitName rest

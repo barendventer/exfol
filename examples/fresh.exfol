@@ -1,0 +1,7 @@
+# Run: ./scripts/dev eval examples/fresh.exfol
+# Tag identities differ across modules; aliasing does not allocate again.
+Maybe { some = new }
+Other { some = new }
+alias = Maybe.some
+labels = { Maybe.some => "Maybe.some"; Other.some => "Other.some" }
+main = [labels(alias), labels(Other.some)]

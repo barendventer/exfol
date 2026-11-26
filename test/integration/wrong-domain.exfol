@@ -1,0 +1,2 @@
+uppercase = { "a" => "A" }
+main = uppercase(5)

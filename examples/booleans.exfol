@@ -1,0 +1,30 @@
+# Literal booleans differ from predicates that succeed or fail.
+# Run: ./scripts/dev eval examples/booleans.exfol
+yes = { ?x => ?x }
+empty no
+not = { true => false; false => true }
+and = {
+  [false, false] => false;
+  [false, true] => false;
+  [true, false] => false;
+  [true, true] => true;
+}
+negated = not(true)
+conjunction = and([true, false])
+doubleNegation = not then not
+
+P = { "a" => "a"; "b" => "b" }
+Q = { "b" => "b"; "c" => "c" }
+union = P else Q
+intersection = P then Q
+positiveGuard = if P
+negativeGuard = unless P
+U = { "a" => "a"; "b" => "b"; "c" => "c" }
+complement = U then (unless P)
+# Complementary guards commit to the chosen branch.
+conditional = ((if P) then yes) else ((unless P) then Q)
+returnsFalse = { "a" => false }
+returnsEmpty = { "a" => {} }
+
+# Literal boolean results, followed by relational OR, AND, and complement.
+main = [negated, conjunction, union, intersection, complement]

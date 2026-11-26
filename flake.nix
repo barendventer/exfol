@@ -1,8 +1,8 @@
 {
   description = "Exfol: inspectable relations, symbolic constraints, and a Haskell development shell";
 
-  # Immutable revision, not a moving branch. Generate flake.lock with
-  # `nix flake lock` once Nix is available; no lock hash is fabricated here.
+  # Immutable revision, with verified input metadata in flake.lock.
+  # Regenerate the lock file with Nix when changing this pin.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193";
 
   outputs = { self, nixpkgs }:
@@ -14,27 +14,67 @@
           # VS Code's distribution is unfree; this is scoped to this package set.
           pkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
           haskell = pkgs.haskellPackages;
-          package = haskell.callCabal2nix "exfol" self { };
+          package = pkgs.haskell.lib.overrideCabal
+            (haskell.callCabal2nix "exfol" self { }) (_: {
+              # Nix invokes Setup directly rather than cabal v2-test, which
+              # normally puts internal build tools on PATH for test suites.
+              preCheck = ''
+                export EXFOL_TEST_EXECUTABLE="$PWD/dist/build/exfol/exfol"
+              '';
+            });
           codex = import ./nix/codex-extension.nix { inherit pkgs system; };
+          exfolSyntax = pkgs.vscode-utils.buildVscodeExtension {
+            pname = "exfol-local-exfol";
+            version = "0.1.0";
+            vscodeExtPublisher = "exfol-local";
+            vscodeExtName = "exfol";
+            vscodeExtUniqueId = "exfol-local.exfol";
+            src = ./editor/exfol;
+            dontUnpack = true;
+            installPhase = ''
+              runHook preInstall
+              mkdir -p "$out/$installPrefix"
+              cp -r "$src"/. "$out/$installPrefix/"
+              runHook postInstall
+            '';
+          };
+          highlightingCheck = pkgs.runCommand "exfol-highlighting-check" {
+            nativeBuildInputs = [ pkgs.nodejs ];
+          } ''
+            cd ${self}
+            node test/editor/highlighting.cjs "${pkgs.vscode}/${
+              if pkgs.stdenv.isDarwin then
+                "Applications/Visual Studio Code.app/Contents/Resources/app/node_modules"
+              else "lib/vscode/resources/app/node_modules"
+            }"
+            touch "$out"
+          '';
           editor = pkgs.vscode-with-extensions.override {
             vscodeExtensions = [
               pkgs.vscode-extensions.haskell.haskell
               pkgs.vscode-extensions.justusadam.language-haskell
               pkgs.vscode-extensions.jnoortheen.nix-ide
               codex
+              exfolSyntax
             ];
           };
-        in { inherit pkgs haskell package editor; };
+        in { inherit pkgs haskell package editor exfolSyntax highlightingCheck; };
     in {
       packages = forAllSystems (system:
         let env = environment system;
-        in { default = env.package; editor = env.editor; });
+        in {
+          default = env.package;
+          editor = env.editor;
+          highlighting = env.highlightingCheck;
+          syntax-extension = env.exfolSyntax;
+        });
 
       checks = forAllSystems (system:
         let env = environment system;
         in {
           core-and-documentation = env.package;
           editor = env.editor;
+          highlighting = env.highlightingCheck;
         });
 
       devShells = forAllSystems (system:

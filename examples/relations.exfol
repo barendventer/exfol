@@ -1,0 +1,22 @@
+# Intended exit: main. General symbolic rows remain unsupported by the evaluator.
+# Parse: ./scripts/dev parse examples/relations.exfol
+f = { "a" => "b" }
+g = { "a" => "c" }
+h = { "c" => "d" }
+fallback = { ?x => "default" }
+overlaid = f else fallback
+empty impossible = (f else g) then h
+survives = (f then h) else (g then h)
+r = { "a" => "b"; "a" => "c"; "z" => "missing" }
+s = { "b" => "answer"; "c" => "answer" }
+composed = r then s
+source = { "a" => 1; "b" => 2 }
+acceptOne = { 1 => "accepted" }
+result = source then acceptOne
+forward = { "a" => 1; "b" => 1; "c" => 2 }
+backward = converse forward
+constant = { ?x => "fixed" }
+reversedConstant = converse constant
+
+# Inspect the constructed relations, including symbolic reversal.
+main = [overlaid, survives, composed, result, backward, reversedConstant]

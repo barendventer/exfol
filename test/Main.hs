@@ -3,36 +3,35 @@ module Main (main) where
 
 import qualified Data.Set as Set
 import qualified Exfol.Core as Core
-import qualified System.Exit as Exit
-
-check :: String -> Bool -> IO ()
-check label passed =
-  if passed then putStrLn ("PASS: " ++ label)
-  else putStrLn ("FAIL: " ++ label) >> Exit.exitFailure
+import qualified Test.Hspec as Hspec
 
 main :: IO ()
-main = do
-  check "identity binds the same variable on both sides" $
+main = Hspec.hspec $ Hspec.describe "Core representations" $ do
+  Hspec.it "binds the same identity variable on both sides" $
     case Core.associations Core.identity of
-      [Core.Association bound (Core.Variable x) (Core.Variable y) (Core.AllOf [])] ->
-        x == y && bound == Set.singleton x
-      _ -> False
-  let variable = Core.VariableId 0
-      space = Core.SolutionSpace (Set.singleton variable) Core.inconsistent
-      semantic = Core.SemanticContext space
-      plain = Core.ConstraintContext semantic (Core.Provenance [])
-      explained = Core.ConstraintContext semantic
-        (Core.Provenance [Core.Conflict "contradiction" [] Nothing])
-      bottom context = Core.isExplicitlyInconsistent
-        (Core.refinements (Core.solutionSpace (Core.semanticContext context)))
-  check "provenance cannot revive an explicitly empty solution space" $
-    bottom plain && bottom explained
-  check "equality to an empty relation is not explicit bottom" $
-    not (Core.isExplicitlyInconsistent
-      (Core.Equal (Core.Variable variable) (Core.RelationValue Core.emptyRelation)))
-  let successfulEmpty = Core.Matches [Core.RelationValue Core.emptyRelation]
-        (Core.SolutionSpace Set.empty Core.unconstrained)
-  check "a returned empty relation is representable as success" $
-    case successfulEmpty of
-      Core.Matches [Core.RelationValue relation] _ -> null (Core.associations relation)
-      _ -> False
+      [Core.Association bound (Core.Variable x) (Core.Variable y) (Core.AllOf [])] -> do
+        x `Hspec.shouldBe` y
+        bound `Hspec.shouldBe` Set.singleton x
+      other -> Hspec.expectationFailure ("Unexpected identity: " ++ show other)
+  Hspec.it "keeps diagnostic provenance outside the solution space" $ do
+    let variable = Core.VariableId 0
+        space = Core.SolutionSpace (Set.singleton variable) Core.inconsistent
+        semantic = Core.SemanticContext space
+        plain = Core.ConstraintContext semantic (Core.Provenance [])
+        explained = Core.ConstraintContext semantic
+          (Core.Provenance [Core.Conflict "contradiction" [] Nothing])
+        bottom context = Core.isExplicitlyInconsistent
+          (Core.refinements (Core.solutionSpace (Core.semanticContext context)))
+    bottom plain `Hspec.shouldBe` True
+    bottom explained `Hspec.shouldBe` True
+  Hspec.it "does not mistake equality to an empty relation for explicit bottom" $
+    Core.isExplicitlyInconsistent
+      (Core.Equal (Core.Variable (Core.VariableId 0)) (Core.RelationValue Core.emptyRelation))
+      `Hspec.shouldBe` False
+  Hspec.it "represents a returned empty relation as success" $ do
+    let result = Core.Matches [Core.RelationValue Core.emptyRelation]
+          (Core.SolutionSpace Set.empty Core.unconstrained)
+    case result of
+      Core.Matches [Core.RelationValue relation] _ ->
+        length (Core.associations relation) `Hspec.shouldBe` 0
+      other -> Hspec.expectationFailure ("Unexpected lookup result: " ++ show other)

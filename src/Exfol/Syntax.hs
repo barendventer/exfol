@@ -1,0 +1,63 @@
+{-# LANGUAGE GADTs #-}
+
+-- | Surface syntax only: no name resolution, allocation, or constraint solving.
+-- Keeping this tree separate from Core avoids inventing binder IDs in the parser.
+-- Derived equality here is syntax equality, not extensional/alpha equality.
+module Exfol.Syntax
+  ( Position (..), Span (..), Located (..), Program (..)
+  , Declaration (..), Expression (..), Association (..), Unary (..), Binary (..)
+  ) where
+
+-- | One-based source line and column.
+data Position where
+  Position :: { line :: Int, column :: Int } -> Position
+  deriving (Eq, Show)
+
+-- | Half-open source range. Composite ranges can include inter-token whitespace.
+data Span where
+  Span :: { file :: FilePath, start :: Position, end :: Position } -> Span
+  deriving (Eq, Show)
+
+-- | A syntax node with its source range.
+data Located a where
+  Located :: { location :: Span, contents :: a } -> Located a
+  deriving (Eq, Show)
+
+-- | An ordered file of declarations; order is retained for later resolution.
+newtype Program = Program [Located Declaration]
+  deriving (Eq, Show)
+
+-- | Definitions, checked empty declarations, and nested namespaces.
+data Declaration where
+  Define :: String -> Located Expression -> Declaration
+  Empty :: String -> Maybe (Located Expression) -> Declaration
+  Module :: String -> [Located Declaration] -> Declaration
+  deriving (Eq, Show)
+
+-- | Unresolved surface forms, with named parameters rather than logical IDs.
+data Expression where
+  Boolean :: Bool -> Expression
+  Integer :: Integer -> Expression
+  Text :: String -> Expression
+  Name :: [String] -> Expression
+  Parameter :: String -> Expression
+  Fresh :: Expression
+  Tuple :: [Located Expression] -> Expression
+  Relation :: [Located Association] -> Expression
+  Apply :: Located Expression -> Located Expression -> Expression
+  Unary :: Unary -> Located Expression -> Expression
+  Binary :: Binary -> Located Expression -> Located Expression -> Expression
+  deriving (Eq, Show)
+
+-- | An input/output syntax pair; binding and constraints are resolved later.
+data Association where
+  Association :: Located Expression -> Located Expression -> Association
+  deriving (Eq, Show)
+
+-- | Prefix domain tests and relation reversal.
+data Unary = If | Unless | Converse
+  deriving (Eq, Show)
+
+-- | Left-associative relation constructors; Then binds tighter than Else.
+data Binary = Then | Else
+  deriving (Eq, Show)
