@@ -1,0 +1,4 @@
+test/integration/assertion-false.exfol:2:1:
+Equality assertion disproved
+left outputs:
+right outputs:

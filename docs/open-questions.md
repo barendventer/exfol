@@ -206,7 +206,8 @@ discharge the check.
 This policy is open to revision: should undetermined checks instead produce
 warnings, or require an explicit programmer-selected policy? Any alternative
 must preserve the distinction between proved, disproved, and undetermined
-properties. General equality assertions and residual evaluation remain planned;
+properties. Equality assertions now implement a terminating fragment; residual
+evaluation and broader symbolic comparisons remain planned;
 see the [current evaluator boundary](evaluation.md).
 
 ### Evaluator relations

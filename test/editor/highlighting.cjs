@@ -31,6 +31,9 @@ const oniguruma = require(path.join(modules, 'vscode-oniguruma'));
     ['value = -12', '-12', 'constant.numeric.integer.exfol'],
     ['"a\\n"', '\\n', 'constant.character.escape.exfol'],
     ['"a\\q"', '\\q', 'invalid.illegal.escape.exfol'],
+    ['assert x == y', 'assert', 'keyword.declaration.exfol'],
+    ['assert x == y', '==', 'keyword.operator.association.exfol'],
+    ['assertValue = 1', 'assertValue', 'entity.name.function.exfol'],
     ['this', 'this', 'invalid.illegal.unsupported.exfol'],
     ['thisValue = 1', 'thisValue', 'entity.name.function.exfol'],
     [':old', ':', 'invalid.illegal.symbol.exfol']

@@ -14,9 +14,14 @@ main = do
   case arguments of
     ["parse", path] -> withProgram path $ \(Syntax.Program declarations) ->
       putStrLn ("Parsed " ++ path ++ " (" ++ show (length declarations) ++ " declarations; no evaluation)")
+    ["check", path] -> withProgram path $ \program -> do
+      result <- Evaluator.evaluateProgramWith Fresh.randomUUID program
+      case result of
+        Left problem -> IO.hPutStrLn IO.stderr (Evaluator.renderError problem) >> Exit.exitFailure
+        Right _ -> pure ()
     ["eval", path] -> evaluate path "main"
     ["eval", path, name] -> evaluate path name
-    _ -> IO.hPutStrLn IO.stderr "Usage: exfol parse FILE | exfol eval FILE [EXIT_NAME]" >> Exit.exitFailure
+    _ -> IO.hPutStrLn IO.stderr "Usage: exfol parse FILE | exfol check FILE | exfol eval FILE [EXIT_NAME]" >> Exit.exitFailure
 
 withProgram :: FilePath -> (Syntax.Program -> IO ()) -> IO ()
 withProgram path action = do

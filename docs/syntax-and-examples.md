@@ -10,9 +10,10 @@ not standalone source programs.
 
 ## Parser contract
 
-- Source files contain ordinary definitions, `empty` declarations/assertions, and
-  named module blocks. Definitions need no separator; an optional semicolon may
-  follow one. Whitespace, including newlines, separates tokens; `#` starts a line
+- Source files contain ordinary definitions, `empty` declarations/assertions,
+  equality assertions (`assert left == right`), and named module blocks. Definitions need no separator; an optional semicolon may
+  follow one. `==` separates assertion operands and is not an expression operator.
+  Whitespace, including newlines, separates tokens; `#` starts a line
   comment. A bare lookup is an expression, not a file-level declaration.
 - Relation entries use `=>` and are separated by semicolons, with an optional
   trailing semicolon. Tuples use comma-separated elements; `[]` and `{}` are valid.
@@ -89,6 +90,21 @@ empty bad = { "a" => "b" }                   # false assertion
 An unproved assertion receives a terminating diagnostic, not acceptance as proved.
 `yes` and `no` are proposed prelude relations, distinct from literal booleans.
 Declare them explicitly as above; the evaluator does not load a prelude.
+
+## Equality assertions
+
+```text
+assert { 1 => 2; 1 => 2 } == { 1 => 2 }
+assert ({ 1 => 2 } then { 3 => 4 }) == {}
+```
+
+Assertions compare complete nonempty sets of successful operand results. They do
+not bind names, add constraints, or choose a favorable substitution. Disproved
+and unproved comparisons are errors; failed lookup is not a comparable empty
+value. See [the supported proof fragment](evaluation.md#equality-assertions).
+The `assert` keyword is reserved. Assertions work inside modules and may use an
+optional trailing semicolon. Files containing only assertions can be run through
+`./scripts/dev verify FILE` without a `main` exit.
 
 ## Symbolic builders and module tags
 

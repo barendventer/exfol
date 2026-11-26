@@ -138,6 +138,23 @@
         "reveal": "always",
         "panel": "dedicated"
       }
+    },
+    {
+      "label": "Exfol: Verify current file assertions",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/dev",
+      "args": [
+        "verify",
+        "${file}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
     }
   ]
 }

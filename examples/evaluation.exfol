@@ -17,3 +17,9 @@ empty impossible = { "a" => 1 } then { 2 => "unreachable" }
 Results {
   accepted = main
 }
+
+# Assertions are checked before any exit results are printed.
+assert doubleNegation == { true => true; false => false }
+assert complement == { "c" => "c" }
+assert reverse == { 1 => "a"; 1 => "b"; 2 => "c" }
+assert impossible == {}

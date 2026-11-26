@@ -51,7 +51,7 @@ asciiLetter :: Parser Char
 asciiLetter = Parse.oneOf (['a'..'z'] ++ ['A'..'Z'])
 
 reserved :: [String]
-reserved = ["true", "false", "new", "empty", "then", "else", "if", "unless", "converse", "function", "this"]
+reserved = ["true", "false", "new", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert"]
 
 keyword :: String -> Parser ()
 keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy identifierCharacter))
@@ -76,8 +76,13 @@ declarations :: Parser [Syntax.Located Syntax.Declaration]
 declarations = Parse.many (located declaration <* Parse.optional (symbol ";"))
 
 declaration :: Parser Syntax.Declaration
-declaration = emptyDeclaration <|> namedDeclaration
+declaration = equalityAssertion <|> emptyDeclaration <|> namedDeclaration
   where
+    equalityAssertion = do
+      keyword "assert"
+      left <- expression
+      _ <- symbol "=="
+      Syntax.AssertEqual left <$> expression
     emptyDeclaration = do
       keyword "empty"
       name <- identifier

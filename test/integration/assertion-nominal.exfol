@@ -1,0 +1,4 @@
+A { tag = new }
+B { tag = new }
+main = "must not print"
+assert A.tag == B.tag

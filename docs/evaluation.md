@@ -6,6 +6,7 @@ The evaluator has CLI and library interfaces over the same eager evaluation func
 ./scripts/dev eval examples/evaluation.exfol
 ./scripts/dev eval examples/evaluation.exfol complement
 ./scripts/dev eval examples/evaluation.exfol Results.accepted
+./scripts/dev verify examples/assertions.exfol
 ```
 
 The exit is a named binding (`main` by default), not a special source construct or
@@ -25,6 +26,8 @@ For use from GHCi or tests, `Exfol.Evaluator` exposes:
 - `inspectValue`: a read-only view of values and association tables, including
   the identity background, complete finite exception rows, and structural symbolic
   rules (`TermView`). Logical result IDs preserve repeated occurrences.
+- `compareValues` and `compareResults`: explicit `ProvenEqual`, `ProvenDifferent`,
+  or `Undetermined reason`, rather than representation inequality presented as proof.
 - `renderValue` and `renderError`: display results and located diagnostics.
 
 `Exfol.Syntax` exposes the source-located AST for structural inspection. Syntax
@@ -61,7 +64,7 @@ eager definition-construction stage, rather than deferred relation lookup.
 Symbolic `else` and `unless`, composition involving both general symbolic rules
 and identity exceptions, lookup with unresolved symbolic inputs, nested symbolic
 captures, parameterized call expressions inside rules, recursive execution,
-imports/exports, comprehensions, and general equality assertions remain
+imports/exports, comprehensions, and equality beyond the fragment below remain
 unsupported. These report located errors rather than pretend that no association
 matched. General residual constraints and stopped-computation results are planned;
 this pass returns unrestricted logical variables but does not yet represent every
@@ -71,6 +74,64 @@ undetermined computation as a residual value.
 example also runs. `examples/symbolic.exfol` and `examples/relations.exfol` remain
 parser fixtures because they use nested symbolic rules or parameterized builders
 outside this fragment.
+
+## Equality assertions
+
+```text
+not = { true => false; false => true }
+assert not(true) == false
+assert not then not == { true => true; false => false }
+assert ({ 1 => 2 } then { 3 => 4 }) == {}
+assert { ?x => [?x, ?x] } == { ?renamed => [?renamed, ?renamed] }
+```
+
+`assert left == right` is a declaration, with an optional trailing semicolon.
+`==` is not an expression operator or a relation returning booleans. Assertions
+create no bindings, use the surrounding sequential lexical scope, and run even
+inside otherwise unused modules. Normal expression precedence applies to each
+operand. Evaluation checks every assertion before printing any exit result.
+
+Run `./scripts/dev verify FILE` (CLI `exfol check FILE`) to check a program without
+requiring `main` or selecting an exit. Successful checks produce no program
+output. `./scripts/dev eval FILE` also checks assertions before printing its exit.
+The examples in [assertions.exfol](../examples/assertions.exfol) and several
+existing integration fixtures use source assertions as executable specifications.
+
+Each operand evaluates once, left before right. An operand producing no results
+is an error, including when both lookups fail. A successfully returned empty
+relation is a value and can be compared to `{}`. Multiple outputs denote the
+complete set of alternatives; an assertion must compare both whole sets, not
+select a favorable pair or require every cross-pair to be equal. Duplicates and
+ordering do not affect that comparison. Explicit `new` operands still allocate
+independently; comparison itself performs no allocation or unification.
+
+The proof boundary is:
+
+- Scalars, nominal tags, ground tuples, nested ground relations, and canonical
+  finite/cofinite tables compare exactly, including domains and identity holes.
+- Identical normalized symbolic rule sets prove equality, including alpha-renamed
+  parameters. Differing rule syntax does not prove semantic inequality. Redundant
+  rules can therefore make a true equality unproved in this first pass.
+- A symbolic rule set is known nonempty, so comparison to `{}` is disproved.
+  Other comparisons between symbolic and table representations can be unproved.
+- The same logical ID within a shared evaluation session is reflexively equal.
+  Equality involving distinct unknowns or an unknown and a concrete value is
+  generally unproved; the solver does not choose assignments to satisfy it.
+  A definite disagreement in a fixed tuple field can still disprove equality.
+
+Logical comparisons are universal over assignments in that shared context, not
+comparisons of independent variable ranges or existential matching. The library
+comparison API requires logical values to come from the same evaluation session;
+IDs from separate runs or unthreaded expression-evaluation branches are unrelated.
+Source assertions establish the shared session automatically.
+
+Diagnostics distinguish `Equality assertion disproved` from `Equality assertion
+unproved`, include a source position, and display the compared output sets. Both
+are errors under the provisional policy. If evaluating an operand itself uses
+unsupported functionality, its original located diagnostic is retained. Further
+semantic equality rules may expand the supported fragment without changing this
+acceptance policy. Comparisons traverse finite values, tables, and rule syntax;
+result-set comparison makes finitely many such comparisons, so it terminates.
 
 ## Parameters and scope
 
@@ -100,7 +161,8 @@ Every constructed first-order rule has at least one solution; occurs-check
 failures during composition remove rules. Thus emptiness is decidable in this
 fragment. Required checks are errors if unproved, following the provisional
 policy in [requirements](requirements.md). Residual exclusions and general
-constraint formulas will require a richer proved/undetermined distinction.
+constraint formulas will extend proved/undetermined results to membership and
+branch constraints.
 
 ## Fresh allocation and deterministic testing
 

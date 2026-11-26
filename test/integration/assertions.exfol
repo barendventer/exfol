@@ -1,0 +1,19 @@
+# Source-level regression checks. Run ./scripts/dev verify examples/assertions.exfol
+not = { true => false; false => true }
+yes = { ?x => ?x }
+empty no
+assert not(true) == false
+assert not then not == { true => true; false => false }
+assert not else no == not
+assert not then yes == not
+assert converse (converse not) == not
+assert ({ 1 => 2 } then { 3 => 4 }) == {}
+
+choices = { "a" => 1; "a" => 2 }
+assert choices("a") == ({ "a" => 2; "a" => 1 })("a")
+assert { 1 => {} } == { 1 => {} }
+assert { ?x => [?x, ?x] } == { ?renamed => [?renamed, ?renamed] }
+
+Tags { original = new; alias = original; assert original == alias }
+Results { value = not(false); assert value == true }
+main = "assertions passed"

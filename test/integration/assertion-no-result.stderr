@@ -1,0 +1,3 @@
+test/integration/assertion-no-result.exfol:3:
+Equality assertion has no left result
+failed lookup is not a value

@@ -7,6 +7,7 @@
 module Exfol.Evaluator
   ( Value, ValueView (..), TermView (..), inspectValue, Environment, EvaluationError (..)
   , evaluateProgram, evaluateProgramWith, evaluateExpression, evaluateExpressionWith
+  , EqualityResult (..), compareValues, compareResults
   , lookupName, renderValue, renderError
   ) where
 
@@ -160,31 +161,109 @@ declarationsIn source scope = foldDeclarations
   where
     foldDeclarations environment [] = pure environment
     foldDeclarations environment (node:rest) = do
-      let name = case Syntax.contents node of
-            Syntax.Define n _ -> n
-            Syntax.Empty n _ -> n
-            Syntax.Module n _ -> n
-          key = scope ++ [name]
+      next <- case Syntax.contents node of
+        Syntax.AssertEqual left right -> do
+          first <- expressionIn source scope environment left
+          if null first then failure left "Equality assertion has no left result; failed lookup is not a value"
+          else do
+            second <- expressionIn source scope environment right
+            if null second then failure right "Equality assertion has no right result; failed lookup is not a value"
+            else case compareResults first second of
+              ProvenEqual -> pure environment
+              ProvenDifferent -> failure node ("Equality assertion disproved: operands are unequal" ++ operands first second)
+              Undetermined reason -> failure node ("Equality assertion unproved: " ++ reason ++ operands first second)
+        Syntax.Module name children -> declare environment node name $ \marked ->
+          declarationsIn source (scope ++ [name]) marked children
+        Syntax.Empty name Nothing -> declare environment node name $ \marked ->
+          pure (insertBinding name [RelationValue empty] marked)
+        Syntax.Empty name (Just body) -> declare environment node name $ \marked -> do
+          values <- expressionIn source scope environment body
+          if values == [RelationValue empty]
+            then pure (insertBinding name values marked)
+            else failure body "An empty assertion requires an empty relation value; failed lookup is not that value"
+        Syntax.Define name body -> declare environment node name $ \marked -> do
+          values <- expressionIn source scope environment body
+          if null values then failure body "Definition has no result (lookup outside the domain)"
+          else if all (== RelationValue empty) values
+            then failure body "Empty relation definition requires an explicit empty declaration"
+            else pure (insertBinding name values marked)
+      foldDeclarations next rest
+    declare environment node name action =
+      let key = scope ++ [name]
           Environment bindings declared issued nextVariable = environment
-          occupied = Set.member key declared
-          marked = Environment bindings (Set.insert key declared) issued nextVariable
-      if occupied then failure node ("Duplicate declaration: " ++ List.intercalate "." key)
-      else do
-        next <- case Syntax.contents node of
-          Syntax.Module _ children -> declarationsIn source key marked children
-          Syntax.Empty _ Nothing -> pure (Environment (Map.insert key [RelationValue empty] bindings) (Set.insert key declared) issued nextVariable)
-          Syntax.Empty _ (Just body) -> do
-            values <- expressionIn source scope environment body
-            if values == [RelationValue empty]
-              then pure (Environment (Map.insert key values bindings) (Set.insert key declared) issued nextVariable)
-              else failure body "An empty assertion requires an empty relation value; failed lookup is not that value"
-          Syntax.Define _ body -> do
-            values <- expressionIn source scope environment body
-            if null values then failure body "Definition has no result (lookup outside the domain)"
-            else if all (== RelationValue empty) values
-              then failure body "Empty relation definition requires an explicit empty declaration"
-              else pure (Environment (Map.insert key values bindings) (Set.insert key declared) issued nextVariable)
-        foldDeclarations next rest
+      in if Set.member key declared
+        then failure node ("Duplicate declaration: " ++ List.intercalate "." key)
+        else action (Environment bindings (Set.insert key declared) issued nextVariable)
+    insertBinding name values (Environment bindings declared issued nextVariable) =
+      Environment (Map.insert (scope ++ [name]) values bindings) declared issued nextVariable
+    operands first second = "\n  left outputs: " ++ rendered first ++ "\n  right outputs: " ++ rendered second
+    rendered values = "[" ++ List.intercalate ", " (map renderValue values) ++ "]"
+
+-- | A proof result, not an equality constraint. Undetermined never means unequal.
+-- Logical IDs are meaningful only within a single evaluation session; comparisons
+-- involving unknowns quantify over all assignments admitted by that session.
+data EqualityResult where
+  ProvenEqual :: EqualityResult
+  ProvenDifferent :: EqualityResult
+  Undetermined :: String -> EqualityResult
+  deriving (Eq, Show)
+
+-- | Sound, terminating equality for the implemented fragment. Ground canonical
+-- tables have exact extensional equality. Identical normalized symbolic rules
+-- prove equality, but differing rules need not denote different relations.
+-- Unknowns are never unified or instantiated by comparison.
+--
+-- >>> import qualified Exfol.Parser as Parser
+-- >>> let Right p = Parser.parseProgram "assertions" "assert { 1 => 2; 1 => 2 } == { 1 => 2 }"
+-- >>> fmap (const "checked") (evaluateProgram p)
+-- Right "checked"
+compareValues :: Value -> Value -> EqualityResult
+compareValues left right = case (left, right) of
+  (Logical x, Logical y) | x == y -> ProvenEqual
+  (Logical _, _) -> unknownVariable
+  (_, Logical _) -> unknownVariable
+  (Boolean x, Boolean y) -> concrete (x == y)
+  (Integer x, Integer y) -> concrete (x == y)
+  (Text x, Text y) -> concrete (x == y)
+  (Tag x, Tag y) -> concrete (x == y)
+  (Tuple xs, Tuple ys)
+    | length xs /= length ys -> ProvenDifferent
+    | otherwise -> allComparisons (zipWith compareValues xs ys)
+  (RelationValue (Relation a xs), RelationValue (Relation b ys)) -> concrete (a == b && xs == ys)
+  (RelationValue (Rules xs), RelationValue (Rules ys))
+    | xs == ys -> ProvenEqual
+    | otherwise -> Undetermined "semantic equality of differing symbolic rule sets is not implemented"
+  (RelationValue (Rules _), RelationValue (Relation False table)) | Map.null table -> ProvenDifferent
+  (RelationValue (Relation False table), RelationValue (Rules _)) | Map.null table -> ProvenDifferent
+  (RelationValue _, RelationValue _) -> Undetermined "semantic equality across symbolic and table representations is not implemented"
+  _ -> ProvenDifferent
+  where
+    concrete True = ProvenEqual
+    concrete False = ProvenDifferent
+    unknownVariable = Undetermined "equality depends on unresolved logical variables"
+
+-- | Compare complete alternative sets, without choosing one favorable pair.
+-- A provably unmatched member disproves equality; otherwise every member on both
+-- sides needs a proven equal counterpart. Uncertain membership remains unproved.
+-- Assertions separately require each operand to have a successful result.
+compareResults :: [Value] -> [Value] -> EqualityResult
+compareResults first second = allComparisons
+  (map (coveredBy second) first ++ map (coveredBy first) second)
+  where
+    coveredBy candidates value =
+      let comparisons = map (compareValues value) candidates
+      in if ProvenEqual `elem` comparisons then ProvenEqual
+         else case [reason | Undetermined reason <- comparisons] of
+           reason:_ -> Undetermined reason
+           [] -> ProvenDifferent
+
+-- A definite disagreement takes precedence over uncertainty in another field.
+allComparisons :: [EqualityResult] -> EqualityResult
+allComparisons comparisons
+  | ProvenDifferent `elem` comparisons = ProvenDifferent
+  | otherwise = case [reason | Undetermined reason <- comparisons] of
+      reason:_ -> Undetermined reason
+      [] -> ProvenEqual
 
 expressionIn :: Monad m => Fresh.Source m -> [String] -> Environment -> Syntax.Located Syntax.Expression
              -> Evaluation m [Value]

@@ -27,11 +27,12 @@ data Located a where
 newtype Program = Program [Located Declaration]
   deriving (Eq, Show)
 
--- | Definitions, checked empty declarations, and nested namespaces.
+-- | Definitions, checked assertions, and nested namespaces.
 data Declaration where
   Define :: String -> Located Expression -> Declaration
   Empty :: String -> Maybe (Located Expression) -> Declaration
   Module :: String -> [Located Declaration] -> Declaration
+  AssertEqual :: Located Expression -> Located Expression -> Declaration
   deriving (Eq, Show)
 
 -- | Unresolved surface forms, with named parameters rather than logical IDs.

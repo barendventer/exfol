@@ -1,0 +1,4 @@
+# A check-only program needs no main binding.
+assert true == true
+assert {} == {}
+assert { 1 => 2; 1 => 2 } == { 1 => 2 }

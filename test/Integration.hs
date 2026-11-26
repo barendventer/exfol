@@ -21,9 +21,29 @@ main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
     cli ["eval", "examples/evaluation.exfol", "Results.accepted"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "\"c\"\n", "")
   Hspec.describe "golden successful outputs" $
-    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data"]
+    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data", "assertions"]
   Hspec.describe "rejected programs" $
-    mapM_ rejected ["wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error"]
+    mapM_ rejected ["wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error", "assertion-false", "assertion-unproved", "assertion-no-result", "assertion-nominal"]
+  Hspec.it "checks an assertion-only file without requiring main or printing output" $
+    cli ["check", "test/integration/assertions-only.exfol"]
+      `Hspec.shouldReturn` (Exit.ExitSuccess, "", "")
+  Hspec.it "checks executable examples including all assertions" $
+    cli ["check", "examples/assertions.exfol"]
+      `Hspec.shouldReturn` (Exit.ExitSuccess, "", "")
+  Hspec.it "check mode rejects disproved assertions without partial output" $ do
+    (status, output, errors) <- cli ["check", "test/integration/assertion-false.exfol"]
+    status `Hspec.shouldBe` Exit.ExitFailure 1
+    output `Hspec.shouldBe` ""
+    errors `Hspec.shouldContain` "Equality assertion disproved"
+  Hspec.it "check mode rejects unproved assertions without partial output" $ do
+    (status, output, errors) <- cli ["check", "test/integration/assertion-unproved.exfol"]
+    status `Hspec.shouldBe` Exit.ExitFailure 1
+    output `Hspec.shouldBe` ""
+    errors `Hspec.shouldContain` "Equality assertion unproved"
+  Hspec.it "parse-only mode does not execute a false assertion" $
+    cli ["parse", "test/integration/assertion-false.exfol"]
+      `Hspec.shouldReturn` (Exit.ExitSuccess,
+        "Parsed test/integration/assertion-false.exfol (2 declarations; no evaluation)\n", "")
   Hspec.it "reports a missing exit without printing a partial result" $ do
     (status, output, errors) <- cli ["eval", "examples/evaluation.exfol", "missing"]
     status `Hspec.shouldBe` Exit.ExitFailure 1

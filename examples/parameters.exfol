@@ -11,3 +11,8 @@ refined = duplicate then acceptPair
 
 # The final component is a symbolic variable ranging over every possible input.
 main = [duplicate(5), swap([1, 2]), same([3, 3]), refined(1), originalInputs("fixed")]
+
+# Assertions are checked before any exit results are printed.
+assert duplicate(5) == [5, 5]
+assert swap([1, 2]) == [2, 1]
+assert refined == { 1 => 1 }

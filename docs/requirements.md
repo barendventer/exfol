@@ -2,9 +2,10 @@
 
 ## Accepted direction
 
-- Prioritize source-level equality assertions now, beginning with a terminating
-  supported fragment, to make expected results expressible in Exfol integration
-  programs. Do not defer this behind completion of the general constraint solver.
+- Source-level equality assertions are the first completed immediate priority,
+  in a terminating supported fragment, so expected results can be expressed in
+  Exfol integration programs. Broader symbolic equality remains incremental work;
+  do not conflate an unsupported comparison with a proved inequality.
 - Treat usable inductive data families as the last immediate implementation
   priority: recursive lists/trees, construction and matching, and useful recursive
   operations via explicit schemes and selected evaluators. Their feasibility is
@@ -82,14 +83,19 @@
   totality or surjectivity. Keep this candidate distinct from the accepted
   `function` requirement. All mandatory checks must terminate, with unproved
   checks subject to the provisional error policy below.
-- Provide general compile-time equality assertions between terms, beyond the
-  empty-relation assertion. Concrete syntax is open (a candidate is
-  `assert left == right`). Assertions verify equality, not merely whether adding
-  an equality constraint would be satisfiable. Required checks terminate; false
-  or unproved assertions must not pass. Equality must respect nominal tags,
-  binding/alpha-equivalence, and extensional relations within the supported
-  decidable fragment. Quantification over unresolved parameters remains to be
-  specified. This mechanism is planned, not implemented by the current parser.
+- Provide compile-time equality assertions using `assert left == right`, beyond
+  the empty-relation assertion. The first pass is implemented. Assertions verify
+  equality without adding constraints or selecting substitutions. Each operand
+  must produce at least one value; compare its complete set of alternatives,
+  ignoring ordering and duplicates. Failed lookup is not an empty relation value
+  and cannot make an assertion pass vacuously. Concrete canonical values/tables
+  have exact equality; identical normalized symbolic rules also prove equality.
+  Other symbolic comparisons may remain unproved. Checks involving shared logical
+  variables must hold for every admitted assignment in the same evaluation
+  session, not merely one satisfying substitution. Comparisons do not equate
+  different logical IDs or silently treat structural rule differences as semantic
+  inequality. Disproved and unproved assertions both produce located errors under
+  the provisional policy. See [equality support](evaluation.md#equality-assertions).
 - Represent free-variable occurrences by logical IDs and their joint context by
   recursive constraint formulas. Finite candidate restrictions and residual
   constraints can be nested for mixed cases; enumeration is a capability, not a

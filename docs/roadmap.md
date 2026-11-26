@@ -10,8 +10,8 @@ GADTs where appropriate, qualified imports, documented algorithms, and executabl
 doctests. Provide a reproducible developer environment and build/test entry points;
 include `vscodeWithExtensions` packaging and common-task launch scripts. See the
 [implementation approach](implementation-approach.md) for teaching, testing, and
-tooling expectations. The source-located parser and example fixtures are implemented; the core solver
-remains planned. A finite/cofinite evaluator implements eager relation operations
+tooling expectations. The source-located parser and example fixtures are implemented;
+the general residual-constraint solver remains planned. A finite/cofinite evaluator implements eager relation operations
 and named exits, with injectable UUID allocation for `new`. First-order symbolic
 matching, eager composition, reversal, positive guards, and output-only results
 are implemented through a separate scope-safe rule kernel. Symbolic exclusions,
@@ -30,10 +30,10 @@ evaluation. Separately selected program evaluators may diverge.
 The numbered sections below organize the design milestones; the current execution
 order is:
 
-1. **Equality assertions.** Implement terminating comparisons and source-level
-   assertions in a supported fragment first, so Exfol programs can state expected
-   results directly in integration tests. Distinguish disproved from unproved
-   assertions; both are errors under the provisional policy. See milestone 3a.
+1. **Equality assertions — first pass complete.** `assert left == right` checks
+   supported equalities in Exfol integration programs. The CLI can check files
+   without an exit binding. Disproved and unproved assertions are distinct errors;
+   broader symbolic equality remains incremental work. See milestone 3a.
 2. **Residual constraints and resumable solving.** Preserve unresolved expressions,
    scope, and constraints; extend symbolic overlay and negation without guessing.
 3. **Higher-order closure.** Support relation-valued association inputs/outputs,
@@ -55,8 +55,8 @@ order is:
 
 Inductive data support is important to Exfol's usefulness and is an immediate
 experimental objective, not merely a speculative extension. These priorities may
-share implementation work; equality assertions should start first rather than
-wait for a complete general symbolic solver.
+share implementation work. Equality assertions are available without waiting for
+completion of the general symbolic solver; residual constraints are next.
 
 ## 1. Specify the finite relational core
 
@@ -218,15 +218,20 @@ preserves those relations; overlay examples obey input-domain precedence.
 Completion criterion: the demo explains both successful compositions and static
 errors without requiring separately declared value-classifying types.
 
-## 3a. Add general equality assertions
+## 3a. Equality assertions (first pass complete)
 
-- Design an explicit compile-time declaration for asserting equality of two terms,
-  provisionally `assert left == right`. Select punctuation and declaration
-  boundaries before adding it to the parser; this syntax is not implemented.
+Implemented: `assert left == right`, exact concrete/table equality, proof by
+identical alpha-normalized symbolic rules, complete alternative-set comparison,
+located disproved/unproved diagnostics, CLI check mode, and integration examples.
+See [support and limits](evaluation.md#equality-assertions). The following requirements
+remain the contract when extending the supported fragment:
+
+- Preserve declaration syntax `assert left == right`, with optional semicolons
+  and ordinary expression precedence on either side.
 - Assertions check an existing equality rather than add a constraint or choose
-  substitutions that make it true. For unresolved variables, specify whether the
-  assertion quantifies over all assignments admitted by the current context;
-  do not silently interpret it as existential satisfiability.
+  substitutions that make it true. Checks involving unresolved variables quantify
+  over all assignments admitted by their shared context; preserve this behavior
+  when residual constraints are added, rather than testing existential satisfiability.
 - Define equality for supported values: literal equality, nominal identity for
   fresh tags, alpha-equivalence for bound parameters, and extensional equality for
   relations. Structural AST equality or matching hashes alone cannot establish

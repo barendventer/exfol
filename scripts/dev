@@ -17,6 +17,7 @@ Usage: ./scripts/dev TASK [arguments...]
   docs     Generate Haddock documentation
   repl     Open GHCi for the library
   parse    Parse an Exfol source file (no evaluation)
+  verify   Check FILE definitions and assertions (no exit binding needed)
   eval     Evaluate FILE and print EXIT_NAME (default: main)
   editor   Open pinned VS Code with Haskell, Nix, and Codex extensions
   lock     Generate/update lock metadata for the pinned inputs
@@ -25,7 +26,7 @@ HELP
   lock) exec nix flake lock "path:$project_root" "$@" ;;
   check) exec nix flake check "path:$project_root" "$@" ;;
   shell) exec nix develop "path:$project_root" "$@" ;;
-  build|test|doctest|docs|repl|parse|eval|editor) ;;
+  build|test|doctest|docs|repl|parse|verify|eval|editor) ;;
   *) printf 'Unknown task: %s\nRun ./scripts/dev help\n' "$task" >&2; exit 2 ;;
 esac
 if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
@@ -40,6 +41,7 @@ case "$task" in
   test) exec cabal test all --offline --test-show-details=direct "$@" ;;
   doctest) exec doctest -isrc src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Fresh.hs "$@" ;;
   docs) exec cabal haddock all --offline "$@" ;;
+  verify) exec cabal run exe:exfol --offline -- check "$@" ;;
   eval) exec cabal run exe:exfol --offline -- eval "$@" ;;
   parse) exec cabal run exe:exfol --offline -- parse "$@" ;;
   repl) exec cabal repl lib:exfol --offline "$@" ;;

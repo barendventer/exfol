@@ -1,3 +1,6 @@
 yes = { ?x => ?x }
 not = { true => false; false => true }
 main = [(not then not)(true), (not else yes)(false)]
+
+# Assertions are checked before any exit results are printed.
+assert main == [true, true]

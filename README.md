@@ -12,7 +12,9 @@ injectable UUID source; try `./scripts/dev eval examples/fresh.exfol`.
 
 With Nix installed, run `./scripts/dev editor` to open the configured VS Code
 environment, `./scripts/dev build` to build, or `./scripts/dev test` to run tests
-and doctests. Run `./scripts/dev help` for all tasks. The higher-order acceptance
+and doctests. `./scripts/dev verify examples/assertions.exfol` checks source
+assertions such as `assert not(true) == false` without requiring an exit binding.
+Run `./scripts/dev help` for all tasks. The higher-order acceptance
 suite currently includes deliberate failing tests for missing features; see
 [validation status](docs/development.md#validation-status).
 

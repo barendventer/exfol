@@ -49,6 +49,22 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
       ]
   Hspec.it "reserves this in declarations without defining self-reference" $
     Parser.parseProgram "reserved.exfol" "this = 5" `Hspec.shouldSatisfy` Either.isLeft
+  Hspec.it "parses equality assertions with full relation expressions" $
+    case Parser.parseProgram "assertion" "assert f then g else h == converse r;" of
+      Right (Syntax.Program [Syntax.Located _ (Syntax.AssertEqual left right)]) -> do
+        Syntax.contents left `Hspec.shouldSatisfy` (\x -> case x of Syntax.Binary Syntax.Else _ _ -> True; _ -> False)
+        Syntax.contents right `Hspec.shouldSatisfy` (\x -> case x of Syntax.Unary Syntax.Converse _ -> True; _ -> False)
+      other -> Hspec.expectationFailure (show other)
+  Hspec.it "parses adjacent declarations after assertion operands" $
+    case Parser.parseProgram "assertion" "x = 1 assert x == 1 assert x == x y = 2" of
+      Right (Syntax.Program [_, Syntax.Located _ (Syntax.AssertEqual _ _), Syntax.Located _ (Syntax.AssertEqual _ _), _]) -> pure ()
+      other -> Hspec.expectationFailure (show other)
+  Hspec.describe "invalid assertions" $
+    mapM_ (\source -> Hspec.it ("rejects " ++ source) $
+      Parser.parseProgram "assertion" source `Hspec.shouldSatisfy` Either.isLeft)
+      ["assert", "assert 1", "assert 1 = 1", "assert == 1", "assert 1 ==", "assert 1 == 1 == 1", "assert = 1", "?assert = 1"]
+  Hspec.it "does not reserve names merely starting with assert" $
+    parse "assertValue" `Hspec.shouldBe` Right (Syntax.Name ["assertValue"])
   Hspec.it "retains filename and line in diagnostics" $
     case Parser.parseProgram "broken.exfol" "ok = true\nbad = [1 2]" of
       Left problem -> do
@@ -66,7 +82,7 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
       Right term -> Syntax.start (Syntax.location term) `Hspec.shouldBe` Syntax.Position 2 3
       Left problem -> Hspec.expectationFailure (Parser.renderError problem)
   Hspec.describe "example files" $
-    mapM_ fixture ["examples/booleans.exfol", "examples/relations.exfol", "examples/symbolic.exfol", "examples/evaluation.exfol", "examples/fresh.exfol", "examples/parameters.exfol", "examples/data.exfol"]
+    mapM_ fixture ["examples/booleans.exfol", "examples/relations.exfol", "examples/symbolic.exfol", "examples/evaluation.exfol", "examples/fresh.exfol", "examples/parameters.exfol", "examples/data.exfol", "examples/assertions.exfol"]
   Hspec.describe "higher-order acceptance files" $
     mapM_ fixture
       [ "test/higher-order/all-value-positions.exfol"

@@ -68,6 +68,7 @@ repository and enters the pinned Nix shell when needed:
 ./scripts/dev repl
 ./scripts/dev parse examples/booleans.exfol
 ./scripts/dev eval examples/evaluation.exfol
+./scripts/dev verify examples/assertions.exfol
 ./scripts/dev check
 ./scripts/dev editor
 ```
@@ -133,13 +134,14 @@ cases cover all currently implemented value families in association positions,
 returned relations, singleton associations, extensional finite relation keys,
 and alpha-renamed identity keys. Symbolic relation keys/results, parameterized
 application, captures, and higher-order builders remain failing requirements.
-The five existing suites (core, parser, evaluator, CLI integration, and doctests)
-pass. The package check fails because of the acceptance suite.
+The six supported suites (core, parser, evaluator, equality, CLI integration,
+and doctests) pass. The equality suite checks both disproved and unproved
+comparisons; integration tests exercise assertions through CLI check and eval modes. The package check fails because of the acceptance suite.
 
 To check the currently implemented fragment separately, run:
 
 ```sh
-cabal test core-tests parser-tests evaluator-tests integration-tests documentation --offline --test-show-details=direct
+cabal test core-tests parser-tests evaluator-tests equality-tests integration-tests documentation --offline --test-show-details=direct
 ```
 
 The x86_64-linux editor package builds successfully with Nix, including archive

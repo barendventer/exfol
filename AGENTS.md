@@ -39,6 +39,9 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
 - Explain unfamiliar techniques using the author's Haskell/F#/C# background.
 - Preserve correlations in joint constraints. Constraint normal form is deferred.
 - Do not derive structural equality and present it as extensional or alpha equality.
+  Assertions use explicit proof results; differing symbolic rule representations
+  can be unproved, never silently unequal. Preserve complete alternative-set
+  comparison and the distinction between failed lookup and returned empty values.
 - Keep CLI integration tests at the process boundary, using `.exfol` fixtures and
   expected output. Cover failure exit codes and diagnostics as well as success.
 - Keep diagnostic provenance outside semantic relation/constraint data.
@@ -58,6 +61,7 @@ Use the pinned Nix environment through `./scripts/dev`:
 - `./scripts/dev repl`
 - `./scripts/dev parse examples/booleans.exfol`
 - `./scripts/dev eval examples/evaluation.exfol`
+- `./scripts/dev verify examples/assertions.exfol`
 - `./scripts/dev editor`
 
 Do not fall back silently to a globally installed toolchain. If Nix or another
