@@ -1,0 +1,4 @@
+compose = { [?first, ?second] => ?first then ?second }
+not = { true => false; false => true }
+twice = compose([not, not])
+main = twice(true)

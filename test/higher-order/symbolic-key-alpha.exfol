@@ -1,0 +1,4 @@
+# Alpha-renaming must also work for general symbolic relation keys.
+duplicate = { ?x => [?x, ?x] }
+registry = { duplicate => "found" }
+main = registry({ ?renamed => [?renamed, ?renamed] })

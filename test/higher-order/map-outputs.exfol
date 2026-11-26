@@ -1,0 +1,8 @@
+mapOutputs = {
+  [?source, ?transform] =>
+    { ?input => ?transform(?source(?input)) }
+}
+source = { "a" => "b"; "a" => "c"; "z" => "missing" }
+transform = { "b" => false; "c" => true }
+mapped = mapOutputs([source, transform])
+main = mapped("a")

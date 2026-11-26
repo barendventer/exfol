@@ -1,0 +1,4 @@
+# The inner association binds ignored, but captures value.
+constant = { ?value => { ?ignored => ?value } }
+alwaysFive = constant(5)
+main = alwaysFive("anything")

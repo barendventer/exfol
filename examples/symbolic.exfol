@@ -1,4 +1,4 @@
-# Intended exit: main. General symbolic rules remain unsupported; fresh tags are supported.
+# Intended exit: main. Nested captures and parameterized calls remain unsupported.
 # Parse: ./scripts/dev parse examples/symbolic.exfol
 Expr {
   application = new

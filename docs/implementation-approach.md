@@ -66,6 +66,10 @@ built successfully, while full developer-shell validation remains outstanding. S
   status, stderr, and absence of partial results on failure.
 - Turn the semantic examples into executable regression tests as their features
   are implemented. Include invalid definitions and expected diagnostics.
+- Keep the explicitly requested higher-order acceptance suite active before its
+  features are implemented. Missing functionality produces real failures, not
+  pending cases or expected unsupported errors; distinguish these requirements
+  from regressions in the supported fragment when reporting results.
 - Add property tests for relational laws and comparisons with finite reference
   semantics, especially correlated constraints, reversal, exclusions, and branch
   elimination. Doctests illustrate behavior; they do not replace these checks.

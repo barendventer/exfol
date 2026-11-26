@@ -194,6 +194,23 @@ accepted decision.
 
 ## Evaluators as relations and alternative execution semantics
 
+### Provisional policy for undetermined assertions
+
+An assertion that analysis can neither prove nor disprove currently produces an
+error, rather than a warning. This applies to general equality assertions,
+`empty` assertions, and ordinary bindings' required nonemptiness checks. Report
+the unresolved expression or constraints and distinguish this outcome from a
+proved contradiction. A residual symbolic result preserves meaning but does not
+discharge the check.
+
+This policy is open to revision: should undetermined checks instead produce
+warnings, or require an explicit programmer-selected policy? Any alternative
+must preserve the distinction between proved, disproved, and undetermined
+properties. General equality assertions and residual evaluation remain planned;
+see the [current evaluator boundary](evaluation.md).
+
+### Evaluator relations
+
 Symbolic expressions are values, independent of any decision to execute them.
 Different evaluators could attach different semantics to the same expression,
 including concrete execution, abstract evaluation, and partial evaluation.

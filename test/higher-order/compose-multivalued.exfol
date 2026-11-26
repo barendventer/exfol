@@ -1,0 +1,5 @@
+compose = { [?first, ?second] => ?first then ?second }
+first = { 0 => 1; 0 => 2 }
+second = { 1 => 3; 2 => 4 }
+combined = compose([first, second])
+main = combined(0)

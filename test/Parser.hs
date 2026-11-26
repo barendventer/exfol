@@ -39,14 +39,16 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
   Hspec.it "decodes string escapes" $
     parse "\"a\\n\\\"\\\\\"" `Hspec.shouldBe` Right (Syntax.Text "a\n\"\\")
   Hspec.it "retains reserved-word prefixes in identifiers" $
-    parse "otherwise.thenValue" `Hspec.shouldBe` Right (Syntax.Name ["otherwise", "thenValue"])
+    parse "otherwise.thenValue.thisValue" `Hspec.shouldBe` Right (Syntax.Name ["otherwise", "thenValue", "thisValue"])
   Hspec.describe "invalid expressions" $
     mapM_ (\source -> Hspec.it ("rejects " ++ show source) $
       parse source `Hspec.shouldSatisfy` Either.isLeft)
-      [ "?then", "? x", "١٢", ":some", "f @ x", "\"\\q\""
+      [ "this", "?this", "?then", "? x", "١٢", ":some", "f @ x", "\"\\q\""
       , "{ 1 => 2 3 => 4 }", "[1 2]", "f(1, 2)", "12abc"
       , "f then", "unless", "[1,", "{ ?x =>", "f("
       ]
+  Hspec.it "reserves this in declarations without defining self-reference" $
+    Parser.parseProgram "reserved.exfol" "this = 5" `Hspec.shouldSatisfy` Either.isLeft
   Hspec.it "retains filename and line in diagnostics" $
     case Parser.parseProgram "broken.exfol" "ok = true\nbad = [1 2]" of
       Left problem -> do
@@ -64,7 +66,30 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
       Right term -> Syntax.start (Syntax.location term) `Hspec.shouldBe` Syntax.Position 2 3
       Left problem -> Hspec.expectationFailure (Parser.renderError problem)
   Hspec.describe "example files" $
-    mapM_ fixture ["examples/booleans.exfol", "examples/relations.exfol", "examples/symbolic.exfol", "examples/evaluation.exfol", "examples/fresh.exfol"]
+    mapM_ fixture ["examples/booleans.exfol", "examples/relations.exfol", "examples/symbolic.exfol", "examples/evaluation.exfol", "examples/fresh.exfol", "examples/parameters.exfol", "examples/data.exfol"]
+  Hspec.describe "higher-order acceptance files" $
+    mapM_ fixture
+      [ "test/higher-order/all-value-positions.exfol"
+      , "test/higher-order/relation-results.exfol"
+      , "test/higher-order/singleton-associations.exfol"
+      , "test/higher-order/extensional-relation-key.exfol"
+      , "test/higher-order/identity-key-alpha.exfol"
+      , "test/higher-order/symbolic-relation-key.exfol"
+      , "test/higher-order/symbolic-key-alpha.exfol"
+      , "test/higher-order/symbolic-relation-result.exfol"
+      , "test/higher-order/symbolic-relation-both-sides.exfol"
+      , "test/higher-order/identity-preserves-symbolic.exfol"
+      , "test/higher-order/apply.exfol"
+      , "test/higher-order/apply-multivalued.exfol"
+      , "test/higher-order/apply-empty-result.exfol"
+      , "test/higher-order/constant-capture.exfol"
+      , "test/higher-order/independent-captures.exfol"
+      , "test/higher-order/lexical-capture.exfol"
+      , "test/higher-order/compose.exfol"
+      , "test/higher-order/compose-multivalued.exfol"
+      , "test/higher-order/map-outputs.exfol"
+      , "test/higher-order/map-outputs-deduplication.exfol"
+      ]
   where
     fixture path = Hspec.it ("parses " ++ path) $ do
       source <- readFile path

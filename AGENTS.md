@@ -3,10 +3,22 @@
 Read `docs/requirements.md`, `docs/roadmap.md`, and `docs/implementation-approach.md`
 before changing semantics. `docs/syntax-and-examples.md` documents the implemented parser slice
 and intended semantic examples. The general Core is a representation skeleton;
-the separate Evaluator implements finite/cofinite relation operations and checked
-definitions. Read docs/evaluation.md for its exact support boundary.
+the separate Evaluator implements finite/cofinite tables, first-order symbolic
+rules, and checked definitions. Exfol.Pattern has implicit local rule binders and
+an occurs-checked unifier; this does not validate raw Core.Association values. Read docs/evaluation.md for its exact support boundary.
 
 ## Implementation style
+
+- Keep built-in nonrelational values distinct from relations. `then` never
+  implicitly pipes or lifts them. `this` is reserved without evaluation semantics.
+  Programmer-defined data families use relations over existing value categories.
+- Preserve closure: any admitted value, including relations and singleton
+  associations, may appear on either side of an association. Restrict eager
+  expression features rather than exclude value families when preserving
+  terminating mandatory analysis.
+- `higher-order-tests` contains deliberate failing acceptance cases for required
+  functionality. Do not mark them pending or assert that unsupported errors are
+  the desired behavior. Report these failures separately from regressions.
 
 - Keep documentation current; delete superseded descriptions and leave historical
   evolution to Git history. Clearly distinguish implemented behavior from plans.

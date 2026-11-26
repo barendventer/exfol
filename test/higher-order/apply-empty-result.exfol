@@ -1,0 +1,4 @@
+# A returned empty relation is success, not lookup failure.
+apply = { [?relation, ?argument] => ?relation(?argument) }
+returnsEmpty = { 1 => {} }
+empty main = apply([returnsEmpty, 1])

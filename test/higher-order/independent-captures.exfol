@@ -1,0 +1,4 @@
+constant = { ?value => { ?ignored => ?value } }
+five = constant(5)
+seven = constant(7)
+main = [five("a"), seven("b")]

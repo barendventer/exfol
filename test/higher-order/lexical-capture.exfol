@@ -1,0 +1,7 @@
+constant = { ?value => { ?ignored => ?value } }
+Outer {
+  value = 5
+  captured = constant(value)
+  Inner { value = 9; result = captured(value) }
+}
+main = Outer.Inner.result

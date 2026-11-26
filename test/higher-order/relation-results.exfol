@@ -1,0 +1,6 @@
+# A lookup can return a relation and a second lookup can use it.
+operations = {
+  "negate" => { true => false; false => true };
+  "keep" => { ?x => ?x }
+}
+main = [operations("negate")(true), operations("keep")(5)]

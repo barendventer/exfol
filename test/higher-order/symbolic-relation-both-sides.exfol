@@ -1,0 +1,4 @@
+duplicate = { ?x => [?x, ?x] }
+first = { [?a, ?b] => ?a }
+registry = { duplicate => first }
+main = registry(duplicate)([3, 4])

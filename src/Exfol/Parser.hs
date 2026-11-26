@@ -51,7 +51,7 @@ asciiLetter :: Parser Char
 asciiLetter = Parse.oneOf (['a'..'z'] ++ ['A'..'Z'])
 
 reserved :: [String]
-reserved = ["true", "false", "new", "empty", "then", "else", "if", "unless", "converse", "function"]
+reserved = ["true", "false", "new", "empty", "then", "else", "if", "unless", "converse", "function", "this"]
 
 keyword :: String -> Parser ()
 keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy identifierCharacter))

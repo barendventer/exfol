@@ -1,0 +1,3 @@
+yes = { ?x => ?x }
+duplicate = { ?x => [?x, ?x] }
+main = yes(duplicate)(5)

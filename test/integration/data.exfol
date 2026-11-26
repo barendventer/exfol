@@ -1,0 +1,19 @@
+# Finite constructor data encoded entirely as nested relations.
+List {
+  tag = new
+  nil = new
+  cons = new
+  head = new
+  tail = new
+}
+nilValue = { List.tag => List.nil }
+one = { List.tag => List.cons; List.head => 2; List.tail => nilValue }
+two = { List.tag => List.cons; List.head => 1; List.tail => one }
+isNilTag = { List.nil => true; List.cons => false }
+
+# A finite description of a stream: state maps to [observation, next state].
+# Repeated unfolding belongs to a separately chosen evaluator, not this lookup.
+onesStep = { 0 => [1, 0] }
+
+main = [two(List.head), two(List.tail)(List.head),
+        isNilTag(nilValue(List.tag)), isNilTag(two(List.tag)), onesStep(0)]

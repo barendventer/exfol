@@ -1,0 +1,4 @@
+# A non-identity symbolic relation is also an ordinary key.
+duplicate = { ?x => [?x, ?x] }
+registry = { duplicate => "found" }
+main = registry(duplicate)

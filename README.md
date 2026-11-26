@@ -3,15 +3,18 @@
 The first Haskell representation skeleton is in [Exfol.Core](src/Exfol/Core.hs).
 See [development instructions](docs/development.md) for the Nix/Cabal environment,
 tests, and current validation limitations. A source-located parser, `.exfol` syntax highlighting, and a finite/cofinite
-relation evaluator are implemented. Run
+relation evaluator and first-order symbolic matching/composition are implemented. Run
 `./scripts/dev eval examples/evaluation.exfol` to evaluate the named `main` exit.
 See [evaluation interfaces and support limits](docs/evaluation.md); general symbolic
-constraint solving remains planned. Fresh nominal tags are supported through an
+constraint solving beyond structural unification remains planned.
+Try `./scripts/dev eval examples/parameters.exfol` for parameter examples. Fresh nominal tags are supported through an
 injectable UUID source; try `./scripts/dev eval examples/fresh.exfol`.
 
 With Nix installed, run `./scripts/dev editor` to open the configured VS Code
 environment, `./scripts/dev build` to build, or `./scripts/dev test` to run tests
-and doctests. Run `./scripts/dev help` for all tasks.
+and doctests. Run `./scripts/dev help` for all tasks. The higher-order acceptance
+suite currently includes deliberate failing tests for missing features; see
+[validation status](docs/development.md#validation-status).
 
 - `empty no` declares a name for the empty relation. `empty name = expr` is a statically checked assertion that `expr` is empty. Ordinary `no = {}` is a static error. Proposed prelude declarations are `yes = { ?x => ?x }` and `empty no`.
 
@@ -19,6 +22,8 @@ The first pass omits literal-symbol syntax: strings supply textual labels, while
 module-bound `new` tags supply distinct identities.
 
 Open questions and candidate solutions are recorded in [the design notes](docs/open-questions.md).
+The [data and codata notes](docs/data-and-codata.md) explain finite relational
+constructor encodings and the separate interpretation needed for infinite behavior.
 Planned implementation phases are recorded in [the roadmap](docs/roadmap.md).
 The [implementation approach](docs/implementation-approach.md) selects Haskell and
 records readability, documentation, doctest, and teaching expectations.
@@ -35,6 +40,10 @@ The following bullets describe the design, including planned features. The
 - Equivalently, `f else g` contains all associations in `f`, together with the associations in `g` whose inputs are outside the domain of `f`. This precedence applies to `else` itself, independently of the `function` keyword.
 - The empty function is a two-sided identity for `else`: `no else f = f` and `f else no = f`.
 - Functions compose through inner joins using the `then` operator.
+- Built-in nonrelational values remain distinct from relations. `then` never
+  implicitly pipes a primitive value; any future piping syntax is separate.
+  Programmer-defined data families use relations over the fixed built-in value
+  categories. `this` is reserved for possible self-reference, with no semantics yet.
 - Primitive reversal, provisionally `converse f`, swaps every association's input and output. It is involutive and may turn a function into a multivalued relation; it does not undo effects.
 - In the first pass, `then` and `else` execute immediately at compile time to construct their resulting inspectable relations. Compile-time expansion and binary-size consequences are deferred concerns; runtime deferral is not part of the initial plan.
 - `f then g` is relational composition: it contains `(x, z)` exactly when some intermediate value `y` satisfies `(x, y)` in `f` and `(y, z)` in `g`. Equivalently, `(f then g)(x)` is the union of `g(y)` over all outputs `y` of `f(x)`.

@@ -1,0 +1,6 @@
+# Associations are represented as singleton relations, on either side.
+original = { true => false }
+replacement = { 1 => 2 }
+associations = { original => replacement }
+recovered = (converse associations)(replacement)
+main = [associations(original)(1), recovered(true)]

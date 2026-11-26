@@ -26,6 +26,10 @@ rejects source message = run source "main" `Hspec.shouldSatisfy` matches
 main :: IO ()
 main = Hspec.hspec $ Hspec.describe "Evaluator" $ do
   Hspec.it "boolean lookup" $ run "not = { true => false; false => true } main = not(true)" "main" `Hspec.shouldBe` Right ["false"]
+  Hspec.it "does not implicitly pipe a primitive through then" $
+    rejects "duplicate = { ?x => [?x, ?x] } main = 5 then duplicate" "Expected a relation"
+  Hspec.it "does not implicitly lift the right operand of then" $
+    rejects "main = { 1 => 2 } then 5" "Expected a relation"
   Hspec.it "failed named lookup is a static error" $
     rejects "upper = { \"a\" => \"A\" } main = upper(5)" "no result"
   Hspec.it "ordinary empty definitions are rejected" $ rejects "main = {}" "explicit empty"
@@ -63,14 +67,70 @@ main = Hspec.hspec $ Hspec.describe "Evaluator" $ do
   Hspec.it "unbound and recursive definitions terminate with errors" $
     rejects "main = main" "Unbound name"
   Hspec.it "unsupported constraints do not silently become lookup failure" $
-    rejects "main = { ?x => 1 }" "Unsupported"
+    rejects "f = { ?x => 1 } main = unless f" "Unsupported"
   Hspec.it "pure evaluation requires an explicit source for new" $ rejects "tag = new" "No UUID source supplied"
+  Hspec.it "substitutes a repeated parameter in output tuples" $
+    run "duplicate = { ?x => [?x, ?x] } main = duplicate(5)" "main" `Hspec.shouldBe` Right ["[5, 5]"]
+  Hspec.it "requires repeated input occurrences to agree" $
+    rejects "same = { [?x, ?x] => true } main = same([1, 2])" "no result"
+  Hspec.it "matches tuple shapes and preserves correlations" $
+    run "swap = { [?x, ?y] => [?y, ?x] } main = swap([1, 2])" "main" `Hspec.shouldBe` Right ["[2, 1]"]
+  Hspec.it "keeps output-only variables shared within a result" $
+    run "f = { 1 => [?x, ?x] } main = f(1)" "main" `Hspec.shouldBe` Right ["[?v0 (unrestricted), ?v0 (unrestricted)]"]
+  Hspec.it "freshens output-only variables between calls" $
+    run "f = { 1 => ?x } main = [f(1), f(1)]" "main" `Hspec.shouldBe` Right ["[?v0 (unrestricted), ?v1 (unrestricted)]"]
+  Hspec.it "reverses a constant into an output-only parameter" $
+    run "f = { ?x => 1 } main = (converse f)(1)" "main" `Hspec.shouldBe` Right ["?v0 (unrestricted)"]
+  Hspec.it "composes symbolic rules with fresh association-local variables" $
+    run "f = { ?x => [?x, ?x] } g = { [?x, ?y] => ?y } main = (f then g)(3)" "main" `Hspec.shouldBe` Right ["3"]
+  Hspec.it "composition propagates finite refinements backward" $
+    run "f = { ?x => [?x, ?x] } g = { [1, ?y] => ?y } main = f then g" "main" `Hspec.shouldBe` Right ["{ 1 => 1 }"]
+  Hspec.it "occurs check eliminates impossible infinite tuple constraints" $
+    run "f = { ?x => [?x, [?x]] } g = { [?y, ?y] => true } empty main = f then g" "main" `Hspec.shouldBe` Right ["{}"]
+  Hspec.it "same spellings in separate associations do not share variables" $
+    run "f = { 1 => ?x; 2 => ?x } main = [f(1), f(2)]" "main" `Hspec.shouldBe` Right ["[?v0 (unrestricted), ?v1 (unrestricted)]"]
+  Hspec.it "resolves ground captures lexically" $
+    run "tag = 4 M { tag = 5 f = { ?x => [tag, ?x] } } main = M.f(2)" "main" `Hspec.shouldBe` Right ["[5, 2]"]
+  Hspec.it "rejects an unproved empty assertion on a symbolic relation" $
+    rejects "empty main = { ?x => 1 }" "requires an empty relation"
+  Hspec.it "does not treat an undecidable symbolic input as failed matching" $
+    rejects "f = { 1 => ?x } g = { 2 => true } main = g(f(1))" "symbolic input"
+  Hspec.it "keeps symbolic overlay explicitly unsupported until exclusions exist" $
+    rejects "main = { ?x => 1 } else { 2 => 3 }" "residual domain exclusions"
+  Hspec.it "threads output-variable identity through expression environments" $ do
+    let session = do
+          program <- either (Left . Parser.renderError) Right (Parser.parseProgram "session" "f = { 1 => ?x } initial = f(1)")
+          environment <- either (Left . Evaluator.renderError) Right (Evaluator.evaluateProgram program)
+          expression <- either (Left . Parser.renderError) Right (Parser.parseExpression "session" "f(1)")
+          let first = State.evalState (Evaluator.evaluateExpressionWith Fresh.fromList environment expression) []
+          (values, updated) <- either (Left . Evaluator.renderError) Right first
+          let second = State.evalState (Evaluator.evaluateExpressionWith Fresh.fromList updated expression) []
+          (more, _) <- either (Left . Evaluator.renderError) Right second
+          pure (map Evaluator.renderValue values, map Evaluator.renderValue more)
+    session `Hspec.shouldBe` Right (["?v1 (unrestricted)"], ["?v2 (unrestricted)"])
+  Hspec.it "inspects symbolic association binders structurally" $ do
+    let result = do
+          program <- Parser.parseProgram "view" "f = { ?x => [?x, ?y] }"
+          pure (Evaluator.evaluateProgram program >>= \environment -> Evaluator.lookupName environment ["f"])
+    case result of
+      Right (Right [value]) -> Evaluator.inspectValue value `Hspec.shouldBe`
+        Evaluator.SymbolicRules [(Evaluator.ParameterTerm 0,
+          Evaluator.TupleTerms [Evaluator.ParameterTerm 0, Evaluator.ParameterTerm 1])]
+      _ -> Hspec.expectationFailure (show result)
+  Hspec.it "positive guards retain a symbolic domain without testing outputs" $
+    run "f = { [?x, ?x] => ?y } main = (if f)([2, 2])" "main" `Hspec.shouldBe` Right ["[2, 2]"]
+  Hspec.it "alpha-renaming gives the same normalized rule display" $
+    run "main = { [?left, ?right] => [?right, ?left] }" "main"
+      `Hspec.shouldBe` run "main = { [?a, ?b] => [?b, ?a] }" "main"
+  Hspec.it "combines identity, ground rows, and symbolic rows without losing outputs" $
+    run "f = { ?x => ?x; 1 => 2; ?y => 3 } main = f(1)" "main" `Hspec.shouldBe` Right ["1", "2", "3"]
   freshCases
   Hspec.it "empty modules reserve their lexical name" $
     rejects "M {} M {} main = true" "Duplicate declaration"
   Hspec.it "source errors retain their location" $
     rejects "main = missing" "evaluation.exfol:1:"
   referenceCases
+  patternReferenceCases
   Hspec.it "named exit example" $ do
     source <- readFile "examples/evaluation.exfol"
     run source "main" `Hspec.shouldBe` Right ["\"c\""]
@@ -113,6 +173,26 @@ referenceCases = Hspec.describe "finite/cofinite reference semantics" $ do
       actual <- success (evaluate ("converse " ++ literal rows))
       expected <- success (evaluate (literal [(y,x) | (x,y) <- rows]))
       actual `Hspec.shouldBe` expected) finite
+
+-- Compare eager unification with sequential concrete lookup. These patterns
+-- deliberately reuse parameter spellings across independently scoped rules.
+patternReferenceCases :: Hspec.Spec
+patternReferenceCases = Hspec.describe "symbolic composition against concrete lookup" $ do
+  let rules = ["{ ?x => [?x, ?x] }", "{ [?x, ?y] => [?y, ?x] }",
+               "{ [?x, ?x] => ?x }", "{ ?x => 1 }", "{ 1 => 2; 2 => 3 }", "{ ?x => ?x }"]
+      probes = ["1", "2", "[1, 1]", "[1, 2]", "[]", "[[1], [1]]"]
+      eval expression = do
+        program <- either (Left . Parser.renderError) Right (Parser.parseProgram "patterns" "holder = true")
+        environment <- either (Left . Evaluator.renderError) Right (Evaluator.evaluateProgram program)
+        syntax <- either (Left . Parser.renderError) Right (Parser.parseExpression "patterns" expression)
+        values <- either (Left . Evaluator.renderError) Right (Evaluator.evaluateExpression environment syntax)
+        pure (map Evaluator.renderValue values)
+  mapM_ (\(f, g, x) -> Hspec.it (show (f, g, x)) $ do
+    actual <- success (eval ("(" ++ f ++ " then " ++ g ++ ")(" ++ x ++ ")"))
+    intermediates <- success (eval ("(" ++ f ++ ")(" ++ x ++ ")"))
+    results <- traverse (\y -> success (eval ("(" ++ g ++ ")(" ++ y ++ ")"))) intermediates
+    actual `Hspec.shouldBe` List.nub (List.sort (concat results)))
+    [(f, g, x) | f <- rules, g <- rules, x <- probes]
 
 -- A failed reference computation must fail the test, even if both sides fail.
 success :: Either String a -> IO a

@@ -1,0 +1,3 @@
+apply = { [?relation, ?argument] => ?relation(?argument) }
+not = { true => false; false => true }
+main = apply([not, true])

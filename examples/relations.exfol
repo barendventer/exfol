@@ -1,4 +1,4 @@
-# Intended exit: main. General symbolic rows remain unsupported by the evaluator.
+# Intended exit: main. Symbolic overlay remains unsupported by the evaluator.
 # Parse: ./scripts/dev parse examples/relations.exfol
 f = { "a" => "b" }
 g = { "a" => "c" }

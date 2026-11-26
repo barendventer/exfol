@@ -12,7 +12,10 @@ include `vscodeWithExtensions` packaging and common-task launch scripts. See the
 [implementation approach](implementation-approach.md) for teaching, testing, and
 tooling expectations. The source-located parser and example fixtures are implemented; the core solver
 remains planned. A finite/cofinite evaluator implements eager relation operations
-and named exits, with injectable UUID allocation for `new`; see
+and named exits, with injectable UUID allocation for `new`. First-order symbolic
+matching, eager composition, reversal, positive guards, and output-only results
+are implemented through a separate scope-safe rule kernel. Symbolic exclusions,
+residual computations, and general constraint solving remain planned; see
 [evaluation support](evaluation.md). See the parser contract in
 [syntax and examples](syntax-and-examples.md).
 
@@ -21,6 +24,39 @@ Definitions cannot execute recursion; symbolic recursive expressions are data.
 Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
+
+## Immediate priorities
+
+The numbered sections below organize the design milestones; the current execution
+order is:
+
+1. **Equality assertions.** Implement terminating comparisons and source-level
+   assertions in a supported fragment first, so Exfol programs can state expected
+   results directly in integration tests. Distinguish disproved from unproved
+   assertions; both are errors under the provisional policy. See milestone 3a.
+2. **Residual constraints and resumable solving.** Preserve unresolved expressions,
+   scope, and constraints; extend symbolic overlay and negation without guessing.
+3. **Higher-order closure.** Support relation-valued association inputs/outputs,
+   parameterized application, and lexical captures; satisfy the active acceptance
+   tests without excluding admitted value families.
+4. **Functional relations.** Implement the `function` requirement and first-match
+   policy; investigate its dual separately.
+5. **Data sugar.** Elaborate visitor constructors to relations and fresh tags,
+   preserving inspectable behavior and diagnostic provenance.
+6. **Inspection and diagnostics.** Explain eliminated branches and evaluate whether
+   inspecting constructed relations makes outward-propagating failures practical.
+7. **Usable inductive data families.** Demonstrate recursive constructor families
+   such as lists and trees, constructor/destructor round trips, pattern matching,
+   and useful structurally recursive operations through explicit recursion schemes
+   and a selected evaluator. Finite manually assembled examples alone do not
+   complete this priority. Preserve terminating mandatory analysis and explicit
+   residual results when evaluation cannot proceed. General induction proofs,
+   coinduction, and codata reasoning can remain later work.
+
+Inductive data support is important to Exfol's usefulness and is an immediate
+experimental objective, not merely a speculative extension. These priorities may
+share implementation work; equality assertions should start first rather than
+wait for a complete general symbolic solver.
 
 ## 1. Specify the finite relational core
 
@@ -40,6 +76,13 @@ evaluation. Separately selected program evaluators may diverge.
   two-sided annihilator behavior for `then`.
 - Clarify how ordered source definitions and `function` first-match commitment
   determine the resulting extensional relation, including conflicting outputs.
+  Implement this accepted requirement explicitly; reserving the keyword in the
+  parser does not implement it. Cover selected rules with multiple outputs or
+  output-only parameters, which first-rule selection alone cannot make functional.
+- Explore a dual left-uniqueness modifier: every output has at most one input,
+  equivalently the converse is functional. Choose its name and conflict policy
+  separately. Cover relations satisfying either property, both, or neither;
+  do not confuse uniqueness with totality or surjectivity.
 - Define a lookup result that distinguishes failure from success returning the
   empty relation as a value.
 
@@ -47,6 +90,14 @@ Completion criterion: small finite examples have unambiguous lookup, overlay,
 composition, and equality results.
 
 ## 2. Add symbolic associations and identity
+
+Closure milestone: relations must accept and return any admitted value, including
+other relations and singleton relations representing associations. The executable
+acceptance cases in `test/higher-order/` cover relation keys/results, higher-order
+application, lexical capture, composition builders, and output mapping. Missing
+support remains ordinary failing tests. Reduce eager expression-language power if
+needed to preserve closure and terminating mandatory analysis, rather than remove
+relation values from either association position.
 
 Binder-safety milestone for the general Core representation: the current raw `Association` permits incorrect binder
 sets. Before implementing producers or transformations (substitution, composition,
@@ -148,6 +199,11 @@ preserves those relations; overlay examples obey input-domain precedence.
   programmer feedback, including witnesses/counterexamples where available.
   Compare lookup, association iteration, equality, guards, overlay, and further
   composition against a relation constructed without the eliminated branch.
+- Evaluate the usability hypothesis behind outward domain refinement: can a
+  programmer identify an unexpectedly missing branch by inspecting the composed
+  relation, with and without explanatory provenance? Include examples where a
+  partial match causes failure only at a later caller. Inspection must expose
+  actual surviving behavior; explanations must not restore eliminated branches.
 - In that same optional provenance pass, retain explanations for inconsistent
   variables and joint constraints, including originating refinements and conflict
   evidence. Show a concrete witness/counterexample when appropriate, or a
@@ -155,7 +211,9 @@ preserves those relations; overlay examples obey input-domain precedence.
   enabled and disabled: solution spaces, substitutions, branch elimination,
   equality, and static acceptance must be unchanged.
 - Distinguish an analysis result of unknown or unsupported from a proof of empty
-  or nonempty. Decide the acceptance policy outside the exact fragment explicitly.
+  or nonempty. Apply the provisional policy that undetermined required checks are
+  errors, not warnings, and explain where analysis stopped. Keep this policy open
+  to revision without treating an unproved property as established.
 
 Completion criterion: the demo explains both successful compositions and static
 errors without requiring separately declared value-classifying types.
@@ -282,6 +340,20 @@ whether it preserves intermediate lookup success.
 
 ## 6. Extend symbolic computation deliberately
 
+- Keep `then` exclusively relational composition, with no implicit lifting of
+  primitive values. Design any piping syntax separately. `this` is reserved for
+  possible self-reference; define its lexical binding and symbolic execution
+  semantics before adding any expression form.
+- Use relations over the fixed built-in value categories for programmer-defined
+  data families. Preserve finite inductive constructor encodings as well as
+  candidate codata observation encodings; do not equate relation representation
+  with coinductive semantics. See [data and codata](data-and-codata.md).
+- Implement first-pass data sugar as visitor-accepting relations capturing tagged
+  constructor payloads, with one fresh tag per constructor declaration. Test
+  visitor dispatch, identity-visitor payload recovery, independent captures, and
+  recursive fields kept as values. Define prospective codata sugar separately
+  through observation selectors and explicit suspended successor requests; do
+  not implement it as an unexplained converse of a constructor relation.
 - Define explicit symbolic recursion schemes and the boundary between constructing
   an expression and asking the runtime to evaluate it.
 - Support symbolic self-application requests, built as `selfExpr([p, ...])` in the syntax proposal,
@@ -314,6 +386,11 @@ Completion criterion: extensions document their semantic and analysis boundaries
 without weakening the boolean core's established guarantees implicitly.
 
 ## Deferred concern: expansion and space
+
+Preserve immutable relation semantics. Consider storage reuse when exclusive
+ownership or another sound analysis proves that no alias can observe an update;
+account for nested sharing, closures, and retained versions. This is an internal
+optimization and does not introduce programmer-visible ownership mechanisms.
 
 Immediate compile-time relation construction may cause large results, long
 compilation, and large binaries. Revisit sharing, compression, lazy materialization,

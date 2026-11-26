@@ -1,11 +1,11 @@
 {-# LANGUAGE GADTs #-}
 
--- | Eager evaluation of ground, finite relations and finite modifications of
--- identity. Arbitrary constrained symbolic rows are deliberately unsupported.
+-- | Eager evaluation of finite/cofinite tables and first-order symbolic rules.
+-- Structural unification is supported; residual exclusions remain unsupported.
 -- All recursion descends through finite source/data or folds finite tables;
 -- names resolve to already evaluated values, never recursive definition thunks.
 module Exfol.Evaluator
-  ( Value, ValueView (..), inspectValue, Environment, EvaluationError (..)
+  ( Value, ValueView (..), TermView (..), inspectValue, Environment, EvaluationError (..)
   , evaluateProgram, evaluateProgramWith, evaluateExpression, evaluateExpressionWith
   , lookupName, renderValue, renderError
   ) where
@@ -21,16 +21,21 @@ import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Exfol.Syntax as Syntax
+import qualified Exfol.Pattern as Pattern
+import qualified Data.Maybe as Maybe
 
--- | Ground values of the supported evaluator fragment. Constructors are private
--- so relation canonicalization cannot be bypassed. Equality is extensional for
--- these canonical finite/cofinite tables, not for arbitrary Core terms.
+-- | Values of the supported evaluator fragment. Constructors are private.
+-- Eq/Ord compare representations for storage and deduplication. This is exact
+-- extensional equality for ground finite/cofinite tables only; symbolic rule
+-- equality is alpha-normalized syntax, not general semantic equality. Logical
+-- IDs identify shared unknowns, rather than deciding equality of their solutions.
 data Value where
   Boolean :: Bool -> Value
   Integer :: Integer -> Value
   Text :: String -> Value
   Tag :: Core.TagId -> Value
   Tuple :: [Value] -> Value
+  Logical :: Int -> Value
   RelationValue :: Relation -> Value
   deriving (Eq, Ord, Show)
 
@@ -43,10 +48,27 @@ data ValueView where
   TextValue :: String -> ValueView
   TagValue :: Core.TagId -> ValueView
   TupleValues :: [Value] -> ValueView
+  LogicalVariable :: Int -> ValueView
+  SymbolicRules :: [(TermView, TermView)] -> ValueView
   RelationTable :: Bool -> [(Value, [Value])] -> ValueView
   deriving (Eq, Show)
 
--- | Inspect evaluated data; the view contains no suspended operator expressions.
+-- | Structural rule inspection. Parameter IDs are local to each association;
+-- all occurrences with the same ID share its binder, including output-only IDs.
+data TermView where
+  ParameterTerm :: Int -> TermView
+  GroundTerm :: Value -> TermView
+  TupleTerms :: [TermView] -> TermView
+  deriving (Eq, Show)
+
+inspectTerm :: Pattern.Term Value -> TermView
+inspectTerm term = case term of
+  Pattern.Variable v -> ParameterTerm v
+  Pattern.Atom value -> GroundTerm value
+  Pattern.Product xs -> TupleTerms (map inspectTerm xs)
+
+-- | Inspect evaluated data. Symbolic rules retain their finite patterns and
+-- locally bound parameters; they contain no suspended composition operators.
 inspectValue :: Value -> ValueView
 inspectValue value = case value of
   Boolean boolean -> BooleanValue boolean
@@ -54,6 +76,8 @@ inspectValue value = case value of
   Text text -> TextValue text
   Tag uuid -> TagValue uuid
   Tuple elements -> TupleValues elements
+  Logical identifier -> LogicalVariable identifier
+  RelationValue (Rules rules) -> SymbolicRules [(inspectTerm x, inspectTerm y) | r <- rules, let (x, y) = Pattern.sides r]
   RelationValue (Relation diagonal table) -> RelationTable diagonal (Map.toAscList table)
 
 -- The default is either no associations or x=>x. Exceptions store the complete
@@ -61,10 +85,11 @@ inspectValue value = case value of
 -- This is association data, not a deferred composition/evaluation graph.
 data Relation where
   Relation :: Bool -> Map.Map Value [Value] -> Relation
+  Rules :: [Pattern.Rule Value] -> Relation
   deriving (Eq, Ord, Show)
 
 -- | Already evaluated lexical bindings, each with a set of possible values.
-data Environment = Environment (Map.Map [String] [Value]) (Set.Set [String]) (Set.Set UUID.UUID)
+data Environment = Environment (Map.Map [String] [Value]) (Set.Set [String]) (Set.Set UUID.UUID) Int
   deriving (Show)
 
 -- | A located diagnostic. Unsupported is reported explicitly, not as no match.
@@ -79,6 +104,10 @@ data EvaluationError where
 -- >>> let Right program = Parser.parseProgram "demo" "not = { true => false; false => true }\nmain = not(true)"
 -- >>> fmap (map renderValue) (evaluateProgram program >>= \env -> lookupName env ["main"])
 -- Right ["false"]
+--
+-- >>> let Right variables = Parser.parseProgram "demo" "dup = { ?x => [?x, ?x] } main = dup(5)"
+-- >>> fmap (map renderValue) (evaluateProgram variables >>= \env -> lookupName env ["main"])
+-- Right ["[5, 5]"]
 evaluateProgram :: Syntax.Program -> Either EvaluationError Environment
 evaluateProgram program = Identity.runIdentity (evaluateProgramWith Fresh.unavailable program)
 
@@ -88,9 +117,9 @@ evaluateProgram program = Identity.runIdentity (evaluateProgramWith Fresh.unavai
 evaluateProgramWith :: Monad m => Fresh.Source m -> Syntax.Program
                     -> m (Either EvaluationError Environment)
 evaluateProgramWith source (Syntax.Program declarations) = do
-  result <- runEvaluation Set.empty
-    (declarationsIn source [] (Environment Map.empty Set.empty Set.empty) declarations)
-  pure (fmap (\(environment, issued) -> withIssued issued environment) result)
+  result <- runEvaluation (Set.empty, 0)
+    (declarationsIn source [] (Environment Map.empty Set.empty Set.empty 0) declarations)
+  pure (fmap (\(environment, issued) -> withEvaluationState issued environment) result)
 
 -- | Pure inspection/evaluation with allocation disabled. Failed lookup returns
 -- []; a returned false or empty relation is a successful value. No AST is mutated.
@@ -99,27 +128,28 @@ evaluateExpression environment expression = fmap fst $ Identity.runIdentity
   (evaluateExpressionWith Fresh.unavailable environment expression)
 
 -- | Evaluate an expression with allocation. Return the updated environment too:
--- thread it into subsequent calls to retain collision detection across calls.
+-- thread it into subsequent calls to retain collision detection and fresh logical
+-- IDs across calls.
 -- The injected source likewise owns and threads its own supply state.
 evaluateExpressionWith :: Monad m => Fresh.Source m -> Environment
                        -> Syntax.Located Syntax.Expression
                        -> m (Either EvaluationError ([Value], Environment))
-evaluateExpressionWith source environment@(Environment _ _ issued) expression = do
-  result <- runEvaluation issued (expressionIn source [] environment expression)
-  pure (fmap (\(values, nextIssued) -> (values, withIssued nextIssued environment)) result)
+evaluateExpressionWith source environment@(Environment _ _ issued nextVariable) expression = do
+  result <- runEvaluation (issued, nextVariable) (expressionIn source [] environment expression)
+  pure (fmap (\(values, nextIssued) -> (values, withEvaluationState nextIssued environment)) result)
 
-type Evaluation m = State.StateT (Set.Set UUID.UUID) (Except.ExceptT EvaluationError m)
+type Evaluation m = State.StateT (Set.Set UUID.UUID, Int) (Except.ExceptT EvaluationError m)
 
-runEvaluation :: Monad m => Set.Set UUID.UUID -> Evaluation m a
-              -> m (Either EvaluationError (a, Set.Set UUID.UUID))
+runEvaluation :: Monad m => (Set.Set UUID.UUID, Int) -> Evaluation m a
+              -> m (Either EvaluationError (a, (Set.Set UUID.UUID, Int)))
 runEvaluation issued action = Except.runExceptT (State.runStateT action issued)
 
-withIssued :: Set.Set UUID.UUID -> Environment -> Environment
-withIssued issued (Environment bindings declared _) = Environment bindings declared issued
+withEvaluationState :: (Set.Set UUID.UUID, Int) -> Environment -> Environment
+withEvaluationState (issued, nextVariable) (Environment bindings declared _ _) = Environment bindings declared issued nextVariable
 
 -- | Read an exit binding or another evaluated definition by qualified name.
 lookupName :: Environment -> [String] -> Either EvaluationError [Value]
-lookupName (Environment environment _ _) name = case Map.lookup name environment of
+lookupName (Environment environment _ _ _) name = case Map.lookup name environment of
   Just values -> Right values
   Nothing -> Left (EvaluationError (Syntax.Span "<exit>" (Syntax.Position 1 1) (Syntax.Position 1 1))
     ("Unknown exit binding: " ++ List.intercalate "." name))
@@ -135,25 +165,25 @@ declarationsIn source scope = foldDeclarations
             Syntax.Empty n _ -> n
             Syntax.Module n _ -> n
           key = scope ++ [name]
-          Environment bindings declared issued = environment
+          Environment bindings declared issued nextVariable = environment
           occupied = Set.member key declared
-          marked = Environment bindings (Set.insert key declared) issued
+          marked = Environment bindings (Set.insert key declared) issued nextVariable
       if occupied then failure node ("Duplicate declaration: " ++ List.intercalate "." key)
       else do
         next <- case Syntax.contents node of
           Syntax.Module _ children -> declarationsIn source key marked children
-          Syntax.Empty _ Nothing -> pure (Environment (Map.insert key [RelationValue empty] bindings) (Set.insert key declared) issued)
+          Syntax.Empty _ Nothing -> pure (Environment (Map.insert key [RelationValue empty] bindings) (Set.insert key declared) issued nextVariable)
           Syntax.Empty _ (Just body) -> do
             values <- expressionIn source scope environment body
             if values == [RelationValue empty]
-              then pure (Environment (Map.insert key values bindings) (Set.insert key declared) issued)
+              then pure (Environment (Map.insert key values bindings) (Set.insert key declared) issued nextVariable)
               else failure body "An empty assertion requires an empty relation value; failed lookup is not that value"
           Syntax.Define _ body -> do
             values <- expressionIn source scope environment body
             if null values then failure body "Definition has no result (lookup outside the domain)"
             else if all (== RelationValue empty) values
               then failure body "Empty relation definition requires an explicit empty declaration"
-              else pure (Environment (Map.insert key values bindings) (Set.insert key declared) issued)
+              else pure (Environment (Map.insert key values bindings) (Set.insert key declared) issued nextVariable)
         foldDeclarations next rest
 
 expressionIn :: Monad m => Fresh.Source m -> [String] -> Environment -> Syntax.Located Syntax.Expression
@@ -163,36 +193,49 @@ expressionIn source scope environment node = fmap unique $ case Syntax.contents 
   Syntax.Integer value -> pure [Integer value]
   Syntax.Text value -> pure [Text value]
   Syntax.Name parts -> resolve parts
-  Syntax.Parameter _ -> failure node "Unsupported: unresolved symbolic parameter outside an identity row"
+  Syntax.Parameter _ -> failure node "Unsupported: unresolved symbolic parameter outside an association"
   Syntax.Fresh -> do
     candidate <- Trans.lift (Trans.lift source)
     case candidate of
       Left problem -> failure node ("Fresh allocation failed: " ++ problem)
       Right uuid -> do
-        issued <- State.get
+        (issued, nextVariable) <- State.get
         if Set.member uuid issued
           then failure node "Fresh allocation failed: UUID source returned a previously allocated identity"
-          else State.put (Set.insert uuid issued) >> pure [Tag (Core.TagId uuid)]
+          else State.put (Set.insert uuid issued, nextVariable) >> pure [Tag (Core.TagId uuid)]
   Syntax.Tuple elements -> map Tuple . sequence <$> traverse evaluate elements
   Syntax.Relation rows -> do
     pieces <- traverse association rows
-    pure [RelationValue (foldl union empty pieces)]
+    case traverse asRules pieces of
+      Just rows | any isSymbolic pieces -> pure [RelationValue (fromRules (concat rows))]
+      _ -> pure [RelationValue (foldl union empty pieces)]
   Syntax.Apply target argument -> do
     targets <- evaluate target
     inputs <- evaluate argument
     relations <- traverse asRelation targets
-    pure (concat [outputs relation input | relation <- relations, input <- inputs])
+    if any hasLogical inputs then failure node "Unsupported: lookup on a symbolic input needs residual constraints"
+    else if any hasSymbolicRelation inputs then failure node "Unsupported: equality of symbolic relations as inputs"
+    else concat <$> traverse (\(relation, input) -> lookupResult relation input) [(r, x) | r <- relations, x <- inputs]
   Syntax.Unary operator operand -> do
     values <- evaluate operand >>= traverse asRelation
-    pure (map (RelationValue . unary operator) values)
+    traverse (\r -> case (operator, r) of
+      (Syntax.If, Rules rules) -> pure (RelationValue (fromRules [Pattern.rule x x | rule <- rules, let (x, _) = Pattern.sides rule]))
+      (Syntax.Converse, Rules rules) -> pure (RelationValue (fromRules [Pattern.rule y x | rule <- rules, let (x, y) = Pattern.sides rule]))
+      (_, Rules _) -> failure node "Unsupported: symbolic domain guard needs residual exclusions"
+      _ -> pure (RelationValue (unary operator r))) values
   Syntax.Binary operator left right -> do
     first <- evaluate left >>= traverse asRelation
     second <- evaluate right >>= traverse asRelation
-    pure [RelationValue (binary operator f g) | f <- first, g <- second]
+    traverse (\(f, g) -> case (f, g, operator) of
+      (Relation _ _, Relation _ _, _) -> pure (RelationValue (binary operator f g))
+      (_, _, Syntax.Then) -> case (asRules f, asRules g) of
+        (Just fs, Just gs) -> pure (RelationValue (fromRules [r | a <- fs, b <- gs, Just r <- [Pattern.compose a b]]))
+        _ -> failure node "Unsupported: symbolic composition with identity exceptions needs residual exclusions"
+      _ -> failure node "Unsupported: symbolic overlay needs residual domain exclusions") [(f, g) | f <- first, g <- second]
   where
     evaluate = expressionIn source scope environment
     resolve parts =
-      let Environment bindings _ _ = environment
+      let Environment bindings _ _ _ = environment
           candidates = [take depth scope ++ parts | depth <- reverse [0 .. length scope]]
       in case [values | key <- candidates, Just values <- [Map.lookup key bindings]] of
         values:_ -> pure values
@@ -200,13 +243,97 @@ expressionIn source scope environment node = fmap unique $ case Syntax.contents 
     asRelation value = case value of
       RelationValue relation -> pure relation
       _ -> failure node "Expected a relation"
+    lookupResult (Relation diagonal table) input = pure (outputs (Relation diagonal table) input)
+    lookupResult (Rules rules) input = concat <$> traverse instantiate
+      (Maybe.mapMaybe (\r -> Pattern.match r (groundTerm input)) rules)
+    instantiate term = do
+      (issued, nextVariable) <- State.get
+      let ids = Pattern.variableIds term
+          replacements = Map.fromList (zip ids [nextVariable ..])
+          materialize t = case t of
+            Pattern.Variable v -> Logical (replacements Map.! v)
+            Pattern.Atom value -> value
+            Pattern.Product xs -> Tuple (map materialize xs)
+      State.put (issued, nextVariable + length ids)
+      pure [materialize term]
     association row = case Syntax.contents row of
-      Syntax.Association input output -> case (Syntax.contents input, Syntax.contents output) of
-        (Syntax.Parameter x, Syntax.Parameter y) | x == y -> pure identity
-        _ -> do
-          inputs <- evaluate input
-          results <- evaluate output
-          pure (canonical False (Map.fromListWith (++) [(x, [y]) | x <- inputs, y <- results]))
+      Syntax.Association input output -> do
+        let names = List.nub (parameters input ++ parameters output)
+            variables = Map.fromList (zip names [0 ..])
+            patternOf expression = case Syntax.contents expression of
+              Syntax.Parameter name -> pure [Pattern.Variable (variables Map.! name)]
+              Syntax.Tuple xs -> map Pattern.Product . sequence <$> traverse patternOf xs
+              _ | null (parameters expression) -> do
+                    values <- evaluate expression
+                    if any hasLogical values || any hasSymbolicRelation values
+                      then failure expression "Unsupported: symbolic captures need an explicit constraint context"
+                      else pure (map groundTerm values)
+                | otherwise -> failure expression "Unsupported: parameterized expressions beyond structural patterns"
+        inputs <- patternOf input
+        results <- patternOf output
+        pure (fromRules [Pattern.rule x y | x <- inputs, y <- results])
+
+-- All parameter occurrences belong to their association. Nested relations have
+-- their own scopes and are evaluated separately; parameterized calls are not
+-- silently interpreted as ground values.
+parameters :: Syntax.Located Syntax.Expression -> [String]
+parameters node = case Syntax.contents node of
+  Syntax.Parameter name -> [name]
+  Syntax.Tuple xs -> concatMap parameters xs
+  Syntax.Apply f x -> parameters f ++ parameters x
+  Syntax.Unary _ x -> parameters x
+  Syntax.Binary _ x y -> parameters x ++ parameters y
+  _ -> []
+
+groundTerm :: Value -> Pattern.Term Value
+groundTerm (Tuple xs) = Pattern.Product (map groundTerm xs)
+groundTerm value = Pattern.Atom value
+
+isSymbolic :: Relation -> Bool
+isSymbolic (Rules _) = True
+isSymbolic _ = False
+
+hasLogical :: Value -> Bool
+hasLogical (Logical _) = True
+hasLogical (Tuple xs) = any hasLogical xs
+hasLogical _ = False
+
+hasSymbolicRelation :: Value -> Bool
+hasSymbolicRelation (RelationValue (Rules _)) = True
+hasSymbolicRelation (Tuple xs) = any hasSymbolicRelation xs
+hasSymbolicRelation (RelationValue (Relation _ table)) = any hasSymbolicRelation (Map.keys table ++ concat (Map.elems table))
+hasSymbolicRelation _ = False
+
+-- Convert the exact table fragment when no negative exceptions are necessary.
+asRules :: Relation -> Maybe [Pattern.Rule Value]
+asRules (Rules rules) = Just rules
+asRules (Relation diagonal table)
+  | not diagonal = Just [Pattern.rule (groundTerm x) (groundTerm y) | (x, ys) <- Map.toList table, y <- ys]
+  | Map.null table = Just [Pattern.rule (Pattern.Variable 0) (Pattern.Variable 0)]
+  | otherwise = Nothing
+
+fromRules :: [Pattern.Rule Value] -> Relation
+fromRules rules
+  | Just rows <- traverse groundRow rules = canonical False (Map.fromListWith (++) rows)
+  | all (== identityRule) rules = identity
+  | otherwise = Rules (unique rules)
+  where
+    identityRule = Pattern.rule (Pattern.Variable 0) (Pattern.Variable 0)
+    groundRow r = do
+      let (x, y) = Pattern.sides r
+      input <- groundValue x
+      output <- groundValue y
+      pure (input, [output])
+    groundValue term = case term of
+      Pattern.Atom value -> Just value
+      Pattern.Product xs -> Tuple <$> traverse groundValue xs
+      Pattern.Variable _ -> Nothing
+
+renderTerm :: Pattern.Term Value -> String
+renderTerm term = case term of
+  Pattern.Variable v -> "?p" ++ show v
+  Pattern.Atom value -> renderValue value
+  Pattern.Product xs -> "[" ++ List.intercalate ", " (map renderTerm xs) ++ "]"
 
 failure :: Monad m => Syntax.Located a -> String -> Evaluation m b
 failure node = Trans.lift . Except.throwE . EvaluationError (Syntax.location node)
@@ -221,6 +348,7 @@ identity :: Relation
 identity = Relation True Map.empty
 
 outputs :: Relation -> Value -> [Value]
+outputs (Rules _) _ = error "outputs: symbolic lookup must instantiate scoped variables"
 outputs (Relation diagonal exceptions) input =
   Map.findWithDefault (if diagonal then [input] else []) input exceptions
 
@@ -240,7 +368,7 @@ combine background at first@(Relation a xs) second@(Relation b ys) =
   canonical (background a b) (Map.fromList [(x, at first second x) | x <- unique (Map.keys xs ++ Map.keys ys)])
 
 union :: Relation -> Relation -> Relation
-union = combine (||) (\f g x -> outputs f x ++ outputs g x)
+union first second = combine (||) (\f g x -> outputs f x ++ outputs g x) first second
 
 binary :: Syntax.Binary -> Relation -> Relation -> Relation
 binary Syntax.Else = combine (||) $ \f g x -> case outputs f x of
@@ -249,6 +377,7 @@ binary Syntax.Else = combine (||) $ \f g x -> case outputs f x of
 binary Syntax.Then = combine (&&) $ \f g x -> concatMap (outputs g) (outputs f x)
 
 unary :: Syntax.Unary -> Relation -> Relation
+unary _ (Rules _) = error "unary: checked symbolic operation"
 unary Syntax.If relation@(Relation diagonal exceptions) = canonical diagonal $
   Map.fromList [(x, if null (outputs relation x) then [] else [x]) | x <- Map.keys exceptions]
 unary Syntax.Unless relation = case unary Syntax.If relation of
@@ -270,6 +399,8 @@ renderValue value = case value of
   Text text -> show text
   Tag (Core.TagId uuid) -> "<tag " ++ UUID.toString uuid ++ ">"
   Tuple elements -> "[" ++ List.intercalate ", " (map renderValue elements) ++ "]"
+  Logical identifier -> "?v" ++ show identifier ++ " (unrestricted)"
+  RelationValue (Rules rules) -> "{ " ++ List.intercalate "; " [renderTerm x ++ " => " ++ renderTerm y | r <- rules, let (x, y) = Pattern.sides r] ++ " }"
   RelationValue (Relation False table) | Map.null table -> "{}"
   RelationValue (Relation False table) -> "{ " ++ List.intercalate "; "
     [renderValue x ++ " => " ++ renderValue y | (x, ys) <- Map.toList table, y <- ys] ++ " }"

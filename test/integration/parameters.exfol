@@ -1,0 +1,13 @@
+# First-order symbolic rules. Lookup substitutes ground inputs immediately.
+duplicate = { ?x => [?x, ?x] }
+swap = { [?left, ?right] => [?right, ?left] }
+same = { [?x, ?x] => true }
+constant = { ?x => "fixed" }
+originalInputs = converse constant
+
+# Composition refines the input backward: only 1 can reach this tuple pattern.
+acceptPair = { [1, ?other] => ?other }
+refined = duplicate then acceptPair
+
+# The final component is a symbolic variable ranging over every possible input.
+main = [duplicate(5), swap([1, 2]), same([3, 3]), refined(1), originalInputs("fixed")]

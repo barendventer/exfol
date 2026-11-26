@@ -2,6 +2,86 @@
 
 ## Accepted direction
 
+- Prioritize source-level equality assertions now, beginning with a terminating
+  supported fragment, to make expected results expressible in Exfol integration
+  programs. Do not defer this behind completion of the general constraint solver.
+- Treat usable inductive data families as the last immediate implementation
+  priority: recursive lists/trees, construction and matching, and useful recursive
+  operations via explicit schemes and selected evaluators. Their feasibility is
+  important to the experiment's usefulness. This does not require implementing
+  general induction proofs or relaxing mandatory analyzer termination.
+- Inspectable relations are central to the static-checking experiment: functions
+  are data rather than black boxes. When partial matching or composition narrows
+  a caller's domain, programmers can inspect the resulting relation to notice
+  unexpected missing branches, through their absence or an explanatory view of
+  eliminated branches. The hypothesis is that this makes outward propagation of
+  failures easier to diagnose; whether it works well in practice is an explicit
+  question for the experiment, not an established usability guarantee.
+  Diagnostic entries shown alongside a relation remain nonsemantic metadata,
+  never associations participating in lookup, equality, or composition.
+- Relation updates have immutable value semantics. State transitions can return
+  new relations; the language does not require observable in-place mutation.
+  An implementation may reuse storage only when it proves the update cannot be
+  observed through any other reference, including captures and retained versions.
+  Exclusive ownership of the affected storage can justify this optimization;
+  uniqueness of an outer relation alone does not establish uniqueness of shared
+  nested storage. Programmer-visible ownership, borrowing, linearity, and other
+  substructural mechanisms are currently outside Exfol's scope and are not
+  roadmap features. A separate project after Exfol is complete is the default
+  place to investigate them. This is a provisional scope decision, not a hard
+  prohibition: revisit it if a compelling benefit justifies the added complexity.
+- Keep built-in nonrelational values distinct from relations. `then` always means
+  relational composition; it does not implicitly lift a value or pipe it into a
+  relation. Lookup takes a value as its argument. Any future piping syntax must
+  be explicitly distinct. Do not introduce implicit constant-function/point
+  coercions or a distinguished `valueKey` protocol at this stage.
+- Reserve `this` for possible self-reference syntax, not as a payload-access key.
+  Its binding and evaluation semantics remain unspecified; reserving the keyword
+  does not implement open recursion or permit recursive definition execution.
+- Keep the repertoire of built-in value categories closed to programmer-defined
+  extensions. This does not make the set of values finite: integers, strings,
+  tuples, and relations still have arbitrarily many instances. Programmer-defined
+  data families use existing values and relations, rather than introducing new
+  primitive runtime categories. Fresh nominal tags distinguish constructors or
+  fields without adding a value category. Relation values remain eligible for
+  either association position, including when embedded in tuples or relations.
+  See [data and codata encodings](data-and-codata.md): finite inductive data is
+  representable; infinite codata requires an observation/unfolding interpretation,
+  whose productivity and behavioral equality are not automatically established.
+- Associations may relate any values in the language, including relation values
+  in either or both positions. Individual associations can be represented as
+  singleton relations and have the same closure property. This is a core
+  requirement, not a privilege limited to ground tables or identity. Preserve it
+  when choosing the expression language: if a proposed feature makes the required
+  terminating analysis impossible, restrict that feature's eager expressive power
+  rather than exclude existing value families from associations. Residual results
+  may preserve undetermined computations; they are not proofs of required checks.
+  Higher-order application and capture must respect lexical scope and the same
+  termination boundary. Unrestricted dynamic self-application must not silently
+  introduce unbounded execution into the mandatory evaluator.
+- Make first-pass data declarations sugar over relations and fresh constructor
+  symbols. A constructor captures its arguments in a relation that accepts a
+  visitor and applies it to a tagged payload. Allocate the constructor tag once
+  per declaration, not per constructed instance. An identity visitor recovers
+  the tagged payload. This requires higher-order application and lexical captures,
+  not new primitive value categories; syntax and execution support remain pending.
+  Codata may similarly use fresh observation selectors and relations, but an
+  explicit suspension/unfolding protocol is still needed for infinite behavior.
+  Relation converse alone does not turn inductive construction into codata.
+- Retain the planned `function` keyword: the constructed relation must have at
+  most one output for each input (right-uniqueness). The original design includes
+  first-match commitment, not merely an assertion that an existing relation is
+  functional. Define the source ordering and commitment boundary explicitly;
+  ordinary relation literals remain unordered sets. Specify how a selected rule
+  with multiple possible outputs is handled: selecting one rule alone does not
+  establish functionality. Syntax and implementation remain pending.
+- Consider a dual modifier requiring at most one input for each output
+  (left-uniqueness), equivalently functionality of the converse. Its keyword and
+  whether it checks a property or resolves conflicts remain open. Requiring both
+  properties gives a partial injective function; neither property requires
+  totality or surjectivity. Keep this candidate distinct from the accepted
+  `function` requirement. All mandatory checks must terminate, with unproved
+  checks subject to the provisional error policy below.
 - Provide general compile-time equality assertions between terms, beyond the
   empty-relation assertion. Concrete syntax is open (a candidate is
   `assert left == right`). Assertions verify equality, not merely whether adding
@@ -90,8 +170,14 @@
   evaluator. Analysis must not repeatedly execute symbolic recursion requests.
 - Termination and completeness are separate requirements. Outside an explicitly
   supported decidable fragment, analysis may terminate with an unsupported or
-  unknown result; the acceptance policy for such results remains to be specified.
-  It must never report an unproved property as established.
+  unknown result. For now, an assertion that cannot be proved or disproved is an
+  error, not a warning. This includes an unproved `empty` assertion and failure to
+  establish an ordinary binding's required nonemptiness. Distinguish an unproved
+  assertion from a disproved assertion in diagnostics; neither is accepted.
+  This acceptance policy is provisional and may be revised to allow warnings or
+  another explicit treatment of undetermined checks. It must never report an
+  unproved property as established. Residual symbolic results may preserve the
+  unresolved expression and constraints without satisfying a required assertion.
 - Inspectable relations, left-biased `else`, relational `then`, and explicit
   acknowledgment of empty definitions form the core.
 - Identity is expressible as one symbolic association with a local bound

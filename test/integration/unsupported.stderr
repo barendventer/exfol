@@ -1,2 +1,2 @@
-test/integration/unsupported.exfol:1:10:
-Unsupported: unresolved symbolic parameter
+test/integration/unsupported.exfol:1:
+Unsupported: parameterized expressions beyond structural patterns

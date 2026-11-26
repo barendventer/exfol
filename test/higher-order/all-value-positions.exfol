@@ -1,0 +1,15 @@
+# Every implemented value family can occupy either side of an association.
+Tags { token = new }
+empty no
+yes = { ?x => ?x }
+pairs = {
+  true => 7;
+  7 => "label";
+  "label" => [1, 2];
+  [1, 2] => {};
+  {} => { 1 => 2 };
+  { 1 => 2 } => yes;
+  yes => Tags.token;
+  Tags.token => false
+}
+main = pairs(pairs(pairs(pairs(pairs(pairs(pairs(pairs(true))))))))

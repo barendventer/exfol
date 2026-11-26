@@ -1,0 +1,4 @@
+# A supplied relation need not be a function.
+apply = { [?relation, ?argument] => ?relation(?argument) }
+choices = { "a" => 1; "a" => 2 }
+main = apply([choices, "a"])

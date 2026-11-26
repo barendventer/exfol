@@ -21,7 +21,7 @@ main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
     cli ["eval", "examples/evaluation.exfol", "Results.accepted"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "\"c\"\n", "")
   Hspec.describe "golden successful outputs" $
-    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags"]
+    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data"]
   Hspec.describe "rejected programs" $
     mapM_ rejected ["wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error"]
   Hspec.it "reports a missing exit without printing a partial result" $ do

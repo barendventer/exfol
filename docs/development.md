@@ -1,8 +1,9 @@
 # Developing the prototype
 
 The library provides core representations, a source-located surface syntax tree,
-and a parser/evaluator for finite relations and finite modifications of identity.
-General symbolic constraint solving remains planned. Start with
+and a parser/evaluator for finite/cofinite tables and first-order symbolic rules.
+Structural matching and unification are supported; general residual constraints
+remain planned. Start with
 [Exfol.Evaluator](../src/Exfol/Evaluator.hs) and [evaluation documentation](evaluation.md).
 Constructor comments describe invariants not yet enforced by smart constructors.
 
@@ -114,6 +115,33 @@ require a graphical session. Editor launch has not been validated on this host.
 
 ## Validation status
 
+`higher-order-tests` is an executable acceptance suite with deliberate failures
+for functionality still missing from the evaluator. It reads complete programs
+and expected results from `test/higher-order/`; failures are not marked pending or
+converted into expected unsupported errors. All fixtures are also parsed by
+`parser-tests`. Consequently `./scripts/dev test` and Nix package checks are
+expected to fail until these requirements are implemented. Run the acceptance
+suite alone inside the pinned shell with:
+
+```sh
+cabal test higher-order-tests --offline --test-show-details=direct
+```
+
+Current x86_64-linux Nix test results: all 20 acceptance programs parse; five
+acceptance examples pass and 15 fail on missing evaluator support. The passing
+cases cover all currently implemented value families in association positions,
+returned relations, singleton associations, extensional finite relation keys,
+and alpha-renamed identity keys. Symbolic relation keys/results, parameterized
+application, captures, and higher-order builders remain failing requirements.
+The five existing suites (core, parser, evaluator, CLI integration, and doctests)
+pass. The package check fails because of the acceptance suite.
+
+To check the currently implemented fragment separately, run:
+
+```sh
+cabal test core-tests parser-tests evaluator-tests integration-tests documentation --offline --test-show-details=direct
+```
+
 The x86_64-linux editor package builds successfully with Nix, including archive
 unpacking and native executable patching for the pinned Codex extension. The
 Marketplace's pinned response is gzip-encoded despite its `.vsix` suffix; the
@@ -121,8 +149,9 @@ package explicitly decompresses it before unzipping, retaining the original
 verified download hash. Its decoded ZIP passed a full member integrity check and
 its manifest identifies the expected extension and version.
 
-`flake.lock` records the pinned input. The Nix package build passes core tests,
-parser/evaluator and CLI integration tests, and doctests. The highlighting test passes using VS Code's actual
+`flake.lock` records the pinned input. The test-suite results above distinguish
+implemented behavior from unmet acceptance requirements. The highlighting test
+has passed using VS Code's actual
 TextMate/Oniguruma engines. Other platforms, graphical editor launch, Codex
 authentication, and HLS operation have not been verified. Interactive developer-shell
 validation remains outstanding. Shell syntax, task/settings JSON, and launcher

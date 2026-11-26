@@ -1,0 +1,3 @@
+duplicate = { ?x => [?x, ?x] }
+registry = { "duplicate" => duplicate }
+main = registry("duplicate")(5)

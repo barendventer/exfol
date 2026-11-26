@@ -23,7 +23,8 @@ For use from GHCi or tests, `Exfol.Evaluator` exposes:
   with allocation disabled or with an explicit source and updated environment. They can
   interrogate subsets of the AST without defining an exit in the source file.
 - `inspectValue`: a read-only view of values and association tables, including
-  the identity background and complete finite exception rows.
+  the identity background, complete finite exception rows, and structural symbolic
+  rules (`TermView`). Logical result IDs preserve repeated occurrences.
 - `renderValue` and `renderError`: display results and located diagnostics.
 
 `Exfol.Syntax` exposes the source-located AST for structural inspection. Syntax
@@ -40,7 +41,11 @@ eager definition-construction stage, rather than deferred relation lookup.
 - Booleans, integers, strings, tuples, nested ground relation values, and names.
 - Ground finite association tables, with set deduplication, and the symbolic
   identity rule `{ ?x => ?x }` (parameter spelling is immaterial).
-- Eager `then`, `else`, `converse`, `if`, and `unless`, including finite
+- First-order symbolic rules over literals, ground captures, tuples, and repeated
+  parameters. Ground-input lookup substitutes parameters; output-only parameters
+  remain unrestricted symbolic results.
+- Eager symbolic `then` through unification, reversal, and positive domain guards.
+- Eager `then`, `else`, `converse`, `if`, and `unless` on tables, including finite
   modifications of global identity and their finite/cofinite domain guards.
 - Lookup with multiple outputs. Calls and tuple construction distribute over
   alternatives while preserving complete tuple outputs.
@@ -53,13 +58,49 @@ eager definition-construction stage, rather than deferred relation lookup.
   definition consisting only of an empty relation value is rejected. A relation
   association may successfully return an empty relation as its output.
 
-General symbolic rows, captures, constrained output variables,
-recursive execution, imports/exports, comprehensions, and general equality
-assertions are not implemented. Unsupported operations report errors rather than
-pretend that no association matched. `examples/symbolic.exfol` remains a parser
-fixture; it is not yet an executable evaluator example. `examples/booleans.exfol`
-runs with its default `main` exit or a selected binding such as `complement`.
-`examples/relations.exfol` also contains unsupported general symbolic rules.
+Symbolic `else` and `unless`, composition involving both general symbolic rules
+and identity exceptions, lookup with unresolved symbolic inputs, nested symbolic
+captures, parameterized call expressions inside rules, recursive execution,
+imports/exports, comprehensions, and general equality assertions remain
+unsupported. These report located errors rather than pretend that no association
+matched. General residual constraints and stopped-computation results are planned;
+this pass returns unrestricted logical variables but does not yet represent every
+undetermined computation as a residual value.
+
+`examples/parameters.exfol` demonstrates the first-order fragment. The boolean
+example also runs. `examples/symbolic.exfol` and `examples/relations.exfol` remain
+parser fixtures because they use nested symbolic rules or parameterized builders
+outside this fragment.
+
+## Parameters and scope
+
+Each association binds all its parameter occurrences locally. Rule construction
+normalizes names by first occurrence, without storing a redundant binder set.
+Composition freshens the second rule before unifying intermediate terms. Matching
+preserves repeated variables and rejects unequal literals or tuple shapes. An
+occurs check rejects constraints requiring an infinite tuple; Exfol's current
+values are finite, acyclic structures.
+
+For example, `{ ?x => [?x, ?x] } then { [1, ?y] => ?y }` constructs
+`{ 1 => 1 }` immediately. Reversing `{ ?x => "fixed" }` constructs
+`{ "fixed" => ?x }`. Looking up `"fixed"` returns `?v0 (unrestricted)`:
+a successful symbolic description of all original inputs, not a selected input
+or a fresh nominal tag. Repeated occurrences of its ID share the same unknown.
+Independent rule matches allocate independent logical IDs; aliases retain IDs.
+These IDs have meaning within an evaluation session, not across independent runs.
+
+`evaluateExpressionWith` threads the next logical ID through its returned
+environment, even when fresh UUID allocation is disabled. Use it when combining
+results from successive calls. The convenience `evaluateExpression` wrapper does
+not return that state; its results belong to an independent evaluation branch.
+Lookup on these unknowns currently stops with a diagnostic, rather than using
+logical ID inequality as evidence that values cannot match.
+
+Every constructed first-order rule has at least one solution; occurs-check
+failures during composition remove rules. Thus emptiness is decidable in this
+fragment. Required checks are errors if unproved, following the provisional
+policy in [requirements](requirements.md). Residual exclusions and general
+constraint formulas will require a richer proved/undetermined distinction.
 
 ## Fresh allocation and deterministic testing
 
@@ -97,27 +138,33 @@ example also parses `new`, but its general parameterized rules remain unsupporte
 
 ## Representation and correctness boundary
 
-The evaluator uses a private, canonical table representation instead of producing
-unchecked `Core.Association` values. Its accepted symbolic row binds the same
-parameter locally on both sides. Other parameter forms report unsupported-operation errors; capture resolution is
-not guessed from occurrences.
-The general Core representation and constraint solver remain separate design work.
+Closure over all admitted value families is required, even though this prototype
+still rejects some symbolic relation keys/results. `higher-order-tests` records
+the required successful behavior as real failing tests, rather than enshrining
+these limitations as language rules. See [validation status](development.md#validation-status).
 
-A runtime relation stores either an empty background or one identity association,
-plus finite input exceptions listing their complete output sets. An exception with
-no outputs removes that input from the identity background. Composition and overlay
-construct normalized tables immediately; they do not store deferred operator ASTs.
-Rendering an identity with exceptions shows that data explicitly. This display is
-not additional parser syntax or a concrete enumeration of global identity.
+The evaluator uses private tables and first-order rules instead of producing
+unchecked `Core.Association` values. Ground captures are resolved lexically before
+rule construction. Symbolic captures and symbolic relation values used as keys
+are rejected: their equality requires more than structural comparison. The
+general Core representation and recursive constraint solver remain separate work.
 
-Canonicalization deduplicates outputs and removes exceptions equal to the
-background. This makes value equality exact for this fragment. It is not an
-implementation of arbitrary symbolic relational equality. Values are finite,
-acyclic structures; definitions contain evaluated values, not recursive thunks.
-Evaluation structurally traverses finite syntax and finite exception tables, so it
-terminates; table sizes can still grow substantially.
+A table stores either an empty background or one identity association, plus finite
+input exceptions listing complete output sets. An exception with no outputs
+removes that input from identity. Symbolic rules instead store normalized pairs of
+finite first-order patterns. Supported composition constructs the resulting rules
+immediately; it does not retain deferred operator ASTs. Rule inspection exposes
+local parameter IDs and structure, separately from concrete-instance enumeration.
 
-Tests cover failures, returned empty values, lexical lookup, eager empty assertions,
-identity, guarded domains, converse, deduplication, and unsupported forms. Exhaustive
-small-table comparisons check composition/overlay against lookup-based reference
-semantics and converse against an independent swapped-edge oracle.
+Table canonicalization makes equality exact within the ground finite/cofinite
+fragment. Haskell `Eq`/`Ord` on symbolic values compare representation for storage
+and deduplication; they are not a general semantic equality decision. Alpha-renamed
+rules normalize identically, but other equivalent rule sets need not. Source
+lookup requiring equality of symbolic relation keys is explicitly unsupported.
+
+Termination follows from finite syntax/table traversal and first-order
+unification's structural descent and variable elimination, with an occurs check.
+Values contain no recursive definition thunks. Result sizes may still grow.
+Tests include concrete reference comparisons for table operations and symbolic
+composition, plus scope separation, correlations, occurs-check failures,
+output-only variables, and process-level examples.

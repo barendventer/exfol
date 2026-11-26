@@ -2,7 +2,8 @@
 
 A parser implements the syntax slice described below. Examples state intended
 semantics; [the evaluator](evaluation.md) implements a finite/cofinite slice with
-checked definitions. General symbolic constraints remain planned. Complete parsable
+checked definitions. First-order symbolic patterns and unification are supported; general residual
+constraints remain planned. Complete parsable
 fixtures are in `examples/*.exfol`, tested by the parser suite. Mathematical laws,
 lookup observations, and set-builder notation in this document are explanatory,
 not standalone source programs.
@@ -29,7 +30,8 @@ not standalone source programs.
   failure. Source ranges are retained in the syntax tree. Name resolution,
   capture validation, fresh-tag allocation, empty assertions,
   and constraint solving are separate passes.
-- `function` is reserved but has no declaration grammar yet. Quotation,
+- `function` and `this` are reserved but have no implemented syntax forms yet.
+  `this` is reserved for possible lexical self-reference, not as a payload key. Quotation,
   quasiquotation, imports/exports, `let`, and explicit constraint syntax are not
   implemented. Symbolic builders use ordinary relation syntax, not special forms.
 
@@ -60,8 +62,8 @@ strings for textual labels and declared `new` tags for constructor identity.
 Relation literals list associations as a mathematical set, not as ordered fallback
 clauses. Ground entries with the same input contribute all their outputs. The
 evaluator also accepts a symbolic identity row alongside ground entries, combining
-them as a set. Other symbolic patterns remain unsupported; their general overlap
-analysis is planned. Use explicit `else` to express precedence. Semicolons separate associations. The
+them as a set. First-order tuple and repeated-variable patterns are also supported. General
+constrained patterns and exclusion analysis remain planned. Use explicit `else` to express precedence. Semicolons separate associations. The
 `function` declaration syntax remains undecided. Empty declarations are specified
 below; other syntax remains provisional.
 

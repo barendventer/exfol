@@ -1,0 +1,4 @@
+# Bound parameter spelling does not distinguish identity keys.
+key = { ?x => ?x }
+registry = { key => "found" }
+main = registry({ ?renamed => ?renamed })
