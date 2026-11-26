@@ -1,0 +1,393 @@
+# Syntax proposal and semantic examples
+
+Status: a first proposal for discussion, not an accepted grammar or implementation.
+These examples are semantic test cases for the initial interpreter.
+
+## Proposed distinctions
+
+```text
+"ready"                         # textual label, equal by contents
+Tags { ready = new }            # fresh tag declaration
+Tags.ready                      # retrieve that tag value
+?x                              # association-local bound parameter
+true => false                   # association
+{ true => false; false => true } # relation literal
+f else g                        # left-biased overlay
+f then g                        # relational composition
+converse f                      # relation reversal (provisional name)
+f(value)                        # immediate lookup
+["a", "b"]                      # tuple value (including an empty tuple [])
+{}                              # empty relation value
+```
+
+Tuples are values; a relation applied to a tuple has one input. All builder calls
+below use explicit argument values; application builders receive one tuple input. Variadic matching remains future work.
+Literal `true` and `false` are distinguished values; `"true"` is a string.
+Names such as `f` and `Tags.ready` resolve lexical bindings. Strings do not resolve
+names. There is no colon-prefixed literal-symbol syntax in the first pass: use
+strings for textual labels and declared `new` tags for constructor identity.
+
+Relation literals list associations as a mathematical set, not as ordered fallback
+clauses. For the initial literal fragment, reject overlapping symbolic input
+patterns within one literal until their interaction is specified; use explicit
+`else` to express precedence. Semicolons separate associations. The
+`function` declaration syntax remains undecided. Empty declarations are specified
+below; other syntax remains provisional.
+
+## Empty declarations and prelude names
+
+```text
+yes = { ?x => ?x }
+empty no
+empty impossible = { "a" => "b" } then { "c" => "d" }
+```
+
+`empty no` names the empty relation. `empty name = expr` requires the analyzer to
+prove expr empty. It does not permit arbitrary or possibly empty results.
+
+Reject these definitions:
+
+```text
+no = {}                                    # unlabelled empty definition
+bad = { "a" => "b" } then { "c" => "d" }     # unlabelled empty result
+empty bad = { "a" => "b" }                   # false assertion
+```
+
+The earlier spelling `no = empty` is also not an accepted empty declaration.
+
+An unproved assertion receives a terminating diagnostic, not acceptance as proved.
+`yes` and `no` are prelude relations, distinct from literal booleans.
+
+## Symbolic builders and module tags
+
+Builders are ordinary relations returning structured values. Calling a builder
+executes that relation, not the symbolic expression it returns.
+
+```text
+Expr {
+  application = new
+  selfRequest = new
+}
+Maybe { some = new }
+
+applyExpr = {
+  [?target, ?arguments] => [Expr.application, ?target, ?arguments]
+}
+selfExpr = { ?arguments => [Expr.selfRequest, ?arguments] }
+makeSome = { ?value => [Maybe.some, ?value] }
+getSome = { [Maybe.some, ?value] => ?value }
+```
+
+`applyExpr([not, [true]])` builds an application targeting the relation value
+`not`; it does not return `false`. `makeSome(5)` returns `[Maybe.some, 5]`.
+Exported tags allow direct construction and structural matching; private tags
+require an exported interface. Export/import syntax has not been selected.
+
+A target parameter forwards its supplied value or explicit reference. Lexical
+binding-reference capture will have separate syntax rather than an overloaded
+value-level `symbol-of`. Quotation and quasiquotation will provide expression
+construction syntax with explicit insertion; their punctuation is still open.
+The ordinary `selfExpr` builder only constructs a tagged value: the recursion
+scheme/evaluator must supply its self-reference meaning. It does not magically
+capture the defining relation. That binding protocol is still open.
+
+## Boolean relations
+
+```text
+not = { true => false; false => true }
+and = {
+  [false, false] => false;
+  [false, true]  => false;
+  [true, false]  => false;
+  [true, true]   => true
+}
+```
+
+These are lookup observations, not standalone definitions. Binding a failed
+lookup as an ordinary definition would be a static error.
+
+Expected observations:
+
+```text
+not(true)                         # succeeds with false
+not("other")                      # fails
+and([true, false])                 # succeeds with false
+(not then not)(true)               # succeeds with true
+```
+
+## Predicates as relations: truth through definedness
+
+Alongside literal boolean results, explore predicates as restricted identities:
+they return the input when accepted and have no output otherwise. These are
+semantic examples, not a commitment to predicate declaration syntax.
+
+```text
+P = { "a" => "a"; "b" => "b" }
+Q = { "b" => "b"; "c" => "c" }
+
+P("a")                         # succeeds with "a"
+P("c")                         # fails; does not return literal false
+(P else Q)("c")                # succeeds with "c": relational OR
+(P then Q)("b")                # succeeds with "b": relational AND
+(P then Q)("a")                # fails
+```
+
+For this restricted-identity fragment, relational TRUE is global identity and
+relational FALSE is the empty relation. They are distinct from literal `true`
+and `false`. Overlay agrees with union, and composition agrees with intersection;
+both are commutative and idempotent here, although not on arbitrary relations.
+
+The following are mathematical laws, not declarations; a definition whose result
+is empty must use `empty name = expr`:
+
+```text
+P else no = P
+P then yes = P
+P else yes = yes
+P then no = no
+P else P = P
+P then P = P
+```
+
+### Positive and negative domain guards
+
+`if f` and `unless f` are relations that test definedness and preserve the input:
+
+```text
+if f     = { x => x | x in dom(f) }
+unless f = { x => x | x outside dom(f) }
+
+if f = unless (unless f)
+if no = no
+unless no = yes
+if yes = yes
+unless yes = no
+```
+
+The set-builder notation above specifies semantics, not executable syntax. A
+successful output of literal false, an empty relation value, or a symbolic
+recursion request all make `if f` succeed and `unless f` fail at that input.
+`if f` discards f's outputs; it is a domain predicate, not f itself.
+
+Ordinary overlay after a guard permits fallback when the guarded body fails:
+
+```text
+((unless f) then g) else h
+```
+
+This tries g where f is undefined, but uses h wherever the entire left branch is
+undefined, including when g fails. A conditional committed to the guard is:
+
+```text
+((unless f) then g) else ((if f) then h)
+```
+
+If f is undefined and g fails, this expression fails rather than trying h.
+The positive counterpart is `((if f) then g) else ((unless f) then h)`.
+No special ternary conditional syntax or precedence has been selected; parentheses
+make these ordinary relational compositions explicit.
+
+Start negation experiments with an explicit finite universe represented by a
+restricted identity:
+
+```text
+U = { "a" => "a"; "b" => "b"; "c" => "c" }
+U then (unless P)             # expected { "c" => "c" }
+```
+
+This composition denotes identity on `dom(U) \\ dom(P)`. Test that `"c"` succeeds,
+`"a"` fails, and values outside U fail. Complement against global identity requires
+symbolic exclusions and a decidable supported pattern fragment before it can be
+promised. Do not implement negation by an unbounded search for failure.
+
+Also test the separation between acceptance and literal truth:
+
+```text
+returnsFalse = { "a" => false }
+returnsFalse("a")               # succeeds, returning literal false
+returnsFalse("b")               # fails
+```
+
+A symbolic recursive request likewise counts as successful output, not negative
+evidence. Failure-driven fallback must not execute that request to decide whether
+to select an alternative. Ordinary relations that transform inputs are not
+automatically predicates; restricting these boolean laws to subidentities matters.
+
+## Symbolic identity and alpha-equivalence
+
+```text
+identity = { ?x => ?x }
+renamedIdentity = { ?value => ?value }
+```
+
+Expected: both definitions are alpha-equivalent. Identity returns its input,
+including a relation or symbolic expression, without interpreting it. The prelude `yes` is the same identity definition. Both
+`identity then not` and `not then identity` denote `not`.
+
+## Overlay and commitment
+
+```text
+f = { "a" => "b" }
+g = { "a" => "c" }
+h = { "c" => "d" }
+fallback = { ?x => "default" }
+```
+
+Expected: `(f else fallback)("a")` returns `"b"`; lookup at `"z"` returns
+`"default"`. `(f else g) then h` is empty, while
+`(f then h) else (g then h)` contains `"a" => "d"`. Empty-result examples must
+use `empty name = expr` when expressed as accepted definitions.
+
+## Multiple outputs and failed intermediate matches
+
+```text
+r = { "a" => "b"; "a" => "c"; "z" => "missing" }
+s = { "b" => "answer"; "c" => "answer" }
+```
+
+Expected: `r then s` contains exactly `"a" => "answer"`. The failed intermediate
+match contributes nothing, and duplicate successful paths do not duplicate an
+association. Lookup's concrete result protocol for multiple outputs is open;
+the semantic test checks the set of outputs.
+
+## Constrained parameters
+
+Parameters are symbolic logical variables, not independent bags of values:
+
+```text
+duplicate = { ?x => [?x, ?x] }
+choices = { "a" => 1; "b" => 2 }
+```
+
+`duplicate(5)` produces `[5, 5]`. Its output components cannot vary independently.
+Matching against `choices` yields the joint constraint (mathematical notation):
+
+```text
+(x = "a" AND y = 1) OR (x = "b" AND y = 2)
+```
+
+It must not admit `"a" => 2`. Conjunction combines simultaneous requirements;
+disjunction combines alternative matching associations. Inconsistent constraints
+remove only their branch. An ordinary independently checked parameter or let
+binding with no solutions is a static error; an explicit `empty` binding asserts
+that absence. Parameter/let declaration syntax has not been selected.
+
+Test these separately: a variable constrained to equal `{}` has a satisfying value;
+a variable constrained to equal both `1` and `2` has none. A relation with one
+inconsistent branch and one surviving branch remains nonempty. Solving and
+diagnostics must terminate, including for rejected unsupported constraints.
+
+### Eliminated branches and explanatory records
+
+For inconsistent parameters, test joint constraints such as `x = 1 AND x = 2`.
+The solver may retain the conflicting refinements and their origins for an error
+message. The solution space remains empty with or without this record; later
+constraints cannot revive it. Explanations may describe a contradiction rather
+than manufacture a concrete value satisfying an impossible constraint.
+Run the same cases with provenance enabled and disabled, requiring identical
+semantic results and static acceptance decisions.
+
+```text
+source = { "a" => 1; "b" => 2 }
+acceptOne = { 1 => "accepted" }
+result = source then acceptOne
+expected = { "a" => "accepted" }
+```
+
+The intermediate constraint for the `"b"` branch requires `2 = 1` and is
+unsatisfiable. The final result has exactly the associations of `expected`.
+This must hold whether the compiler discards the branch or retains an eliminated
+record as diagnostic metadata. The record is not a relation member and cannot
+affect domains, equality, cardinality, association iteration, `if`/`unless`,
+`else` precedence, reversal, or later composition.
+
+An optional explanatory view can show the eliminated source association, the
+failed intermediate match, and the input `"b"` as a witness that the expected
+path does not survive. Such explanations are separate from association iteration.
+For richer symbolic constraints, retain conflict evidence where available without
+promising a concrete witness for every supported diagnostic.
+
+## Relation reversal
+
+
+`converse` is a provisional prefix operator that swaps inputs and outputs:
+
+```text
+forward = { "a" => 1; "b" => 1; "c" => 2 }
+backward = converse forward
+# backward contains { 1 => "a"; 1 => "b"; 2 => "c" }
+```
+
+The following are mathematical laws, not declarations:
+
+```text
+converse (converse f) = f
+converse (f then g) = (converse g) then (converse f)
+converse yes = yes
+converse no = no
+```
+
+Reversal does not generally distribute over `else`: its domain-based precedence
+becomes precedence by the original outputs after reversal.
+
+Symbolic reversal exposes a representation requirement:
+
+```text
+constant = { ?x => "fixed" }
+reversedConstant = converse constant
+# Symbolic result: { "fixed" => ?x }
+```
+
+The symbolic output parameter describes every possible original input. It must
+retain its binding scope even though lookup does not determine a concrete value
+for it. The result is not an undefined name, a fresh atom, or one arbitrarily
+chosen value. Its lookup/enumeration interface remains to be designed, with
+analyzer termination required. Thus reversal extends the initial restriction to
+input-determined outputs from the earlier proposal. Parameters now have constrained
+logical-variable semantics throughout. Reversing identity still yields identity.
+
+## A defined symbolic recursion step
+
+```text
+loop = { ?x => selfExpr([?x]) }
+```
+
+Under a recursion scheme interpreting self requests relative to `loop`,
+`loop("a")` succeeds with a self-application request with argument `"a"`.
+No second step occurs automatically. Identity preserves
+this expression as a value. Matching symbolic structure must permit another
+relation to inspect and transform the request without executing it.
+
+The enclosing recursion scheme must associate the self request with the defining
+relation, not a spelling-dependent name. The builder itself does not capture it.
+Its behavior under substitution, composition, and content addressing remains to
+be specified.
+
+## Failure, empty values, and syntax values
+
+```text
+returnsEmpty = { "a" => {} }
+returnsSyntax = { "a" => applyExpr([not, [true]]) }
+```
+
+Expected: `returnsEmpty("a")` succeeds with the empty relation; lookup at `"b"`
+fails. `returnsSyntax("a")` succeeds with symbolic data, not `false`.
+`not(true)` succeeds with `false`, which is also distinct from lookup failure.
+
+## Freshness and variadic expressions: later test obligations
+
+- Module tag declarations may use `Maybe { some = new; ... }`. `Maybe.some`
+  resolves an ordinary fresh tag value, not its spelling. Distinct declarations,
+  including in different modules, must compare unequal; importing or aliasing a
+  tag must preserve equality. A tag and a builder relation using that tag are
+  distinct values. Exported tags permit direct structural construction/matching;
+  private tags require an exported interface for external access.
+- Do not conflate declaration-time `new` with runtime allocation requests.
+  Persistent identity and module-instantiation behavior remain open.
+- Building two fresh-allocation request expressions does not allocate two atoms.
+  A selected evaluator executes allocation using an explicit supply or effect
+  protocol; its outputs have distinct fresh identities.
+- Symbolic constructors support finite argument sequences of different lengths.
+  Define sequence-pattern binding before adding variadic relation rules.
+- Quote/quasiquote examples must cover fresh tags, strings, bound references, embedded
+  relation values, and insertion without accidental variable capture.

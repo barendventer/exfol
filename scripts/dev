@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# One entry point for both terminals and VS Code tasks.
+set -euo pipefail
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd -- "$project_root"
+task="${1:-help}"
+if [[ $# -gt 0 ]]; then shift; fi
+case "$task" in
+  help|-h|--help)
+    cat <<'HELP'
+Usage: ./scripts/dev TASK [arguments...]
+  shell    Enter the pinned developer environment
+  build    Build the Haskell library and test executables
+  test     Run all regression tests and doctests
+  doctest  Run documentation examples only
+  check    Run the Nix package checks
+  docs     Generate Haddock documentation
+  repl     Open GHCi for the library
+  editor   Open pinned VS Code with Haskell, Nix, and Codex extensions
+  lock     Generate/update lock metadata for the pinned inputs
+HELP
+    exit 0 ;;
+  lock) exec nix flake lock "path:$project_root" "$@" ;;
+  check) exec nix flake check "path:$project_root" "$@" ;;
+  shell) exec nix develop "path:$project_root" "$@" ;;
+  build|test|doctest|docs|repl|editor) ;;
+  *) printf 'Unknown task: %s\nRun ./scripts/dev help\n' "$task" >&2; exit 2 ;;
+esac
+if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
+  if ! command -v nix >/dev/null 2>&1; then
+    printf 'Nix is required. See docs/development.md.\n' >&2
+    exit 127
+  fi
+  exec nix develop "path:$project_root" --command bash "$project_root/scripts/dev" "$task" "$@"
+fi
+case "$task" in
+  build) exec cabal build all --offline "$@" ;;
+  test) exec cabal test all --offline --test-show-details=direct "$@" ;;
+  doctest) exec doctest -isrc src/Exfol/Core.hs "$@" ;;
+  docs) exec cabal haddock all --offline "$@" ;;
+  repl) exec cabal repl lib:exfol --offline "$@" ;;
+  editor)
+    # Isolate the editor process so an existing VS Code instance cannot replace
+    # the inherited Nix PATH. This also gives Exfol its own editor preferences.
+    editor_data="${XDG_DATA_HOME:-$HOME/.local/share}/exfol/vscode"
+    exec code --user-data-dir "$editor_data" --new-window "$project_root" "$@"
+    ;;
+esac

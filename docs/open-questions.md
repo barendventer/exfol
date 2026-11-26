@@ -1,0 +1,260 @@
+# Open design questions
+
+These notes record questions and candidate solutions, not additional language
+commitments except where explicitly identified as accepted. Examples follow the
+[syntax proposal](syntax-and-examples.md); mathematical laws and set-builder
+notation are marked separately. The grammar is not yet final.
+The agreed relational core is summarized in [the README](../README.md).
+The [implementation roadmap](roadmap.md) records the planned phases.
+
+Accepted first-pass decision: identity will be expressible as one symbolic
+association `{ ?x => ?x }`, with an association-local bound parameter, matching and
+substitution, and equality insensitive to bound parameter names (alpha-equivalence).
+This does not require enumeration of all concrete values. Broader binding scope,
+general semantic equality, and content-addressed storage remain separate questions.
+
+## Identity, its universe, and descriptive types
+
+The first-pass global identity has one symbolic association:
+
+```text
+identity = { ?x => ?x }
+
+# Mathematical laws (I denotes identity):
+I then f = f
+f then I = f
+```
+
+For a fixed collection of relations with the agreed composition, a two-sided
+identity is extensionally unique. If both I and J are identities, then
+`I = I then J = J`. This does not require declared types.
+
+Restricted identities can nevertheless be distinct values:
+
+```text
+booleanIdentity = { true => true; false => false }
+
+# Mathematical notation for a restriction:
+I_A = { x => x | x belongs to A }
+```
+
+Such restrictions could follow from the domain of an existing relation rather
+than from a separately declared type. The global identity could therefore serve
+the role often filled by a polymorphic identity, while restricted identities
+describe narrower domains.
+
+Open questions:
+
+- What is the universe of values, particularly when relations and symbolic
+  expressions are themselves values?
+- Which canonical binding representation implements the accepted single symbolic
+  association, and which further symbolic patterns are supported?
+- How are restricted identities constructed from definitions?
+- Can identity also serve as a unit type? Being a unit for composition alone
+  does not establish the usual unit-type property of having one inhabitant.
+
+## Parameter binding
+
+The initial representation uses variable IDs and a shared recursive constraint
+formula, with finite candidates as one constraint form. This represents mixed
+intensional/extensional restrictions without another state constructor. A normal
+form is deferred. See [Exfol.Core](../src/Exfol/Core.hs); it defines representations
+only and does not yet solve constraints or implement alpha-equivalence.
+
+Optional diagnostic provenance for inconsistent parameters should share a pass
+with eliminated-association explanations. Conflict evidence, originating
+refinements, and witnesses where appropriate remain outside the semantic solution
+space. Recording them must not change what an empty variable means or how later
+solving behaves.
+
+Accepted refinement: parameters are constrained logical variables. Equality,
+conjunction of requirements, and disjunction of alternative association matches
+refine their solutions while retaining correlations between variable occurrences.
+Output-only variables remain symbolic; caller instantiation is not mandatory in
+general. Inconsistent constraints remove a rule-local branch. For independently
+checked parameter/let bindings, an empty solution space requires an explicit
+`empty` declaration. Equality to an empty relation value is not an empty solution
+space. Parameter/let syntax and the constrained-result interface remain open.
+
+Solver features will grow with the value language, with termination required for
+each extension. Inductive structures are an experiment: supporting finite
+constructor matching does not settle arbitrary inductive-domain constraints.
+Discovering a limitation is a useful outcome rather than a design failure.
+
+De Bruijn indices are a possible representation for references to enclosing
+parameter binders in symbolic expressions. They address binding and substitution,
+not identity's uniqueness or the semantics of currying.
+
+Suggested approach: define binding, scope, and substitution first, then choose
+whether names, indices, or another representation best supports inspection and
+parameter propagation. The first pass selects association-local binding and
+name-independent equality; the specific internal binding representation has not
+been selected. The larger expression-scoped binders discussed here remain open.
+
+## Currying, uncurrying, and equality
+
+Candidate conversions relate a relation on pairs to a function returning
+relations:
+
+```text
+uncurried = { ["a", "b"] => "c" }
+curried = { "a" => { "b" => "c" } }
+```
+
+The intended complete-application law is (a and b stand for supplied values):
+
+```text
+uncurried([a, b]) = curried(a)(b)
+```
+
+This correspondence does not by itself make the two values equal: their inputs,
+outputs, and inspectable structure differ. The conventional product–exponential
+adjunction relates forms through a natural correspondence, rather than literal
+equality of their association sets. Whether Exfol supports such an adjunction
+requires a choice of objects, morphisms, products, and equality.
+
+### Information lost by ordinary flattening
+
+```text
+empty p
+q = { "a" => no }
+```
+
+Lookup at `"a"` fails in p, but succeeds with an empty relation as its value in q.
+Ordinary uncurrying maps both to the empty relation because neither has a complete
+two-argument path. Flattening may also merge distinct inner relations associated
+with the same outer input.
+
+Thus unrestricted curry and uncurry are not mutual inverses under these
+interpretations. This matters because intermediate success controls flow in Exfol.
+
+### Candidate 1: preserve the outer domain
+
+Represent a function returning relations using an outer-domain relation plus
+flattened edges:
+
+```text
+f = { "a" => no; "b" => { "c" => "d" } }
+
+# Outer domain encoded as a restricted identity:
+Outer = { "a" => "a"; "b" => "b" }
+# Edges encoded as a relation on pairs:
+Edges = { ["b", "c"] => "d" }
+```
+
+Reconstruction creates one inner relation for each entry in Outer, including an
+empty relation when no edges match. Require every edge's outer input to occur in
+Outer. This preserves intermediate lookup success without a null placeholder.
+
+For an outer relation with multiple distinct inner relations at one input,
+additional identifiers or equivalent grouping information are needed. The outer
+input alone is sufficient when the outer relation is a function.
+
+Tradeoff: the lossless flattened representation contains more information than a
+plain relation on argument pairs. It is a representation conversion, not ordinary
+uncurrying alone.
+
+### Candidate 2: canonicalize nested relations
+
+Define ordinary uncurry by flattening all complete paths. Define curry by grouping
+edges by outer input, creating one nonempty inner relation per group. For these
+conversions, on relations of the appropriate shapes, the mathematical laws are:
+
+```text
+N(f) = curry(uncurry(f))
+uncurry(curry(r)) = r
+curry(uncurry(f)) = N(f)
+N(N(f)) = N(f)
+```
+
+N unions inner relations sharing an outer input and removes entries with empty
+inner relations. The conversions are inverses on canonical nested values, those
+for which `N(f) = f`.
+
+Tradeoff: N preserves complete paths but can change intermediate success. It is
+not a semantics-preserving normalization of arbitrary Exfol values under the
+current lookup behavior. Making it implicit would require restricting values or
+changing the relevant equality and observations.
+
+### Other candidates and provisional recommendation
+
+- Reject empty inner relations in canonical curried forms, while allowing them
+  elsewhere as ordinary values.
+- Identify absent entries with entries returning empty, accepting a change to
+  observable lookup semantics.
+- Use a tagged presence marker in a flattened encoding; specify its distinction
+  from an ordinary output value.
+
+The suggested starting point is to keep curried and uncurried values
+distinguishable, provide explicit conversions, and preserve the outer domain
+whenever a conversion promises losslessness. Canonical flattening can be a
+separate operation that preserves only complete paths. This is a proposal, not an
+accepted decision.
+
+## Evaluators as relations and alternative execution semantics
+
+Symbolic expressions are values, independent of any decision to execute them.
+Different evaluators could attach different semantics to the same expression,
+including concrete execution, abstract evaluation, and partial evaluation.
+Successful symbolic output remains defined even if a chosen evaluator never
+terminates on it.
+
+Open question: how much of an evaluator can be defined in Exfol itself? It is not
+yet established that a complete evaluator can or cannot be expressed. A candidate
+architecture uses Exfol relations for evaluation rules and a small runtime kernel
+to interpret a selected relation as an evaluator.
+
+Illustratively, an evaluator relation could associate an expression and an
+explicit environment or machine state with an outcome (the schematic `outcome`
+below stands for a value computed from those parameters):
+
+```text
+{ [?expression, ?environment] => outcome }
+```
+
+An outcome might be a completed value, a residual symbolic expression, or a
+request for another evaluation step. These are candidate conventions, not an
+accepted representation. A relation may also describe multiple possible outcomes;
+the runtime's treatment of these alternatives must be specified.
+
+Suggested approach:
+
+- Start with a one-step evaluator relation defined through symbolic matching and
+  transformation, preserving the ability to inspect its rules.
+- Let the runtime drive repeated steps under an explicitly selected policy, such
+  as a step budget. Keep this execution mechanism separate from the expression's
+  own one-step definedness.
+- Determine the minimal primitives experimentally. Candidates include applying a
+  relation supplied as a value, inspecting/constructing symbolic expressions, and
+  handling binding and substitution. Some may be expressible in the core rather
+  than needing primitives.
+- Explore a concrete evaluator, a partial evaluator that leaves residual
+  expressions, and an abstract evaluator that computes descriptions of outcomes.
+  Specify the meaning and any soundness guarantees of each separately.
+- Keep evaluator lookup failure, a returned empty relation, residual computation,
+  and divergence of the runtime's repeated-step process distinguishable.
+
+Further questions include how evaluators refer to themselves, how an evaluator is
+selected or composed, which evaluation rules can be analyzed statically, and how
+effects or external operations cross the runtime boundary. No minimal kernel or
+complete self-hosting claim has been settled.
+
+## Relevant database literature
+
+Nested relational databases study NEST/UNNEST, grouping constraints, empty nested
+collections, and lossless restructuring. Ordinary database normal forms do not
+automatically recover information discarded by flattening.
+
+- Van Gucht and Fischer, [Multilevel Nested Relational Structures](https://www.sciencedirect.com/science/article/pii/0022000088900219)
+  (1988): characterizations of normalization-lossless and related nested structures.
+- Vincent and Levene, [Restructuring Partitioned Normal Form Relations without Information Loss](https://epubs.siam.org/doi/abs/10.1137/S0097539797326319)
+  (2000): conditions for lossless restructuring between nested schemes. Partitioned
+  normal form is relevant background, not by itself a solution to empty-entry loss.
+- Cheney, Lindley, and Wadler, [Query Shredding: Efficient Relational Evaluation of Queries over Nested Multisets](https://researchportal.hw.ac.uk/en/publications/query-shredding-efficient-relational-evaluation-of-queries-over-n/)
+  (2014): representing nested query results using multiple flat query results.
+  Its multiset semantics differ from Exfol's proposed set semantics.
+- Barr and Wells, [Category Theory for Computing Science](https://www.math.mcgill.ca/triples/Barr-Wells-ctcs.pdf):
+  background on products, exponentials, and the conventional currying correspondence.
+
+The proposed Exfol encodings and normalization laws above are design deductions,
+not claims that these sources establish an adjunction for Exfol.

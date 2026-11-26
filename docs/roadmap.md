@@ -1,0 +1,243 @@
+# Implementation roadmap
+
+This roadmap starts with a small boolean demo and grows only after the relational
+semantics are explicit. Syntax in these notes is illustrative. The phases below
+are planned work, not implemented features.
+
+Implement the initial prototype in Haskell with Nix-provided GHC/Cabal and HLS,
+GADTs where appropriate, qualified imports, documented algorithms, and executable
+doctests. Provide a reproducible developer environment and build/test entry points;
+include `vscodeWithExtensions` packaging and common-task launch scripts. See the
+[implementation approach](implementation-approach.md) for teaching, testing, and
+tooling expectations. Begin with a directly testable core API before the parser.
+
+Hard constraint for every phase: the static analyzer terminates on every input.
+Definitions cannot execute recursion; symbolic recursive expressions are data.
+Every analysis and normalization algorithm must have a termination argument, and
+unsupported cases must produce a terminating diagnostic rather than unbounded
+evaluation. Separately selected program evaluators may diverge.
+
+## 1. Specify the finite relational core
+
+- Add primitive reversal (`converse`, provisional name), swapping each
+  association's input and output. Cover multivalued inverses, double reversal,
+  reversal of composition, and the empty relation.
+- Evaluate `then` and `else` immediately at compile time, constructing the resulting
+  inspectable association tables. Do not introduce deferred composition or overlay
+  evaluation in the first pass. Supported symbolic rules remain association data.
+- Define literal values, pairs, associations, relations, and `empty`.
+- Specify relation equality extensionally, with duplicate associations removed.
+- Specify `else` as left-biased overlay by input domain, independently of the
+  `function` keyword.
+- Specify `then` as relational composition, including existential intermediate
+  matches and deduplication of resulting associations.
+- Record associativity, the two-sided identity of `empty` for `else`, and its
+  two-sided annihilator behavior for `then`.
+- Clarify how ordered source definitions and `function` first-match commitment
+  determine the resulting extensional relation, including conflicting outputs.
+- Define a lookup result that distinguishes failure from success returning the
+  empty relation as a value.
+
+Completion criterion: small finite examples have unambiguous lookup, overlay,
+composition, and equality results.
+
+## 2. Add symbolic associations and identity
+
+The first review skeleton is in `src/Exfol/Core.hs`: GADT terms and recursive
+constraint formulas, shared solution spaces, and separate diagnostic provenance.
+It is representation only, not an implemented solver or normalized relation API.
+See [development instructions](development.md) for the Nix environment and checks.
+
+Accepted first-pass direction: represent identity using one association with a
+locally bound abstract parameter, rather than enumerating a universe of values:
+
+```text
+identity = { ?x => ?x }
+```
+
+- Distinguish bound parameters from fresh tags and strings. Scope each rule's parameters
+  to that association for the initial implementation.
+- Represent bindings independently of names, using de Bruijn indices, abstract
+  binding trees, or another canonical binding representation.
+- Recognize alpha-equivalent definitions as equal: `{ ?x => ?x }` and `{ ?y => ?y }`
+  have the same internal definition.
+- Implement input matching and capture-avoiding substitution with parameters as
+  constrained logical variables, including output-only variables. Preserve shared
+  variable identity and correlations across input/output structures.
+- Start the terminating solver with structural equality, finite alternatives,
+  and supported exclusions needed by overlay and guards. Conjoin simultaneous
+  requirements and disjoin alternative association matches. Give each algorithm
+  a termination argument; relation application uses already constructed rules.
+- Use recursive constraint formulas to represent mixed intensional and finite
+  extensional restrictions without a separate mixed-state datatype. Preserve a
+  variable's identity separately from the shared formula. `AllOf []` represents
+  unrestricted assignments and `AnyOf []` no assignments. Constraint normal form
+  is explicitly deferred; document that raw syntax is not semantic equality.
+- Implement symbolic composition through matching/unification of intermediate
+  expressions, with fresh rule-local variables and explicit failed matches.
+- Extend the representation for reversal of symbolic rules: reversing
+  `{ ?x => "fixed" }` gives `{ "fixed" => ?x }`, whose output is not determined
+  by input matching. Specify constrained output parameters and their lookup and
+  enumeration behavior; do not silently reject or misinterpret this consequence
+  of reversing a supported relation. There is no blanket restriction requiring
+  output variables to be determined by input matching.
+- Establish `identity then f = f` and `f then identity = f` for the supported
+  fragment through normalization.
+- Enumerate identity's symbolic definition as one association. Keep enumeration
+  of concrete instances separate; it is not required for this phase.
+- Specify how finite exceptions shadow or are shadowed by symbolic input patterns
+  under `else`. Preserve exclusions symbolically where necessary, or report an
+  explicitly unsupported case rather than silently changing the relation.
+
+Completion criterion: identity lookup returns its input; renaming its parameter
+does not change equality; composing identity with finite boolean relations
+preserves those relations; overlay examples obey input-domain precedence.
+
+## 3. Build the boolean demo and exact static checks
+
+- Express boolean identity, negation, and binary boolean operators using the
+  supported association forms and pair inputs.
+- Add parallel predicate examples using restricted identities: success/failure
+  rather than literal boolean results, `else` as OR and `then` as AND on this
+  fragment, and complement initially relative to an explicit finite universe.
+  Test successful returns of literal false and symbolic requests separately from
+  lookup failure. Global complement awaits decidable symbolic exclusion rules.
+- Implement `unless` as domain complement and provide redundant `if` as the
+  positive domain guard, equivalent to double `unless`. Cover guard-preserving
+  input behavior, ordinary fallback, and complementary guarded branches for
+  committed conditionals. Establish a terminating symbolic exclusion algorithm
+  for the supported fragment before promising general guards.
+- Provide an inspectable representation of composition and its normalized result.
+- Compute exact domains and ranges for finite boolean cases, propagating matching
+  constraints both forward and backward through composition.
+- Reject ordinary definitions yielding empty. Implement `empty name` as an empty
+  declaration and `empty name = expr` as a statically checked assertion of
+  emptiness. Provide prelude `yes` and `no` with the appropriate declarations.
+- Apply the checked-binding rule to independently named parameter solution spaces
+  and let bindings, with explicit `empty` for a verified empty solution space.
+  Select their syntax separately. Unsatisfiable rule-local branches disappear;
+  surviving branches keep the enclosing relation nonempty. Test equality to the
+  empty relation as a valid value, separately from absence of any satisfying value.
+- Demonstrate functionality, overlapping cases, shadowed alternatives, and empty
+  composition checks with explanations grounded in actual associations.
+- Propagate constraint-based branch elimination into the final constructed
+  relation. Omission and retained diagnostic records must be semantically
+  indistinguishable. Optionally retain provenance and conflict explanations for
+  programmer feedback, including witnesses/counterexamples where available.
+  Compare lookup, association iteration, equality, guards, overlay, and further
+  composition against a relation constructed without the eliminated branch.
+- In that same optional provenance pass, retain explanations for inconsistent
+  variables and joint constraints, including originating refinements and conflict
+  evidence. Show a concrete witness/counterexample when appropriate, or a
+  contradiction/unsatisfiable core otherwise. Compare solving with provenance
+  enabled and disabled: solution spaces, substitutions, branch elimination,
+  equality, and static acceptance must be unchanged.
+- Distinguish an analysis result of unknown or unsupported from a proof of empty
+  or nonempty. Decide the acceptance policy outside the exact fragment explicitly.
+
+Completion criterion: the demo explains both successful compositions and static
+errors without requiring separately declared value-classifying types.
+
+## 4. Normalize and optionally content-address definitions
+
+- Define a terminating normalization procedure for the supported fragment,
+  including alpha-equivalence and agreed relational laws.
+- Separate canonical-definition equality from broader semantic equivalence;
+  do not promise a decision procedure for arbitrary relation equivalence.
+- Preserve `else` ordering and its domain exclusions during normalization.
+- Consider content hashes of canonical definitions for sharing and storage, with
+  human-readable names stored separately. Hashing is optional infrastructure,
+  not a prerequisite for symbolic identity or a proof of behavioral equivalence.
+
+Completion criterion: supported equivalent forms normalize consistently, and
+different parameter spellings cannot affect their canonical identity.
+
+## 4a. Add lexical scope, namespaces, and modules
+
+- Support fresh module tags via declarations such as `Maybe { some = new; ... }`.
+  Preserve practical uniqueness across modules and against other fresh declarations, and
+  retain identity through aliases/imports. Prevent structural deduplication of
+  distinct fresh declarations. Specify persistence and allocation lifetime before
+  implementing separate compilation or module instantiation.
+- Define lexical name resolution, shadowing, qualified names, exports, and imports.
+- Distinguish fresh tags, strings, relation values, and explicit binding references.
+  Imported exported references retain their meaning without mandatory runtime
+  parameter passing between modules.
+- Design explicit lexical reference-capture syntax; avoid a value-level
+  `symbol-of` that attempts to recover a binding from its value.
+- Let builder parameters forward their supplied targets directly. For expressions
+  that capture local bindings, specify environment capture or capture-avoiding
+  substitution, preserving alpha-equivalence.
+- Decide whether application targets identify bindings or canonical definitions;
+  separate names for identical definitions need not imply identical bindings.
+- Specify symbolic self-reference and module dependency handling without executing
+  recursive definitions or compromising analyzer termination.
+
+Completion criterion: examples cover renamed parameters, shadowed names, imported
+targets, and escaping symbolic expressions; all retain lexical meaning and the
+analyzer terminates. Syntax design can begin earlier, alongside the boolean core.
+
+## 5. Explore nested relations and curry/uncurry
+
+- Keep relations on pairs and relations returning relations distinguishable until
+  their equality and observation rules are decided.
+- Implement explicit experimental curry/uncurry conversions.
+- Compare canonical flattening with lossless encodings that preserve the outer
+  domain and, when needed, inner grouping identifiers.
+- State and check round-trip laws, especially for `no` versus `{ "a" => no }`.
+- Determine whether the chosen structure supports an adjunction; do not assume
+  an invertible encoding alone establishes one.
+
+Completion criterion: each conversion states what information it preserves and
+whether it preserves intermediate lookup success.
+
+## 6. Extend symbolic computation deliberately
+
+- Define explicit symbolic recursion schemes and the boundary between constructing
+  an expression and asking the runtime to evaluate it.
+- Support symbolic self-application requests, built as `selfExpr([p, ...])` in the syntax proposal,
+  as ordinary matchable, consumable, transformable output values. Fix their syntax,
+  self-reference binding, and argument-expression rules before implementation.
+- Base recursive-relation definedness on the successful one-step output, not on
+  termination of repeated evaluation. Demonstrate a relation returning a symbolic
+  self-request forever while each step remains defined; keep evaluator divergence
+  distinct from lookup failure and a returned empty relation.
+- Explore parameterization across multiple associations only with explicit scope
+  and justified distribution laws. Do not interpret binding implicitly as union
+  over every possible value.
+- Investigate restricted identities as descriptive domains, the proposed unit-type
+  role of identity, polymorphic definitions, and effects.
+- Extend constraint solving with new data types, including experiments with
+  inductive constructor structures and constraints over arbitrary depths. Record
+  supported fragments and limits as experimental results. Finite structural
+  matching and general inductive-domain reasoning are separate milestones; neither
+  licenses recursive execution during analysis or a nonterminating solver.
+- For every extension, revisit decidable lookup, symbolic enumeration, equality,
+  and the guarantees available to static analysis.
+- Prototype evaluator relations in Exfol, starting with explicit one-step
+  transformations and a runtime driver. Identify which primitives are actually
+  required rather than assuming evaluators cannot be self-hosted.
+- Explore alternative concrete, partial, and abstract evaluators over the same
+  symbolic expressions, documenting their policies, residual outputs, and any
+  soundness guarantees. See the [evaluator design questions](open-questions.md#evaluators-as-relations-and-alternative-execution-semantics).
+
+Completion criterion: extensions document their semantic and analysis boundaries
+without weakening the boolean core's established guarantees implicitly.
+
+## Deferred concern: expansion and space
+
+Immediate compile-time relation construction may cause large results, long
+compilation, and large binaries. Revisit sharing, compression, lazy materialization,
+or runtime generation only after the initial semantics and examples work. Any such
+implementation must preserve the programmer's extensional table abstraction and
+inspection/iteration operations. This is deferred work, not a change to the
+first-pass requirement to execute `then` and `else` at compile time.
+
+## Starting references
+
+- [Unison's content-addressed definitions](https://www.unison-lang.org/docs/tour/_big-technical-idea/):
+  positional variable references and names separate from definition identity.
+- [Harper, abstract binding trees](https://www.cs.cmu.edu/~rwh/pfpl/abbrev.pdf):
+  binding structure and alpha-equivalence.
+- [Open design questions](open-questions.md): identity, parameters, nested relations,
+  and relevant database literature.

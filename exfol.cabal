@@ -1,0 +1,29 @@
+cabal-version: 3.0
+name: exfol
+version: 0.1.0.0
+synopsis: Inspectable relations and terminating static analysis
+build-type: Simple
+
+common warnings
+  default-language: Haskell2010
+  ghc-options: -Wall -Wcompat
+
+library
+  import: warnings
+  hs-source-dirs: src
+  exposed-modules: Exfol.Core
+  build-depends: base >=4.17 && <5, containers >=0.6 && <0.9
+
+test-suite core-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Main.hs
+  build-depends: base >=4.17 && <5, containers >=0.6 && <0.9, exfol
+
+test-suite documentation
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Doctest.hs
+  build-depends: base >=4.17 && <5, doctest >=0.22 && <0.25

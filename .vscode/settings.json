@@ -1,0 +1,16 @@
+{
+  "haskell.manageHLS": "PATH",
+  "haskell.serverExecutablePath": "haskell-language-server-wrapper",
+  "nix.enableLanguageServer": true,
+  "nix.serverPath": "nil",
+  "nix.serverSettings": {
+    "nil": { "formatting": { "command": ["nixfmt"] } }
+  },
+  "[haskell]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+  "[nix]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+  "files.exclude": { "**/*.hi": true, "**/*.o": true },
+  "search.exclude": { "dist-newstyle": true, "result": true },
+  "files.watcherExclude": { "**/dist-newstyle/**": true },
+  "terminal.integrated.cwd": "${workspaceFolder}",
+  "extensions.ignoreRecommendations": false
+}

@@ -1,0 +1,8 @@
+{
+  "recommendations": [
+    "haskell.haskell",
+    "justusadam.language-haskell",
+    "jnoortheen.nix-ide",
+    "openai.chatgpt"
+  ]
+}
