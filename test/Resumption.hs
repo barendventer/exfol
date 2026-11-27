@@ -42,18 +42,18 @@ main :: IO ()
 main = Hspec.hspec $ do
   Hspec.describe "Explicit residual resumption" $ do
     Hspec.it "resumes an unknown target to a concrete answer" $ do
-      env <- environment "free = {0 => ?x} x = free(0)"
+      env <- environment "seed = {0 => ?x} x = seed(0)"
       work <- query env "x(1)" >>= residual
       result <- refine work [(0,"{1=>5}")]
       values result `Hspec.shouldBe` ["5"]
       E.outcomeExistence result `Hspec.shouldBe` E.CertainlyNonempty
     Hspec.it "proves failure when a supplied target has no matching input" $ do
-      env <- environment "free = {0=>?x} x = free(0)"
+      env <- environment "seed = {0=>?x} x = seed(0)"
       work <- query env "x(1)" >>= residual
       result <- refine work [(0,"{2=>5}")]
       E.outcomeExistence result `Hspec.shouldBe` E.CertainlyEmpty
     Hspec.it "agrees between staged and joint refinement" $ do
-      env <- environment "free = {0=>?x} x = free(0) y = free(0)"
+      env <- environment "seed = {0=>?x} x = seed(0) y = seed(0)"
       work <- query env "(x then y)(1)" >>= residual
       partial <- refine work [(0,"{1=>2}")] >>= residual
       staged <- refine partial [(1,"{2=>3}")]
@@ -61,22 +61,22 @@ main = Hspec.hspec $ do
       E.equalOutcomeRepresentations staged joint `Hspec.shouldBe` True
       values staged `Hspec.shouldBe` ["3"]
     Hspec.it "rejects conflicting duplicate equations rather than overwriting" $ do
-      env <- environment "free = {0=>?x} x = free(0)"
+      env <- environment "seed = {0=>?x} x = seed(0)"
       work <- query env "x(1)" >>= residual
       result <- refine work [(0,"{1=>2}"),(0,"{1=>3}")]
       E.outcomeExistence result `Hspec.shouldBe` E.CertainlyEmpty
     Hspec.it "rejects assignments outside the snapshot scope" $ do
-      env <- environment "free = {0=>?x} x = free(0)"
+      env <- environment "seed = {0=>?x} x = seed(0)"
       work <- query env "x(1)" >>= residual
       term <- expression "5"
       E.resumeResidual work [(99,term)] `Hspec.shouldSatisfy` either (const True) (const False)
     Hspec.it "does not retry unchanged work automatically" $ do
-      env <- environment "free = {0=>?x} x = free(0)"
+      env <- environment "seed = {0=>?x} x = seed(0)"
       work <- query env "x(1)" >>= residual
       result <- refine work [] >>= residual
       E.equalResidualRepresentations work result `Hspec.shouldBe` True
     Hspec.it "cannot allocate a fresh tag from an assignment" $ do
-      env <- environment "free = {0=>?x} x = free(0)"
+      env <- environment "seed = {0=>?x} x = seed(0)"
       work <- query env "x(1)" >>= residual
       term <- expression "new"
       E.resumeResidual work [(0,term)] `Hspec.shouldSatisfy` either (const True) (const False)
@@ -91,7 +91,7 @@ main = Hspec.hspec $ do
       query env "excluded([1,1])" >>= (\r -> E.outcomeExistence r `Hspec.shouldBe` E.CertainlyEmpty)
       query env "excluded([1,2])" >>= (\r -> values r `Hspec.shouldBe` ["[1, 2]"])
     Hspec.it "resumes both sides of a symbolic domain exclusion" $ do
-      env <- environment "free = {0=>?x} x = free(0) primary = {[?x,?x]=>false}"
+      env <- environment "seed = {0=>?x} x = seed(0) primary = {[?x,?x]=>false}"
       work <- query env "(unless primary)(x)" >>= residual
       yes <- refine work [(0,"[1,2]")]
       no <- refine work [(0,"[1,1]")]
@@ -112,7 +112,7 @@ main = Hspec.hspec $ do
       query env "back([1,2])" >>= (\r -> values r `Hspec.shouldBe` ["[2, 1]"])
       query env "back([1,1])" >>= (\r -> E.outcomeExistence r `Hspec.shouldBe` E.CertainlyEmpty)
     Hspec.it "keeps eliminated-branch explanations outside empty semantics" $ do
-      env <- environment "free = {0=>?x} x = free(0) same = {[?a,?a]=>true}"
+      env <- environment "seed = {0=>?x} x = seed(0) same = {[?a,?a]=>true}"
       result <- query env "same([x,[x]])"
       E.outcomeExistence result `Hspec.shouldBe` E.CertainlyEmpty
       E.outcomeDiagnostics result `Hspec.shouldSatisfy` (not . null)
@@ -120,7 +120,7 @@ main = Hspec.hspec $ do
       E.outcomeDiagnostics stripped `Hspec.shouldBe` []
       E.equalOutcomeRepresentations result stripped `Hspec.shouldBe` True
     Hspec.it "explains a guard-eliminated branch after resumption" $ do
-      env <- environment "free = {0=>?x} x = free(0) pair = {[?a,?a]=>false}"
+      env <- environment "seed = {0=>?x} x = seed(0) pair = {[?a,?a]=>false}"
       work <- query env "(unless pair)(x)" >>= residual
       result <- refine work [(0,"[1,1]")]
       E.outcomeExistence result `Hspec.shouldBe` E.CertainlyEmpty
@@ -134,7 +134,7 @@ main = Hspec.hspec $ do
       _ <- residual result
       pure ()
     Hspec.it "preserves a complementary residual alongside the known matching branch" $ do
-      env <- environment "free = {0=>?x} x = free(0) pair = {[?a,?a]=>true} combined = pair else {?b=>false}"
+      env <- environment "seed = {0=>?x} x = seed(0) pair = {[?a,?a]=>true} combined = pair else {?b=>false}"
       result <- query env "combined(x)"
       case E.inspectOutcome result of
         E.ConstrainedResults _ known pending -> do

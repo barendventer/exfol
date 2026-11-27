@@ -51,7 +51,7 @@ asciiLetter :: Parser Char
 asciiLetter = Parse.oneOf (['a'..'z'] ++ ['A'..'Z'])
 
 reserved :: [String]
-reserved = ["true", "false", "new", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert"]
+reserved = ["true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert"]
 
 keyword :: String -> Parser ()
 keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy identifierCharacter))
@@ -140,6 +140,7 @@ atom = between "(" ")" expression <|> located value
     value = (keyword "true" *> pure (Syntax.Boolean True))
       <|> (keyword "false" *> pure (Syntax.Boolean False))
       <|> (keyword "new" *> pure Syntax.Fresh)
+      <|> (keyword "free" *> pure Syntax.Free)
       <|> (Syntax.Parameter <$> (Parse.char '?' *> identifier))
       <|> (Syntax.Text <$> stringLiteral)
       <|> integerLiteral

@@ -129,6 +129,15 @@
   proof. This does not change bare representation assertions or guarantee stable
   normalized bytes/content hashes. Programmer-defined rewrite rules are a
   discussion backlog item pending a motivating use case, not a planned feature.
+- Provide `free` as an anonymous unrestricted logical-variable expression,
+  distinct from nominal `new`. Each occurrence is independent, while aliases
+  share its variable; later constraints may unify independent variables. Allocate
+  once across an expression's alternative contexts, without entropy. In an
+  association it is an anonymous local parameter, freshened per application.
+  This syntax is implemented. Future explicit refinement syntax must permit
+  pre-restricted declarations of the proposed form `x = free where ...`;
+  clause/binder syntax is undecided and not implemented. Keep its joint context
+  and existing nonemptiness/unknown checking policy.
 - Represent free-variable occurrences by logical IDs and their joint context by
   recursive constraint formulas. Finite candidate restrictions and residual
   constraints can be nested for mixed cases; enumeration is a capability, not a

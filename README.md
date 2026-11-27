@@ -8,6 +8,9 @@ relation evaluator and first-order symbolic matching/composition are implemented
 See [evaluation interfaces and support limits](docs/evaluation.md); general symbolic
 constraint solving remains incremental. Guarded first-order domains and explicit
 saved-work resumption are available; see [the contract](docs/resumption.md).
+Use `x = free` for a fresh unrestricted logical variable; aliases share it and
+later required uses refine it. Try `./scripts/dev eval examples/free-variables.exfol`
+for independent variables and inferred equality.
 Try `./scripts/dev eval examples/parameters.exfol` for parameter examples, or
 `./scripts/dev inspect examples/residuals.exfol 'accept(x)'` to inspect stopped work.
 See [residual results](docs/residual-results.md) for the completion/existence distinction. Fresh nominal tags are supported through an
@@ -15,6 +18,11 @@ injectable UUID source; try `./scripts/dev eval examples/fresh.exfol`.
 Run `./scripts/dev eval examples/binding-inference.exfol` to see later uses refine
 earlier named variables and aliases. See [binding inference](docs/binding-inference.md)
 for call-local parameters, constraints, absence checks, and current limitations.
+
+For a small logic puzzle, run
+`./scripts/dev eval examples/knights-and-knaves.exfol`. Three free variables are
+refined by the speakers' statements; the program does not enumerate candidate
+assignments or use recursion. Alice and Carol are knaves, and Bob is a knight.
 
 With Nix installed, run `./scripts/dev editor` to open the configured VS Code
 environment, `./scripts/dev build` to build, or `./scripts/dev test` to run tests

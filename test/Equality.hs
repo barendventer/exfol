@@ -138,9 +138,9 @@ main = Hspec.hspec $ do
     Hspec.it "does not mistake an empty tuple for absent outputs" $
       rejects "assert empty []" "Emptiness assertion failed"
     Hspec.it "a successful free variable is nonempty, even without a concrete assignment" $
-      rejects "free = { 0 => ?x } assert empty free(0)" "Emptiness assertion failed"
+      rejects "seed = { 0 => ?x } assert empty seed(0)" "Emptiness assertion failed"
     Hspec.it "does not accept unresolved equality as proved empty" $
-      rejects "free = { 0 => ?x } x = free(0) eq = { [?a, ?a] => true } assert empty eq([x, 5])" "symbolic input"
+      rejects "seed = { 0 => ?x } x = seed(0) eq = { [?a, ?a] => true } assert empty eq([x, 5])" "symbolic input"
     Hspec.it "does not accept unbound-name errors as emptiness" $
       rejects "assert empty missing(1)" "Unbound name"
     Hspec.it "keeps checked empty-relation declarations distinct" $

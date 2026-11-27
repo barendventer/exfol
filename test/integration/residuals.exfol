@@ -1,6 +1,6 @@
 # Query this environment with ./scripts/dev inspect examples/residuals.exfol 'accept(x)'
-free = { 0 => ?x }
-x = free(0)
+# Fresh unknowns are introduced directly with free.
+x = free
 alias = x
 accept = { 1 => true }
 choices = { 0 => 1; 0 => ?other }

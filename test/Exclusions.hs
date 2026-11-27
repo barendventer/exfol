@@ -14,7 +14,7 @@ checked (Right result) = pure result
 checked (Left problem) = H.expectationFailure (show problem) >> fail (show problem)
 
 source :: String
-source = "free = {0 => ?x} x = free(0) yes = {?v => ?v} eq = {[?a, ?a] => yes} f = {1 => false; 2 => {}} fallback = f else yes "
+source = "seed = {0 => ?x} x = seed(0) yes = {?v => ?v} eq = {[?a, ?a] => yes} f = {1 => false; 2 => {}} fallback = f else yes "
 
 environment :: IO E.Environment
 environment = checked (Parser.parseProgram "exclusions" source) >>= checked . E.evaluateProgram

@@ -21,15 +21,15 @@ main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
     cli ["eval", "examples/evaluation.exfol", "Results.accepted"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "\"c\"\n", "")
   Hspec.describe "golden successful outputs" $
-    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data", "assertions", "partial-evaluation", "equality-relation", "assert-empty", "structural-solver", "domain-exclusions", "binding-inference", "refactor-pipeline", "symbolic-domains"]
+    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data", "assertions", "partial-evaluation", "equality-relation", "assert-empty", "structural-solver", "domain-exclusions", "binding-inference", "refactor-pipeline", "symbolic-domains", "knights-and-knaves", "knights-and-knaves-ambiguous", "free-variables"]
   Hspec.describe "current source examples" $
     mapM_ (\name -> Hspec.it name $ do
       expected <- readFile (fixture name ".stdout")
       cli ["eval", "examples/" ++ name ++ ".exfol"]
         `Hspec.shouldReturn` (Exit.ExitSuccess, expected, ""))
-      ["binding-inference", "domain-exclusions", "symbolic-domains"]
+      ["binding-inference", "domain-exclusions", "symbolic-domains", "knights-and-knaves", "free-variables"]
   Hspec.describe "rejected programs" $
-    mapM_ rejected ["wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error", "assertion-false", "assertion-representation", "assertion-no-result", "assertion-nominal", "assert-empty-value", "assert-empty-result", "assert-empty-unproved", "solver-empty-binding", "strict-exclusion", "binding-conflict", "refactor-checkpoint"]
+    mapM_ rejected ["wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error", "assertion-false", "assertion-representation", "assertion-no-result", "assertion-nominal", "assert-empty-value", "assert-empty-result", "assert-empty-unproved", "solver-empty-binding", "strict-exclusion", "binding-conflict", "refactor-checkpoint", "knights-and-knaves-conflict"]
   Hspec.it "checks an assertion-only file without requiring main or printing output" $
     cli ["check", "test/integration/assertions-only.exfol"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "", "")

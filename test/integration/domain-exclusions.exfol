@@ -2,8 +2,8 @@
 yes = { ?value => ?value }
 primary = { 1 => false; 2 => {} }
 fallback = primary else yes
-free = { 0 => ?x }
-unknown = free(0)
+# Fresh unknowns are introduced directly with free.
+unknown = free
 eq = { [?a, ?a] => yes }
 
 assert (if primary) == { 1 => 1; 2 => 2 }

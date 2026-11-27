@@ -1,0 +1,45 @@
+# Knights always tell the truth; knaves always lie.
+# Alice: "Bob is a knave."
+# Bob:   "Alice and Carol are the same kind."
+# Carol: "Alice is a knight."
+# Determine everyone's kind without listing the eight candidate assignments.
+
+# Fresh unknowns are introduced directly with free.
+alice = free
+bob = free
+carol = free
+
+# Required uses restrict the unknowns to true (knight) or false (knave).
+# These earlier named results will be refined by the later clues too.
+role = {true => "knight"; false => "knave"}
+aliceRole = role(alice)
+bobRole = role(bob)
+carolRole = role(carol)
+
+not = {true => false; false => true}
+sameKind = {
+  [true, true] => true;
+  [true, false] => false;
+  [false, true] => false;
+  [false, false] => true
+}
+eq = {[?x, ?x] => true}
+
+# A speaker's truthfulness equals the truth of their statement.
+# A false statement is a successful Boolean result, not failed lookup.
+aliceStatement = not(bob)
+aliceClue = eq([alice, aliceStatement])
+bobStatement = sameKind([alice, carol])
+bobClue = eq([bob, bobStatement])
+carolStatement = alice
+carolClue = eq([carol, carolStatement])
+
+# Assertions verify the inferred result; they do not provide solving constraints.
+assert [alice, bob, carol] == [false, true, false]
+assert [aliceStatement, bobStatement, carolStatement] == [false, true, false]
+assert [aliceClue, bobClue, carolClue] == [true, true, true]
+main = [["Alice", aliceRole], ["Bob", bobRole], ["Carol", carolRole]]
+
+# An incompatible required use is a static failure, not another solution.
+knight = {true => true}
+contradiction = knight(alice)

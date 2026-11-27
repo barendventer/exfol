@@ -38,7 +38,7 @@ parts result = case E.inspectOutcome result of
   E.ConstrainedResults values _ residuals -> (values,residuals)
 
 shared :: String
-shared = "free = { 0 => ?x } x = free(0) alias = x accept = { 1 => true }"
+shared = "seed = { 0 => ?x } x = seed(0) alias = x accept = { 1 => true }"
 
 main :: IO ()
 main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
@@ -190,13 +190,13 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
 
   Hspec.it "a residual snapshot reserves logical IDs allocated by the stopped query" $ do
     env <- success (environment shared)
-    query <- success (expression "free(0)(1)")
+    query <- success (expression "seed(0)(1)")
     let evaluated = State.evalState (E.evaluateExpressionOutcomeWith Fresh.fromList env query) []
     case evaluated of
       Right (result, updated) -> case snd (parts result) of
         [pending] -> do
           E.residualContext (E.inspectResidual pending) `Hspec.shouldBe` E.UnrestrictedVariables [1]
-          next <- success (expression "free(0)")
+          next <- success (expression "seed(0)")
           let fromSnapshot = E.evaluateExpressionOutcome (E.residualEnvironment pending) next
               fromUpdated = E.evaluateExpressionOutcome updated next
           a <- success (either (Left . E.renderError) Right fromSnapshot)
@@ -226,7 +226,7 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
     fst (parts result) `Hspec.shouldSatisfy` null
     E.outcomeExistence result `Hspec.shouldBe` E.CertainlyNonempty
   Hspec.it "repeated parameters recognize aliases without equating independent unknowns" $ do
-    let source = shared ++ " y = free(0) same = { [?a, ?a] => true }"
+    let source = shared ++ " y = seed(0) same = { [?a, ?a] => true }"
     aliases <- success (outcome source "same([x, alias])")
     map E.renderValue (fst (parts aliases)) `Hspec.shouldBe` ["true"]
     distinct <- success (outcome source "same([x, y])")
@@ -270,16 +270,16 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
       either (List.isInfixOf "symbolic captures") (const False)
 
   Hspec.it "threads allocation context across successive successful queries" $ do
-    env <- success (environment "free = { 0 => [?x, ?x] }")
-    query <- success (expression "free(0)")
+    env <- success (environment "seed = { 0 => [?x, ?x] }")
+    query <- success (expression "seed(0)")
     let run environment' = State.evalState (E.evaluateExpressionOutcomeWith Fresh.fromList environment' query) []
     (first, updated) <- success (either (Left . E.renderError) Right (run env))
     (second, _) <- success (either (Left . E.renderError) Right (run updated))
     map E.renderValue (fst (parts first)) `Hspec.shouldBe` ["[?v0 (unrestricted), ?v0 (unrestricted)]"]
     map E.renderValue (fst (parts second)) `Hspec.shouldBe` ["[?v1 (unrestricted), ?v1 (unrestricted)]"]
   Hspec.it "alpha-renamed source binders preserve output sharing" $ do
-    first <- success (outcome "free = { 0 => [?x, ?y, ?x] }" "free(0)")
-    second <- success (outcome "free = { 0 => [?renamed, ?other, ?renamed] }" "free(0)")
+    first <- success (outcome "seed = { 0 => [?x, ?y, ?x] }" "seed(0)")
+    second <- success (outcome "seed = { 0 => [?renamed, ?other, ?renamed] }" "seed(0)")
     -- Compare displays, not session-local values from independent environments.
     map E.renderValue (fst (parts first)) `Hspec.shouldBe` map E.renderValue (fst (parts second))
 

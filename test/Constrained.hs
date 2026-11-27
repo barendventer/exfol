@@ -9,7 +9,7 @@ import qualified Exfol.Parser as Parser
 import qualified Test.Hspec as H
 
 source :: String
-source = "free = { 0 => ?x } x = free(0) y = free(0) yes = { ?v => ?v } eq = { [?a, ?a] => yes } "
+source = "seed = { 0 => ?x } x = seed(0) y = seed(0) yes = { ?v => ?v } eq = { [?a, ?a] => yes } "
 
 run :: String -> String -> IO E.EvaluationOutcome
 run extra query = do

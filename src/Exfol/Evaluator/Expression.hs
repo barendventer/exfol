@@ -50,9 +50,9 @@ completeValues node branches = do
 expressionAlternativesIn :: Monad m => EvaluationMode -> Fresh.Source m -> [String] -> Environment
                          -> Syntax.Located Syntax.Expression -> Evaluation m [Alternative]
 expressionAlternativesIn mode source scope environment@(Environment _ _ _ _ contexts) node = do
-  let names = expressionParameters node
-  ids <- Runtime.allocateVariables (length names)
   root <- Runtime.expressionRoot
+  let names = Values.unique (parameters root node)
+  ids <- Runtime.allocateVariables (length names)
   branches <- concat <$> traverse (\context -> do
     results <- expressionBranchesIn mode source scope environment context (Map.fromList (zip names ids)) root node
     concat <$> traverse (Contexts.attachContext context) results) contexts
@@ -65,31 +65,24 @@ expressionAlternativesIn mode source scope environment@(Environment _ _ _ _ cont
       let discharged = Results.uniqueAlternatives (map (Contexts.dischargeAmbient contexts) normalized)
       completeValues node discharged >> pure normalized
 
--- Collect expression-local parameters, excluding association-local binders.
--- Each top-level expression allocates once; repeated spellings share that scope.
-expressionParameters :: Syntax.Located Syntax.Expression -> [String]
-expressionParameters = Values.unique . walk . Syntax.contents
-  where
-    child = walk . Syntax.contents
-    walk expression = case expression of
-      Syntax.Parameter name -> [name]
-      Syntax.Tuple xs -> concatMap child xs
-      Syntax.Apply f x -> child f ++ child x
-      Syntax.Unary _ x -> child x
-      Syntax.Binary _ f g -> child f ++ child g
-      _ -> []
+-- Named occurrences share a binder. Anonymous occurrences use structural paths,
+-- never spans, so every free occurrence stays distinct even in synthesized ASTs.
+-- Both are allocated before visiting alternative module contexts.
+data ParameterKey where
+  NamedParameter :: String -> ParameterKey
+  AnonymousParameter :: [Int] -> ParameterKey
+  deriving (Eq, Ord, Show)
 
 expressionBranchesIn :: Monad m => EvaluationMode -> Fresh.Source m -> [String] -> Environment
-                     -> Refinements -> Map.Map String Int -> [Int] -> Syntax.Located Syntax.Expression
+                     -> Refinements -> Map.Map ParameterKey Int -> [Int] -> Syntax.Located Syntax.Expression
                      -> Evaluation m [Alternative]
 expressionBranchesIn mode source scope environment ambient parameterIds path node = finish =<< case Syntax.contents node of
   Syntax.Boolean value -> pure [Ready (Boolean value)]
   Syntax.Integer value -> pure [Ready (Integer value)]
   Syntax.Text value -> pure [Ready (Text value)]
   Syntax.Name parts -> resolve parts
-  Syntax.Parameter name -> case Map.lookup name parameterIds of
-    Just identifier -> pure [Ready (Logical identifier)]
-    Nothing -> Runtime.failure node "Invalid expression-local parameter scope"
+  Syntax.Parameter name -> parameter (NamedParameter name)
+  Syntax.Free -> parameter (AnonymousParameter path)
   Syntax.Fresh -> pure . Ready <$> Runtime.freshValue source path node
   Syntax.Tuple elements -> do
     choices <- traverse (uncurry evaluate) (zip [0..] elements)
@@ -127,6 +120,9 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
       case mode of
         StrictEvaluation -> completeValues node (map (Contexts.dischargeAmbient [ambient] . Contexts.projectLocals (Map.elems parameterIds)) normalized) >> pure normalized
         PreserveResiduals -> pure normalized
+    parameter key = case Map.lookup key parameterIds of
+      Just identifier -> pure [Ready (Logical identifier)]
+      Nothing -> Runtime.failure node "Invalid expression-local parameter scope"
     evaluate index = expressionBranchesIn mode source scope environment ambient parameterIds (path ++ [index])
     strictEvaluate childPath expression = do
       branches <- expressionBranchesIn StrictEvaluation source scope environment ambient Map.empty childPath expression
@@ -142,12 +138,13 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
         [] -> Runtime.failure node ("Unbound name (forward/recursive definitions are not supported): " ++ List.intercalate "." parts)
     association index row = case Syntax.contents row of
       Syntax.Association input output -> do
-        let names = List.nub (parameters input ++ parameters output)
+        let names = List.nub (parameters (path ++ [index,0]) input ++ parameters (path ++ [index,1]) output)
             variables = Map.fromList (zip names [0 ..])
             patternOf childPath expression = case Syntax.contents expression of
-              Syntax.Parameter name -> pure [Pattern.Variable (variables Map.! name)]
+              Syntax.Parameter name -> pure [Pattern.Variable (variables Map.! (NamedParameter name))]
+              Syntax.Free -> pure [Pattern.Variable (variables Map.! (AnonymousParameter childPath))]
               Syntax.Tuple xs -> map Pattern.Product . sequence <$> traverse (\(i,x) -> patternOf (childPath ++ [i]) x) (zip [0..] xs)
-              _ | null (parameters expression) -> do
+              _ | null (parameters childPath expression) -> do
                     values <- strictEvaluate childPath expression
                     if any Values.hasLogical values || any Values.hasSymbolicRelation values
                       then Runtime.failure expression "Unsupported: symbolic captures need an explicit constraint context"
@@ -157,14 +154,16 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
         results <- patternOf (path ++ [index,1]) output
         pure (Values.fromRules [Pattern.rule x y | x <- inputs, y <- results])
 
--- All parameter occurrences belong to their association. Nested relations have
--- their own scopes and are evaluated separately; parameterized calls are not
--- silently interpreted as ground values.
-parameters :: Syntax.Located Syntax.Expression -> [String]
-parameters node = case Syntax.contents node of
-  Syntax.Parameter name -> [name]
-  Syntax.Tuple xs -> concatMap parameters xs
-  Syntax.Apply f x -> parameters f ++ parameters x
-  Syntax.Unary _ x -> parameters x
-  Syntax.Binary _ x y -> parameters x ++ parameters y
+-- Collect one binder scope, stopping at nested association literals. Named
+-- parameters share identity; each free is an anonymous local binder. For source
+-- expressions these IDs are allocated once; for rules they remain local patterns
+-- and freshen on application. Finite structural descent supplies the paths.
+parameters :: [Int] -> Syntax.Located Syntax.Expression -> [ParameterKey]
+parameters path node = case Syntax.contents node of
+  Syntax.Parameter name -> [NamedParameter name]
+  Syntax.Free -> [AnonymousParameter path]
+  Syntax.Tuple xs -> concat [parameters (path ++ [index]) x | (index,x) <- zip [0..] xs]
+  Syntax.Apply f x -> parameters (path ++ [0]) f ++ parameters (path ++ [1]) x
+  Syntax.Unary _ x -> parameters (path ++ [0]) x
+  Syntax.Binary _ x y -> parameters (path ++ [0]) x ++ parameters (path ++ [1]) y
   _ -> []

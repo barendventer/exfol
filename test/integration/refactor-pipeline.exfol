@@ -1,5 +1,5 @@
-free = { 0 => ?v }
-x = free(0)
+# Fresh unknowns are introduced directly with free.
+x = free
 alias = x
 choices = { 1 => 10; 2 => 20 }
 selected = choices(alias)

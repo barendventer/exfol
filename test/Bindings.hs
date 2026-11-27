@@ -2,6 +2,7 @@ module Main (main) where
 
 import qualified Control.Monad.Trans.State.Strict as State
 import qualified Data.List as List
+import qualified Data.List.NonEmpty as NonEmpty
 import qualified Data.UUID as UUID
 import qualified Exfol.Evaluator as E
 import qualified Exfol.Fresh as Fresh
@@ -12,7 +13,7 @@ import qualified Test.Hspec as H
 -- Named output variables share an immutable module context. Every test reaches
 -- the real source parser; the process-boundary suite covers diagnostics too.
 base :: String
-base = "free = { 0 => ?v } x = free(0) alias = x one = { 1 => true } two = { 2 => false } "
+base = "seed = { 0 => ?v } x = seed(0) alias = x one = { 1 => true } two = { 2 => false } "
 
 checked :: Show e => Either e a -> IO a
 checked = either (fail . show) pure
@@ -122,3 +123,41 @@ main = H.hspec $ H.describe "Same-module binding inference" $ do
         after = base ++ "pick = {1 => 10; 2 => 20} ok = two(alias) y = pick(x) main = [x,y]"
     first <- outputs before "main"
     outputs after "main" `H.shouldReturn` first
+
+  H.it "free allocates independent variables while aliases preserve sharing" $
+    outputs "x = free alias = x y = free one = {1=>true} two = {2=>true} a = one(alias) b = two(y) main = [x,alias,y]" "main"
+      `H.shouldReturn` ["[1, 1, 2]"]
+  H.it "independently fresh variables may later unify" $
+    outputs "x = free y = free eq = {[?a,?a]=>true} same = eq([x,y]) one = {1=>true} ok = one(x) main = [x,y]" "main"
+      `H.shouldReturn` ["[1, 1]"]
+  H.it "anonymous occurrences are distinct while named parameters repeat" $
+    outputs "main = [?x, free, ?x, free]" "main"
+      `H.shouldReturn` ["[?v0 (unrestricted), ?v1 (unrestricted), ?v0 (unrestricted), ?v2 (unrestricted)]"]
+  H.it "a free occurrence is shared across alternative module contexts" $ do
+    env <- environment "x = free choices = {1=>true;2=>false} selected = choices(x) y = free alias = y"
+    query <- checked (Parser.parseExpression "query" "alias")
+    result <- checked (E.evaluateExpressionOutcome env query)
+    case E.inspectOutcome result of
+      E.ConstrainedResults _ answers [] ->
+        map (E.inspectValue . E.constrainedValue . E.inspectConstrained) (NonEmpty.toList answers)
+          `H.shouldBe` [E.LogicalVariable 1,E.LogicalVariable 1]
+      other -> H.expectationFailure (show other)
+  H.it "identical diagnostic spans do not merge free occurrences" $ do
+    let spanOfNode = Syntax.Span "same" (Syntax.Position 1 1) (Syntax.Position 1 1)
+        located = Syntax.Located spanOfNode
+        ast = Syntax.Program [located (Syntax.Define "main" (located (Syntax.Tuple [located Syntax.Free, located Syntax.Free])))]
+    env <- checked (E.evaluateProgram ast)
+    fmap (map E.renderValue) (E.lookupName env ["main"]) `H.shouldBe`
+      Right ["[?v0 (unrestricted), ?v1 (unrestricted)]"]
+  H.it "free inside an association is an anonymous local parameter" $
+    outputs "wildcards = {[free,free]=>true} assert wildcards([1,2]) == true main = wildcards([3,4])" "main"
+      `H.shouldReturn` ["true"]
+  H.it "anonymous output parameters freshen on each rule application" $
+    outputs "factory = {0=>free} x = factory(0) y = factory(0) one = {1=>true} two = {2=>true} a = one(x) b = two(y) main = [x,y]" "main"
+      `H.shouldReturn` ["[1, 2]"]
+  H.it "free on both association sides does not imply identity" $
+    outputs "independent = {free=>free} value = independent(5) one = {1=>true} ok = one(value) main = value" "main"
+      `H.shouldReturn` ["1"]
+  H.it "an unused anonymous parameter is irrelevant to a selected branch" $
+    outputs "cond = {[true,?chosen,?other]=>?chosen;[false,?other,?chosen]=>?chosen} main = cond([true,5,free])" "main"
+      `H.shouldReturn` ["5"]

@@ -51,6 +51,7 @@ around inspection results are separate from the eventual reusable expression.
 "ready"                         # textual label, equal by contents
 Tags { ready = new }            # fresh tag declaration
 Tags.ready                      # retrieve that tag value
+free                            # fresh unrestricted logical variable
 ?x                              # association-local bound parameter
 true => false                   # association
 { true => false; false => true } # relation literal
@@ -76,6 +77,29 @@ them as a set. First-order tuple and repeated-variable patterns are also support
 constrained patterns and exclusion analysis remain planned. Use explicit `else` to express precedence. Semicolons separate associations. The
 `function` declaration syntax remains undecided. Empty declarations are specified
 below; other syntax remains provisional.
+
+## Anonymous free variables
+
+`x = free` introduces an unrestricted logical variable. Each `free` occurrence is
+independent; referencing `x` or assigning `alias = x` shares its variable. Fresh
+variables are not nominally unequal: subsequent requirements may identify them.
+`[free, free]` therefore has two independent variables, while `[?x, ?x]` shares one
+expression-local variable. No UUID source or entropy is involved. Allocation is
+performed once per occurrence before visiting alternative module contexts, using
+structural occurrence paths rather than diagnostic spans.
+
+Inside an association, each `free` is an anonymous local parameter, freshened on
+application just like a named output-only parameter. `{free => free}` has two
+independent parameters and is not identity; use `{?x => ?x}` for identity.
+Anonymous variables do not enable parameterized rule-body execution beyond the
+existing structural-pattern fragment. See [the executable example](../examples/free-variables.exfol).
+
+When explicit refinements are implemented, declarations must also support the
+proposed form `x = free where ...` to pre-restrict the new variable. Constraint
+syntax and how the clause refers to that variable remain to be designed; `where`
+clauses are not implemented. Retain the full joint restriction, and apply ordinary
+required-binding checks if it is inconsistent or unproved. This requirement does
+not introduce a value representing an empty solution space.
 
 ## Empty declarations and prelude names
 
@@ -107,8 +131,7 @@ singleton success token; see [domain guards](#positive-and-negative-domain-guard
 ## Named free variables and absence of values
 
 ```text
-free = { 0 => ?x }
-x = free(0)
+x = free
 alias = x
 accept = { 2 => true }
 ok = accept(alias)

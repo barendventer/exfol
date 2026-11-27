@@ -44,6 +44,8 @@ data Expression where
   Text :: String -> Expression
   Name :: [String] -> Expression
   Parameter :: String -> Expression
+  -- | Anonymous logical variable; each occurrence is independent.
+  Free :: Expression
   Fresh :: Expression
   Tuple :: [Located Expression] -> Expression
   Relation :: [Located Association] -> Expression

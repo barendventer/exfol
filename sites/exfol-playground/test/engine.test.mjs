@@ -47,7 +47,7 @@ test('unknown selector does not fabricate successful branch values', () => {
 });
 
 test('unused output does not erase an unproved input equality', () => {
-  const result = inspect('free = { 0 => ?x } x = free(0) f = { [true, ?a, ?a] => 5 }', 'f([true, 5, x])');
+  const result = inspect('seed = { 0 => ?x } x = seed(0) f = { [true, ?a, ?a] => 5 }', 'f([true, 5, x])');
   assert.equal(result.kind, 'constrained'); assert.equal(result.existence, 'certainly nonempty');
   assert.deepEqual(result.values, []);
   assert.ok(result.constrained.every(item => item.constraints.length > 0));
@@ -82,7 +82,7 @@ test('assert empty rejects a returned empty relation value', () => {
   assert.equal(result.kind, 'error'); assert.match(result.output, /Emptiness assertion failed/);
 });
 test('assert empty does not mistake unresolved work for failure', () => {
-  const result = execute(module, {source:'free = { 0 => ?x } x = free(0) eq = { [?a, ?a] => true } assert empty eq([x, 5])', mode:'check'});
+  const result = execute(module, {source:'seed = { 0 => ?x } x = seed(0) eq = { [?a, ?a] => true } assert empty eq([x, 5])', mode:'check'});
   assert.equal(result.kind, 'error'); assert.match(result.output, /symbolic input/);
 });
 
@@ -118,12 +118,12 @@ test('contradictory refinements eliminate the whole tuple', () => {
   assert.equal(result.kind, 'failure');
 });
 test('later lookup consumes the specialized result and preserves caller conditions', () => {
-  const result = inspect('free = {0 => ?x} x = free(0) f = {1 => 10; 2 => 20} g = {10 => true; 20 => false}', 'g(f(x))');
+  const result = inspect('seed = {0 => ?x} x = seed(0) f = {1 => 10; 2 => 20} g = {10 => true; 20 => false}', 'g(f(x))');
   assert.equal(result.kind, 'constrained');
   assert.deepEqual(result.constrained.map(item => [item.value.display, item.constraints]).sort((a,b) => a[1].localeCompare(b[1])), [['true','?v0 = 1'],['false','?v0 = 2']]);
 });
 test('correlated alternatives do not form an unconstrained Cartesian product', () => {
-  const result = inspect('free = {0 => ?x} x = free(0) f = {1 => 10; 2 => 20}', '[f(x), f(x), x]');
+  const result = inspect('seed = {0 => ?x} x = seed(0) f = {1 => 10; 2 => 20}', '[f(x), f(x), x]');
   assert.deepEqual(result.constrained.map(item => item.value.display), ['[10, 10, 1]', '[20, 20, 2]']);
 });
 
@@ -172,7 +172,7 @@ test('absence checks reject returned empty relation values',()=>{
   assert.equal(result.kind,'error'); assert.match(result.output,/Emptiness assertion failed/);
 });
 
-const refactorSource = 'free = {0 => ?v} x = free(0) alias = x choices = {1 => 10; 2 => 20} selected = choices(alias) ';
+const refactorSource = 'seed = {0 => ?v} x = seed(0) alias = x choices = {1 => 10; 2 => 20} selected = choices(alias) ';
 const resultDisplays = result => {
   assert.notEqual(result.kind, 'error', result.output);
   return [...result.values, ...result.constrained.map(item => item.value)].map(value => value.display);
@@ -212,4 +212,42 @@ test('eliminated guard records do not manufacture results', () => {
   assert.equal(result.kind,'failure');
   assert.deepEqual(result.values,[]);
   assert.ok(result.eliminated.length > 0);
+});
+
+const knightsAndKnaves = examples.find(example => example.id === 'knights-and-knaves').source;
+test('logic puzzle infers roles and refines earlier role bindings', () => {
+  const result = inspect(knightsAndKnaves,'main');
+  assert.equal(result.kind,'constrained');
+  assert.equal(result.existence,'certainly nonempty');
+  assert.deepEqual(result.residuals,[]);
+  assert.deepEqual(result.constrained.map(v=>v.value.display),['[["Alice", "knave"], ["Bob", "knight"], ["Carol", "knave"]]']);
+});
+test('logic puzzle keeps both correlated solutions before the last clue', () => {
+  const beforeCarol = knightsAndKnaves.split('carolStatement = alice')[0];
+  const result = inspect(beforeCarol,'[alice,bob,carol]');
+  assert.equal(result.kind,'constrained');
+  assert.equal(result.existence,'certainly nonempty');
+  assert.deepEqual(result.residuals,[]);
+  assert.deepEqual(result.constrained.map(v=>v.value.display),['[false, true, false]','[true, false, false]']);
+});
+test('logic puzzle rejects an incompatible required use', () => {
+  const result = inspect(knightsAndKnaves+'\nknight = {true=>true} contradiction = knight(alice)','main');
+  assert.equal(result.kind,'error');
+  assert.match(result.output,/Definition has no result/);
+});
+
+test('free allocates independent unknowns without nominal entropy', () => {
+  const result = inspect('','[free,free]');
+  assert.equal(result.kind,'complete');
+  assert.equal(result.values[0].display,'[?v0 (unrestricted), ?v1 (unrestricted)]');
+});
+test('free is allocated once across module alternatives', () => {
+  const result = inspect('x=free choices={1=>true;2=>false} selected=choices(x) y=free','y');
+  assert.equal(result.kind,'constrained');
+  assert.deepEqual(result.constrained.map(v=>v.value.display),['?v1','?v1']);
+});
+test('anonymous association parameters do not accidentally share', () => {
+  const result = inspect('f={[free,free]=>true}','f([1,2])');
+  assert.equal(result.kind,'complete');
+  assert.equal(result.values[0].display,'true');
 });

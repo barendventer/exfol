@@ -2,8 +2,8 @@
 yes = { ?value => ?value }
 eq = { [?x, ?x] => yes }
 
-free = { 0 => ?x }
-unknown = free(0)
+# Fresh unknowns are introduced directly with free.
+unknown = free
 assert eq([5, 5]) == yes
 assert empty eq([3, 5])
 assert eq([unknown, unknown]) == yes

@@ -23,7 +23,7 @@ inspect :: E.Environment -> String -> IO E.EvaluationOutcome
 inspect env source = checked (Parser.parseExpression "query" source) >>= checked . E.evaluateExpressionOutcome env
 
 base :: String
-base = "free = {0 => ?v} x = free(0) alias = x choices = {1 => 10; 2 => 20} selected = choices(x) "
+base = "seed = {0 => ?v} x = seed(0) alias = x choices = {1 => 10; 2 => 20} selected = choices(x) "
 
 withTags :: String -> [UUID.UUID] -> IO (Either E.EvaluationError E.Environment, [UUID.UUID])
 withTags source tags = do
@@ -54,7 +54,7 @@ main = H.hspec $ H.describe "Evaluator extraction contract" $ do
     values env "main" `H.shouldReturn` ["true"]
   H.it "retains source-binding operand effects once before rejecting stopped work" $ do
     let tags = [UUID.fromWords 0 0 0 n | n <- [1..2]]
-    (result,rest) <- withTags (base ++ "y = free(0) bad = [y(0), new]") tags
+    (result,rest) <- withTags (base ++ "y = seed(0) bad = [y(0), new]") tags
     rest `H.shouldBe` [last tags]
     case result of
       Left problem -> E.renderError problem `H.shouldContain` "symbolic target"
@@ -94,7 +94,7 @@ main = H.hspec $ H.describe "Evaluator extraction contract" $ do
       E.CompleteResults outputs -> map E.renderValue (NonEmpty.toList outputs) `H.shouldBe` ["{}"]
       other -> H.expectationFailure (show other)
   H.it "does not strip negative restrictions from a named symbolic value" $ do
-    env <- program "free = {0 => ?v} x = free(0) one = {1 => true} outside = (unless one)(x)"
+    env <- program "seed = {0 => ?v} x = seed(0) one = {1 => true} outside = (unless one)(x)"
     result <- inspect env "[outside, x]"
     case E.inspectOutcome result of
       E.ConstrainedResults [] outputs [] -> do
@@ -104,17 +104,17 @@ main = H.hspec $ H.describe "Evaluator extraction contract" $ do
       other -> H.expectationFailure (show other)
     values env "one" `H.shouldReturn` ["{ 1 => true }"]
   H.it "inspection neither mutates the module context nor retries a residual" $ do
-    env <- program "free = {0 => ?v} x = free(0) one = {1 => true}"
+    env <- program "seed = {0 => ?v} x = seed(0) one = {1 => true}"
     pending <- inspect env "x(1)"
     _ <- inspect env "one(x)"
     again <- inspect env "x(1)"
     E.equalOutcomeRepresentations pending again `H.shouldBe` True
     values env "x" `H.shouldReturn` ["?v0 (unrestricted)"]
   H.it "threads allocation state through residual snapshots and subsequent calls" $ do
-    env <- program "free = {0 => ?v} x = free(0)"
-    first <- checked (Parser.parseExpression "query" "free(0)(1)")
+    env <- program "seed = {0 => ?v} x = seed(0)"
+    first <- checked (Parser.parseExpression "query" "seed(0)(1)")
     (_,after) <- checked (State.evalState (E.evaluateExpressionOutcomeWith Fresh.fromList env first) [])
-    next <- checked (Parser.parseExpression "query" "free(0)")
+    next <- checked (Parser.parseExpression "query" "seed(0)")
     (result,_) <- checked (State.evalState (E.evaluateExpressionOutcomeWith Fresh.fromList after next) [])
     case E.inspectOutcome result of
       E.CompleteResults outputs -> map E.renderValue (NonEmpty.toList outputs) `H.shouldBe` ["?v2 (unrestricted)"]

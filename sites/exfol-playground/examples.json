@@ -3,7 +3,7 @@
     "id": "residuals",
     "title": "Symbolic results & stopped work",
     "description": "A free output is a successful value. A lookup that depends on it may stop. The mixed query has a known result alongside unresolved work.",
-    "source": "# Successful symbolic values and unresolved lookups.\nfree = { 0 => ?x }\nx = free(0)\naccept = { 1 => true }\nchoices = { 0 => 1; 0 => ?other }\n",
+    "source": "# Query this environment with ./scripts/dev inspect examples/residuals.exfol 'accept(x)'\nx = free\nalias = x\naccept = { 1 => true }\nchoices = { 0 => 1; 0 => ?other }\n# This is a successful symbolic value, not a stopped computation.\nmain = x\n",
     "queries": [
       "x",
       "accept(1)",
@@ -16,7 +16,7 @@
     "id": "binding-inference",
     "title": "Binding inference",
     "description": "Later required uses refine earlier names and aliases. Absence checks remain distinct from returned empty relations.",
-    "source": "# A named output variable is shared by its aliases and subsequent uses.\nfree = { 0 => ?output }\nunknown = free(0)\nalias = unknown\nchoices = { 1 => \"one\"; 2 => \"two\" }\nselected = choices(alias)\n# At this point selected is \"one\" under unknown = 1, or \"two\" under unknown = 2.\n# A later required use eliminates the first alternative and refines earlier names.\nonlyTwo = { 2 => true }\naccepted = onlyTwo(unknown)\nassert unknown == 2\nassert alias == 2\nassert selected == \"two\"\nassert accepted == true\n\n# Direct call parameters are local. This call does not change unknown.\nlocalResult = onlyTwo(?fresh)\nassert localResult == true\nassert unknown == 2\n\n# Absence is checked directly; the empty relation is still a returned value.\nassert empty onlyTwo(1)\nempty noValue\nempty no\nassert no == {}\n\nmain = [unknown, alias, selected, accepted, localResult]\n",
+    "source": "# A named output variable is shared by its aliases and subsequent uses.\nunknown = free\nalias = unknown\nchoices = { 1 => \"one\"; 2 => \"two\" }\nselected = choices(alias)\n# At this point selected is \"one\" under unknown = 1, or \"two\" under unknown = 2.\n# A later required use eliminates the first alternative and refines earlier names.\nonlyTwo = { 2 => true }\naccepted = onlyTwo(unknown)\nassert unknown == 2\nassert alias == 2\nassert selected == \"two\"\nassert accepted == true\n\n# Direct call parameters are local. This call does not change unknown.\nlocalResult = onlyTwo(?fresh)\nassert localResult == true\nassert unknown == 2\n\n# Absence is checked directly; the empty relation is still a returned value.\nassert empty onlyTwo(1)\nempty noValue\nempty no\nassert no == {}\n\nmain = [unknown, alias, selected, accepted, localResult]\n",
     "queries": [
       "main",
       "unknown",
@@ -31,7 +31,7 @@
     "id": "constrained-results",
     "title": "Constrained results",
     "description": "Infer restrictions, use them in later lookups, and preserve correlations across alternatives. Inspection never mutates the original unknown.",
-    "source": "# Inspection returns each value together with the restrictions on its unknowns.\nyes = { ?value => ?value }\neq = { [?a, ?a] => yes }\nfree = { 0 => ?x }\nunknown = free(0)\nchoices = { 1 => 10; 2 => 20 }\nconsume = { 10 => true; 20 => false }\n\nassert eq([5, 5]) == yes\nassert empty eq([unknown, [unknown]])\nmain = yes\n\n# Inspect eq([unknown, 5]): yes, under unknown = 5.\n# Inspect [eq([unknown, 5]), unknown]: [yes, 5], with the same restriction.\n# Inspect [eq([unknown, 5]), eq([unknown, 6])]: no joint solution.\n# Inspect [choices(unknown), choices(unknown), unknown]: two correlated answers.\n# Inspect consume(choices(unknown)): later lookup retains each input restriction.\n# Inspect unknown again: inspecting a refinement never mutates this binding.\n",
+    "source": "# Inspection returns each value together with the restrictions on its unknowns.\nyes = { ?value => ?value }\neq = { [?a, ?a] => yes }\nunknown = free\nchoices = { 1 => 10; 2 => 20 }\nconsume = { 10 => true; 20 => false }\n\nassert eq([5, 5]) == yes\nassert empty eq([unknown, [unknown]])\nmain = yes\n\n# Inspect eq([unknown, 5]): yes, under unknown = 5.\n# Inspect [eq([unknown, 5]), unknown]: [yes, 5], with the same restriction.\n# Inspect [eq([unknown, 5]), eq([unknown, 6])]: no joint solution.\n# Inspect [choices(unknown), choices(unknown), unknown]: two correlated answers.\n# Inspect consume(choices(unknown)): later lookup retains each input restriction.\n# Inspect unknown again: inspecting a refinement never mutates this binding.\n",
     "queries": [
       "eq([unknown, 5])",
       "[eq([unknown, 5]), unknown]",
@@ -45,7 +45,7 @@
     "id": "domain-exclusions",
     "title": "Domain exclusions",
     "description": "Unless preserves unknown inputs outside a finite domain. Overlay exposes explicit left results and complementary fallback conditions.",
-    "source": "# Definedness is independent of the returned value, including false and {}.\nyes = { ?value => ?value }\nprimary = { 1 => false; 2 => {} }\nfallback = primary else yes\nfree = { 0 => ?x }\nunknown = free(0)\neq = { [?a, ?a] => yes }\n\nassert (if primary) == { 1 => 1; 2 => 2 }\nassert fallback(1) == false\nassert fallback(2) == {}\nassert fallback(3) == 3\nassert empty (unless primary)(1)\nassert (unless primary)(3) == 3\nmain = fallback(3)\n\n# Inspect (unless primary)(unknown): the same input, where unknown != 1 and != 2.\n# Inspect fallback(unknown): the explicit left results and complementary fallback.\n# Inspect [(if primary)(unknown), (unless primary)(unknown)]: no joint solution.\n# Inspect [eq([unknown, 3]), (unless primary)(unknown)]: satisfied exclusions disappear.\n# The displayed != constraints are inspection notation, not new source syntax.\n",
+    "source": "# Definedness is independent of the returned value, including false and {}.\nyes = { ?value => ?value }\nprimary = { 1 => false; 2 => {} }\nfallback = primary else yes\nunknown = free\neq = { [?a, ?a] => yes }\n\nassert (if primary) == { 1 => 1; 2 => 2 }\nassert fallback(1) == false\nassert fallback(2) == {}\nassert fallback(3) == 3\nassert empty (unless primary)(1)\nassert (unless primary)(3) == 3\nmain = fallback(3)\n\n# Inspect (unless primary)(unknown): the same input, where unknown != 1 and != 2.\n# Inspect fallback(unknown): the explicit left results and complementary fallback.\n# Inspect [(if primary)(unknown), (unless primary)(unknown)]: no joint solution.\n# Inspect [eq([unknown, 3]), (unless primary)(unknown)]: satisfied exclusions disappear.\n# The displayed != constraints are inspection notation, not new source syntax.\n",
     "queries": [
       "(unless primary)(unknown)",
       "fallback(unknown)",
@@ -58,7 +58,7 @@
     "id": "partial-evaluation",
     "title": "Partial evaluation & unused arguments",
     "description": "A selected branch can preserve a free variable or discard it entirely. An unknown selector still leaves residual work.",
-    "source": "# Parameters bind inside associations. Calling free gives us an unrestricted\n# symbolic value that can be passed to other relations using the binding unknown.\nfree = { 0 => ?x }\nunknown = free(0)\n\ncond = {\n  [true, ?chosen, ?unused] => ?chosen;\n  [false, ?unused, ?chosen] => ?chosen\n}\n\n# Partial evaluation preserves the selected value's unresolved component.\npartial = cond([true, [5, unknown], 0])\nassert partial == [5, unknown]\n\n# The unused value is unrestricted, but cannot affect this result or membership.\nirrelevant = cond([true, 5, unknown])\nassert irrelevant == 5\nassert cond([false, unknown, 5]) == 5\n\n# Inspect cond([unknown, 5, 9]) separately: the selector is undetermined, so\n# neither branch may be accepted as an unconditional successful result.\nmain = [partial, irrelevant]\n",
+    "source": "# free creates an unrestricted symbolic value. Its named binding retains the\n# same variable when it is passed to relations or refined by later uses.\nunknown = free\n\ncond = {\n  [true, ?chosen, ?unused] => ?chosen;\n  [false, ?unused, ?chosen] => ?chosen\n}\n\n# Partial evaluation preserves the selected value's unresolved component.\npartial = cond([true, [5, unknown], 0])\nassert partial == [5, unknown]\n\n# The unused value is unrestricted, but cannot affect this result or membership.\nirrelevant = cond([true, 5, unknown])\nassert irrelevant == 5\nassert cond([false, unknown, 5]) == 5\n\n# Inspect cond([unknown, 5, 9]) separately: the selector is undetermined, so\n# neither branch may be accepted as an unconditional successful result.\nmain = [partial, irrelevant]\n",
     "queries": [
       "cond([true, [5, unknown], 0])",
       "cond([true, 5, unknown])",
@@ -70,7 +70,7 @@
     "id": "equality-relation",
     "title": "Equality as a relation",
     "description": "Equality returns yes with its inferred restrictions. Shared unknowns agree; impossible finite self-containment fails.",
-    "source": "# Equality as success/failure, returning a relation rather than literal true.\nyes = { ?value => ?value }\neq = { [?x, ?x] => yes }\n\nfree = { 0 => ?x }\nunknown = free(0)\nassert eq([5, 5]) == yes\nassert empty eq([3, 5])\nassert eq([unknown, unknown]) == yes\n\n# Both occurrences refer to the same unknown. Equality infers unknown = [unknown],\n# which no finite value can satisfy; the occurs check proves there are no outputs.\nassert empty eq([unknown, [unknown]])\n\nassert eq([[1, 2], [1, 2]]) == yes\n\n# Inspect eq([5, 6]): failure, rather than a returned false/empty value.\n# Inspect eq([unknown, 5]): constrained yes with unknown = 5, not an assignment to the original binding.\nmain = eq([5, 5])\n",
+    "source": "# Equality as success/failure, returning a relation rather than literal true.\nyes = { ?value => ?value }\neq = { [?x, ?x] => yes }\n\nunknown = free\nassert eq([5, 5]) == yes\nassert empty eq([3, 5])\nassert eq([unknown, unknown]) == yes\n\n# Both occurrences refer to the same unknown. Equality infers unknown = [unknown],\n# which no finite value can satisfy; the occurs check proves there are no outputs.\nassert empty eq([unknown, [unknown]])\n\nassert eq([[1, 2], [1, 2]]) == yes\n\n# Inspect eq([5, 6]): failure, rather than a returned false/empty value.\n# Inspect eq([unknown, 5]): constrained yes with unknown = 5, not an assignment to the original binding.\nmain = eq([5, 5])\n",
     "queries": [
       "eq([5, 5])",
       "eq([unknown, unknown])",
@@ -83,7 +83,7 @@
     "id": "structural-solver",
     "title": "Structural solver",
     "description": "Reject impossible finite equalities; keep valid refinements attached to their results.",
-    "source": "# Variables range over finite values. No finite x can equal [x].\nfree = { 0 => ?x }\nunknown = free(0)\nsame = { [?a, ?a] => true }\n\nassert same([unknown, unknown]) == true\nassert empty same([unknown, [unknown]])\n\n# Eliminating an impossible branch leaves the other branch available.\nwithFallback = { [?a, ?a] => 1; ?anything => 2 }\nassert withFallback([unknown, [unknown]]) == 2\nmain = withFallback([unknown, [unknown]])\n\n# Inspect same([unknown, 5]) to see true under the restriction unknown = 5.\n# Existence of an assignment does not prove membership for every assignment.\n",
+    "source": "# Variables range over finite values. No finite x can equal [x].\nunknown = free\nsame = { [?a, ?a] => true }\n\nassert same([unknown, unknown]) == true\nassert empty same([unknown, [unknown]])\n\n# Eliminating an impossible branch leaves the other branch available.\nwithFallback = { [?a, ?a] => 1; ?anything => 2 }\nassert withFallback([unknown, [unknown]]) == 2\nmain = withFallback([unknown, [unknown]])\n\n# Inspect same([unknown, 5]) to see true under the restriction unknown = 5.\n# Existence of an assignment does not prove membership for every assignment.\n",
     "queries": [
       "same([unknown, unknown])",
       "same([unknown, [unknown]])",
@@ -164,13 +164,39 @@
     "id": "symbolic-domains",
     "title": "Symbolic domains and fallback",
     "description": "Repeated parameters define a symbolic domain. Overlay retains its complement; undecided absence remains stopped work.",
-    "source": "# Domain guards inspect success, including an empty relation as an output.\nprimary = {[?x, ?x] => {}}\nfallback = {?input => \"different\"}\ncombined = primary else fallback\noutside = unless primary\nassert combined([1, 1]) == {}\nassert combined([1, 2]) == \"different\"\nassert empty outside([1, 1])\nassert outside([1, 2]) == [1, 2]\n\n# Construction eagerly specializes the exclusion and removes impossible rows.\nonlyOne = outside then {1 => \"one\"}\nassert onlyOne == {1 => \"one\"}\nempty impossible = primary then (unless {{} => true})\nmain = [combined([1, 2]), onlyOne(1)]\n\nfree = {0 => ?x}\nunknown = free(0)\n",
+    "source": "# Domain guards inspect success, including an empty relation as an output.\nprimary = {[?x, ?x] => {}}\nfallback = {?input => \"different\"}\ncombined = primary else fallback\noutside = unless primary\nassert combined([1, 1]) == {}\nassert combined([1, 2]) == \"different\"\nassert empty outside([1, 1])\nassert outside([1, 2]) == [1, 2]\n\n# Construction eagerly specializes the exclusion and removes impossible rows.\nonlyOne = outside then {1 => \"one\"}\nassert onlyOne == {1 => \"one\"}\nempty impossible = primary then (unless {{} => true})\nmain = [combined([1, 2]), onlyOne(1)]\n\nunknown = free\n",
     "queries": [
       "combined([1,1])",
       "combined([1,2])",
       "outside([1,1])",
       "outside(unknown)",
       "combined(unknown)"
+    ]
+  },
+  {
+    "id": "knights-and-knaves",
+    "title": "Knights and Knaves",
+    "description": "Three shared unknowns, three statements, one solution. Later clues refine earlier role bindings; assertions only check the answer.",
+    "source": "# Knights always tell the truth; knaves always lie.\n# Alice: \"Bob is a knave.\"\n# Bob:   \"Alice and Carol are the same kind.\"\n# Carol: \"Alice is a knight.\"\n# Determine everyone's kind without listing the eight candidate assignments.\n\nalice = free\nbob = free\ncarol = free\n\n# Required uses restrict the unknowns to true (knight) or false (knave).\n# These earlier named results will be refined by the later clues too.\nrole = {true => \"knight\"; false => \"knave\"}\naliceRole = role(alice)\nbobRole = role(bob)\ncarolRole = role(carol)\n\nnot = {true => false; false => true}\nsameKind = {\n  [true, true] => true;\n  [true, false] => false;\n  [false, true] => false;\n  [false, false] => true\n}\neq = {[?x, ?x] => true}\n\n# A speaker's truthfulness equals the truth of their statement.\n# A false statement is a successful Boolean result, not failed lookup.\naliceStatement = not(bob)\naliceClue = eq([alice, aliceStatement])\nbobStatement = sameKind([alice, carol])\nbobClue = eq([bob, bobStatement])\ncarolStatement = alice\ncarolClue = eq([carol, carolStatement])\n\n# Assertions verify the inferred result; they do not provide solving constraints.\nassert [alice, bob, carol] == [false, true, false]\nassert [aliceStatement, bobStatement, carolStatement] == [false, true, false]\nassert [aliceClue, bobClue, carolClue] == [true, true, true]\nmain = [[\"Alice\", aliceRole], [\"Bob\", bobRole], [\"Carol\", carolRole]]\n",
+    "queries": [
+      "main",
+      "[alice, bob, carol]",
+      "[aliceStatement, bobStatement, carolStatement]",
+      "[aliceClue, bobClue, carolClue]",
+      "eq([alice, true])"
+    ]
+  },
+  {
+    "id": "free-variables",
+    "title": "Fresh logical variables",
+    "description": "free creates independent unknowns; aliases share them, and later requirements may identify or specialize them. No entropy or dummy relation call is needed.",
+    "source": "# Each free occurrence introduces an independent unrestricted logical variable.\nx = free\nalias = x\ny = free\none = {1 => true}\ntwo = {2 => true}\nxRequired = one(alias)\nyRequired = two(y)\nassert [x, alias, y] == [1, 1, 2]\n\n# Fresh variables need not be unequal: later uses may identify them.\na = free\nb = free\neq = {[?left, ?left] => true}\nagreement = eq([a, b])\naRequired = one(a)\nassert [a, b] == [1, 1]\n\n# In association patterns, free is an anonymous local parameter.\n# Repeated named parameters express sharing; repeated free occurrences do not.\nwildcards = {[free, free] => true}\nassert wildcards([1, 2]) == true\nassert empty eq([1, 2])\nmain = [x, alias, y, a, b]\n",
+    "queries": [
+      "main",
+      "[free, free]",
+      "[?x, free, ?x, free]",
+      "eq([free, 5])",
+      "wildcards([1, 2])"
     ]
   }
 ]

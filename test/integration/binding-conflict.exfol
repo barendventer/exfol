@@ -1,5 +1,5 @@
-free = { 0 => ?x }
-x = free(0)
+# Fresh unknowns are introduced directly with free.
+x = free
 alias = x
 one = { 1 => true }
 two = { 2 => true }

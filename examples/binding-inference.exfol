@@ -1,6 +1,5 @@
 # A named output variable is shared by its aliases and subsequent uses.
-free = { 0 => ?output }
-unknown = free(0)
+unknown = free
 alias = unknown
 choices = { 1 => "one"; 2 => "two" }
 selected = choices(alias)

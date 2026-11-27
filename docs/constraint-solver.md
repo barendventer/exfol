@@ -79,8 +79,7 @@ the exporting environment or discard conditions controlling a constant output.
 `examples/structural-solver.exfol` demonstrates the improvement:
 
 ```text
-free = { 0 => ?x }
-unknown = free(0)
+unknown = free
 same = { [?a, ?a] => true }
 assert same([unknown, unknown]) == true
 assert empty same([unknown, [unknown]])

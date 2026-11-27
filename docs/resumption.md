@@ -5,7 +5,7 @@ Each assignment is `(logicalID, parsedExpression)`. IDs are obtained from
 `inspectResidual`; they belong to that snapshot's session, not a process-global
 namespace. This is a Haskell API, not proposed Exfol constraint syntax.
 
-For a program `free = {0 => ?x}; x = free(0)`, inspection of `x(1)` stops because
+For a program `x = free`, inspection of `x(1)` stops because
 its target is unknown. Supplying `(0, {1 => 5})` as a parsed expression resumes it
 with output 5 and retains that target equation in the joint result context.
 Supplying `{2 => 5}` proves failure. Each supplied expression is evaluated in the

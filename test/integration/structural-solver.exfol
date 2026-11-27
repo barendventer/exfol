@@ -1,6 +1,6 @@
 # Variables range over finite values. No finite x can equal [x].
-free = { 0 => ?x }
-unknown = free(0)
+# Fresh unknowns are introduced directly with free.
+unknown = free
 same = { [?a, ?a] => true }
 
 assert same([unknown, unknown]) == true

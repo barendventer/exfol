@@ -33,6 +33,7 @@ const oniguruma = require(path.join(modules, 'vscode-oniguruma'));
     ['"a\\q"', '\\q', 'invalid.illegal.escape.exfol'],
     ['assert x == y', 'assert', 'keyword.declaration.exfol'],
     ['absurd = 1', 'absurd', 'entity.name.function.exfol'],
+    ['x = free', 'free', 'keyword.declaration.exfol'],
     ['assert empty eq([3, 5])', 'empty', 'keyword.declaration.exfol'],
     ['assert x == y', '==', 'keyword.operator.association.exfol'],
     ['assertValue = 1', 'assertValue', 'entity.name.function.exfol'],

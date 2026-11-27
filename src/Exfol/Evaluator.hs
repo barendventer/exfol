@@ -61,6 +61,13 @@ import qualified Exfol.Syntax as Syntax
 -- >>> let Right absent = Parser.parseProgram "absence" "assert empty { 1 => true }(2) main = 5"
 -- >>> fmap (map renderValue) (evaluateProgram absent >>= \env -> lookupName env ["main"])
 -- Right ["5"]
+--
+-- @free@ introduces an unknown without allocating a nominal tag. Aliases share
+-- it, while another occurrence is independent:
+--
+-- >>> let Right variables = Parser.parseProgram "free" "x = free alias = x main = [x, alias, free]"
+-- >>> fmap (map renderValue) (evaluateProgram variables >>= \env -> lookupName env ["main"])
+-- Right ["[?v0 (unrestricted), ?v0 (unrestricted), ?v1 (unrestricted)]"]
 evaluateProgram :: Syntax.Program -> Either EvaluationError Environment
 evaluateProgram program = Identity.runIdentity (evaluateProgramWith Fresh.unavailable program)
 
@@ -98,7 +105,7 @@ evaluateExpressionWith source environment@(Environment _ _ issued nextVariable _
 -- unresolved operation as success or failure. Invalid names/syntax still error.
 --
 -- >>> import qualified Exfol.Parser as Parser
--- >>> let Right p = Parser.parseProgram "demo" "free = { 0 => ?x } x = free(0) accept = { 1 => true }"
+-- >>> let Right p = Parser.parseProgram "demo" "x = free accept = { 1 => true }"
 -- >>> let Right env = evaluateProgram p
 -- >>> let Right query = Parser.parseExpression "query" "accept(x)"
 -- >>> fmap outcomeExistence (evaluateExpressionOutcome env query)

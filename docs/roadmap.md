@@ -206,6 +206,11 @@ faithful residual, with regression tests for repeated variables and alternatives
 
 ### 2d.1. Infer binding constraints across a module (first pass implemented)
 
+`free` now introduces anonymous logical variables directly. Source occurrences
+allocate once across alternatives, aliases share identity, and association-local
+anonymous binders freshen per application. Examples use this instead of dummy
+input calls to an output-only-variable helper relation.
+
 This is a core use of the solver: usages describe what a binding can be, providing
 inference without separately declared value-classifying types. It must work within
 one module before imports/exports are implemented; it does not depend on the
@@ -670,6 +675,9 @@ immediate solver, higher-order closure, or data priorities. Current displays suc
 as `identity with exceptions` and `?v0 (unrestricted)` are diagnostics, not accepted
 source syntax or completed support for this requirement.
 
+- Support pre-restricted variable declarations of the proposed form
+  `x = free where ...`, with the binder reference and constraint syntax to be
+  designed. Preserve joint constraints and the ordinary required-binding policy.
 - Add explicit, scoped parameter-constraint syntax to association definitions.
   Express identity exclusions as constrained associations rather than requiring
   programmers to understand the evaluator's table/background storage layout.

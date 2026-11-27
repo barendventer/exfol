@@ -21,6 +21,13 @@ of one output from every multivalued relation.
 
 ## Local and escaping variables
 
+`x = free` introduces an unrestricted named result without a helper relation or
+arbitrary input convention. Each `free` occurrence is independent and allocated
+once across alternative contexts; aliases share it. A fresh variable can later
+unify with another, unlike the inequality guarantee of nominal `new` tags.
+Inside associations, `free` is an anonymous local parameter, instantiated freshly
+on application. Explicit `free where ...` pre-restriction remains planned.
+
 `f(?local)` introduces a variable local to that enclosing source expression.
 Repeated occurrences of `?local` in that expression share it. Another expression
 using the same spelling introduces a fresh variable. Association patterns retain

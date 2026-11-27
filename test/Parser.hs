@@ -39,12 +39,18 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
     case expression of Syntax.Relation [_] -> True; _ -> False
   Hspec.it "decodes string escapes" $
     parse "\"a\\n\\\"\\\\\"" `Hspec.shouldBe` Right (Syntax.Text "a\n\"\\")
+  Hspec.it "parses free as an anonymous variable expression" $
+    parse "free" `Hspec.shouldBe` Right Syntax.Free
+  Hspec.it "reserves free as a binding name" $
+    Parser.parseProgram "reserved.exfol" "free = 5" `Hspec.shouldSatisfy` Either.isLeft
+  Hspec.it "retains free prefixes in identifiers" $
+    parse "freeValue" `Hspec.shouldBe` Right (Syntax.Name ["freeValue"])
   Hspec.it "retains reserved-word prefixes in identifiers" $
     parse "otherwise.thenValue.thisValue" `Hspec.shouldBe` Right (Syntax.Name ["otherwise", "thenValue", "thisValue"])
   Hspec.describe "invalid expressions" $
     mapM_ (\source -> Hspec.it ("rejects " ++ show source) $
       parse source `Hspec.shouldSatisfy` Either.isLeft)
-      [ "this", "?this", "?then", "? x", "١٢", ":some", "f @ x", "\"\\q\""
+      [ "this", "?this", "?free", "?then", "? x", "١٢", ":some", "f @ x", "\"\\q\""
       , "{ 1 => 2 3 => 4 }", "[1 2]", "f(1, 2)", "12abc"
       , "f then", "unless", "[1,", "{ ?x =>", "f("
       ]

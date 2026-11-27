@@ -1,7 +1,7 @@
 # Parameters bind inside associations. Calling free gives us an unrestricted
 # symbolic value that can be passed to other relations using the binding unknown.
-free = { 0 => ?x }
-unknown = free(0)
+# Fresh unknowns are introduced directly with free.
+unknown = free
 
 cond = {
   [true, ?chosen, ?unused] => ?chosen;

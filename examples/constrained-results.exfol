@@ -1,8 +1,7 @@
 # Inspection returns each value together with the restrictions on its unknowns.
 yes = { ?value => ?value }
 eq = { [?a, ?a] => yes }
-free = { 0 => ?x }
-unknown = free(0)
+unknown = free
 choices = { 1 => 10; 2 => 20 }
 consume = { 10 => true; 20 => false }
 

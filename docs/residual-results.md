@@ -27,8 +27,7 @@ restrictions. A stopped branch alone proves neither success nor failure.
 For example:
 
 ```text
-free = { 0 => ?x }
-x = free(0)
+x = free
 accept = { 1 => true }
 ```
 

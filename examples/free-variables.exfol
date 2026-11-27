@@ -1,0 +1,24 @@
+# Each free occurrence introduces an independent unrestricted logical variable.
+x = free
+alias = x
+y = free
+one = {1 => true}
+two = {2 => true}
+xRequired = one(alias)
+yRequired = two(y)
+assert [x, alias, y] == [1, 1, 2]
+
+# Fresh variables need not be unequal: later uses may identify them.
+a = free
+b = free
+eq = {[?left, ?left] => true}
+agreement = eq([a, b])
+aRequired = one(a)
+assert [a, b] == [1, 1]
+
+# In association patterns, free is an anonymous local parameter.
+# Repeated named parameters express sharing; repeated free occurrences do not.
+wildcards = {[free, free] => true}
+assert wildcards([1, 2]) == true
+assert empty eq([1, 2])
+main = [x, alias, y, a, b]

@@ -1,4 +1,4 @@
-free = { 0 => ?x }
-unknown = free(0)
+# Fresh unknowns are introduced directly with free.
+unknown = free
 primary = { 1 => false }
 main = (unless primary)(unknown)

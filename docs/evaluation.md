@@ -51,6 +51,9 @@ eager definition-construction stage, rather than deferred relation lookup.
 ## Supported evaluation fragment
 
 - Booleans, integers, strings, tuples, nested ground relation values, and names.
+- `free` for anonymous logical variables, with source-occurrence freshness and
+  alias sharing. In associations each occurrence is an independent local binder;
+  it does not capture one variable at relation construction time.
 - Ground finite association tables, with set deduplication, and the symbolic
   identity rule `{ ?x => ?x }` (parameter spelling is immaterial).
 - First-order symbolic rules over literals, ground captures, tuples, and repeated
@@ -102,6 +105,35 @@ outside this fragment.
 returning `yes` on success. Its symbolic identity definition is already
 canonicalized to the supported identity-table representation, so this example
 does not require general symbolic relation captures or parameterized rule bodies.
+
+## Knights and Knaves solver example
+
+[The executable puzzle](../examples/knights-and-knaves.exfol) introduces three
+independent free variables. Required role lookups restrict each to a Boolean:
+true means knight (truthful), false means knave (lying). Each clue equates the
+speaker's truthfulness with the Boolean value of their statement:
+
+- Alice says Bob is a knave.
+- Bob says Alice and Carol are the same kind.
+- Carol says Alice is a knight.
+
+After the first two clues, the correlated triples are `[false, true, false]` and
+`[true, false, false]`. Carol's clue leaves only `[false, true, false]`. Earlier
+role-name bindings refine along with the shared variables. Source assertions
+verify the complete answer; they do not supply constraints to solve it.
+
+Only the ordinary Boolean `not` and `sameKind` tables are enumerated. The source
+does not list the eight candidate assignments or intermediate puzzle states, and
+requires no induction, arithmetic primitive, or new evaluator feature. Internally
+the existing finite branch products still explore alternatives; this is a small
+constraint-solving demonstration, not a claim of efficient search at large scale.
+Integration tests cover the unique answer, both assignments without Carol's clue,
+and static failure from an incompatible requirement that Alice be a knight.
+
+```sh
+./scripts/dev eval examples/knights-and-knaves.exfol
+./scripts/dev inspect examples/knights-and-knaves.exfol '[alice, bob, carol]'
+```
 
 ## Output-emptiness assertions
 
