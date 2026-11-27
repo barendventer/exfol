@@ -11,5 +11,5 @@ withFallback = { [?a, ?a] => 1; ?anything => 2 }
 assert withFallback([unknown, [unknown]]) == 2
 main = withFallback([unknown, [unknown]])
 
-# Inspect same([unknown, 5]) to see a satisfiable but still pending refinement.
+# Inspect same([unknown, 5]) to see true under the restriction unknown = 5.
 # Existence of an assignment does not prove membership for every assignment.

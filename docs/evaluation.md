@@ -71,20 +71,18 @@ captures, parameterized call expressions inside rules, recursive execution,
 imports/exports, comprehensions, and equality beyond the fragment below remain
 unsupported in strict source evaluation. These report located errors rather than
 pretend that no association matched. The residual-aware inspection API retains
-stopped lookup and relation operations, but general residual constraints and
-resumption remain planned; see [the exact boundary](residual-results.md).
+stopped lookup and relation operations, while branch-local structural constraints are supported and general
+resumption remains planned; see [the exact boundary](residual-results.md).
 
-Structural lookup accepts an argument containing unrestricted logical variables
-when a rule matches under every assignment. Local pattern parameters capture the
-supplied values without assigning the caller's variables. Known mismatches and structurally inconsistent matches remove
-rules; possible matches with unproved equalities remain residual in inspection
-and are rejected by strict evaluation. For example, `cond([true, 5, unknown])`
-returns `5` when its true branch accepts an arbitrary unused third component.
-`cond([unknown, 5, 9])` remains undetermined. This is structural specialization,
-not general constraint solving or lazy evaluation of failing argument expressions.
-Absence from an output alone does not prove irrelevance: a repeated input pattern
-can still constrain that variable and leave membership undetermined.
-See [the executable partial-evaluation demo](../examples/partial-evaluation.exfol).
+Structural lookup accepts unrestricted logical inputs. Universally matching rules
+return unconditional values; conditional matches produce constrained values through
+the inspection API. The solver retains restrictions on the caller, including when
+the output is constant, and rejects inconsistent finite equations. Tuple products
+conjoin contexts; subsequent lookup and eager relation operations preserve them.
+For example, `cond([unknown, 5, 9])` produces 5 under `unknown = true` and 9 under
+`unknown = false`. The strict value-only interface rejects these constrained results
+rather than lose their context. See [the result contract](residual-results.md) and
+[the executable demo](../examples/constrained-results.exfol).
 
 `examples/parameters.exfol` demonstrates the first-order fragment. The boolean
 example also runs. `examples/symbolic.exfol` and `examples/relations.exfol` remain
@@ -202,16 +200,16 @@ These IDs have meaning within an evaluation session, not across independent runs
 environment, even when fresh UUID allocation is disabled. Use it when combining
 results from successive calls. The convenience `evaluateExpression` wrapper does
 not return that state; its results belong to an independent evaluation branch.
-Lookup on these unknowns stops with a residual through the inspection API and
-a diagnostic through strict evaluation. Logical ID inequality is not evidence
-that their possible values cannot match.
+Lookup on these unknowns can produce constrained results, prove failure, or
+retain stopped work through inspection. Strict value-only evaluation rejects
+constrained and stopped results rather than discard their context. Logical ID
+inequality is not evidence that their possible values cannot match.
 
 Every constructed first-order rule has at least one solution; occurs-check
 failures during composition remove rules. Thus emptiness is decidable in this
 fragment. Required checks are errors if unproved, following the provisional
-policy in [requirements](requirements.md). Residual exclusions and general
-constraint formulas will extend proved/undetermined results to membership and
-branch constraints.
+policy in [requirements](requirements.md). Structural branch constraints are supported in inspection; residual exclusions
+and richer formulas remain later extensions.
 
 ## Fresh allocation and deterministic testing
 
@@ -286,10 +284,10 @@ The scoped constraint library now simplifies structural equalities and finite
 conjunctions/disjunctions, retaining unknown atom equalities. The evaluator uses
 it conservatively to eliminate impossible conditional matches. It can prove that
 `same([unknown, [unknown]])` has no outputs for
-`same = { [?a, ?a] => true }`, because tuple values are finite. It does not assign
-unknowns when a conditional match merely has some solution.
+`same = { [?a, ?a] => true }`, because tuple values are finite. It retains each solved refinement alongside the corresponding output; it never
+mutates the original unknown binding.
 
 Run `./scripts/dev eval examples/structural-solver.exfol`, or inspect that example
-with `same([unknown, 5])` to see a still-pending equality. See the
+with `same([unknown, 5])` to see a constrained result. See the
 [solver contract](constraint-solver.md) for existence/completion distinctions,
 termination, and the remaining constrained-result work.

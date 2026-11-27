@@ -15,5 +15,5 @@ assert empty eq([unknown, [unknown]])
 assert eq([[1, 2], [1, 2]]) == yes
 
 # Inspect eq([5, 6]): failure, rather than a returned false/empty value.
-# Inspect eq([unknown, 5]): residual equality, not a guessed assignment.
+# Inspect eq([unknown, 5]): constrained yes with unknown = 5, not an assignment to the original binding.
 main = eq([5, 5])

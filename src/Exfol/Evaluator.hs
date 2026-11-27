@@ -8,6 +8,7 @@ module Exfol.Evaluator
   ( Value, ValueView (..), TermView (..), inspectValue, Environment, EvaluationError (..)
   , evaluateProgram, evaluateProgramWith, evaluateExpression, evaluateExpressionWith
   , evaluateExpressionOutcome, evaluateExpressionOutcomeWith
+  , ConstrainedResult, ConstrainedView (..), inspectConstrained
   , EvaluationOutcome, OutcomeView (..), OutcomeExistence (..), inspectOutcome, outcomeExistence
   , Residual, ResidualView (..), ResidualContextView (..), ComputationView (..), StopDiagnostic (..)
   , inspectResidual, residualEnvironment, stripOutcomeDiagnostics, renderOutcome
@@ -88,13 +89,20 @@ inspectValue value = case value of
   Tuple elements -> TupleValues elements
   Logical identifier -> LogicalVariable identifier
   RelationValue (Rules rules) -> SymbolicRules [(inspectTerm x, inspectTerm y) | r <- rules, let (x, y) = Pattern.sides r]
-  RelationValue (Relation diagonal table) -> RelationTable diagonal (Map.toAscList table)
+  RelationValue (TableRelation (Table diagonal table)) -> RelationTable diagonal (Map.toAscList table)
 
 -- The default is either no associations or x=>x. Exceptions store the complete
 -- finite output set at that input, including [] to remove a default association.
 -- This is association data, not a deferred composition/evaluation graph.
+-- | Canonical finite/cofinite tables. Table-only operations cannot receive rules.
+-- The Boolean selects an identity background; exceptions contain complete output
+-- sets and omit rows equal to that background. 'canonical' enforces normalization.
+data Table where
+  Table :: Bool -> Map.Map Value [Value] -> Table
+  deriving (Eq, Ord, Show)
+
 data Relation where
-  Relation :: Bool -> Map.Map Value [Value] -> Relation
+  TableRelation :: Table -> Relation
   Rules :: [Pattern.Rule Value] -> Relation
   deriving (Eq, Ord, Show)
 
@@ -111,6 +119,7 @@ data EvaluationError where
 -- are already evaluated values or nested work, never source names or thunks.
 -- This is a stopped computation, not a constructed relation with deferred then.
 data ComputationView where
+  RefinedComputation :: [(Int, Value)] -> ComputationView -> ComputationView
   ValueOperand :: Value -> ComputationView
   LookupComputation :: ComputationView -> ComputationView -> ComputationView
   TupleComputation :: [ComputationView] -> ComputationView
@@ -118,10 +127,10 @@ data ComputationView where
   BinaryComputation :: Syntax.Binary -> ComputationView -> ComputationView -> ComputationView
   deriving (Eq, Show)
 
--- | Current session variables have unrestricted assignments. Variable sharing in
--- the computation preserves correlations. General formulas have a separate scoped
--- representation; installing and solving them during lookup remains future work.
+-- | Read-only session variables and joint equality refinements for stopped work.
+-- Rule-local binders are not included. Richer formulas remain separate solver data.
 data ResidualContextView where
+  RefinedVariables :: [Int] -> [(Int, Value)] -> ResidualContextView
   UnrestrictedVariables :: [Int] -> ResidualContextView
   deriving (Eq, Show)
 
@@ -142,36 +151,61 @@ data ResidualView = ResidualView
 
 -- | Results can be known even when further branches are still undetermined.
 -- Construction is private, so empty completed successes cannot be fabricated.
-data EvaluationOutcome = EvaluationOutcome [Value] [Residual]
+data ConstrainedResult = ConstrainedResult Value Refinements
+  deriving (Eq, Ord, Show)
+
+-- | A value together with joint restrictions on session variables. No diagnostic
+-- data participates. Each entry means that variable equals the displayed value.
+data ConstrainedView = ConstrainedView
+  { constrainedValue :: Value
+  , constrainedRefinements :: [(Int, Value)]
+  } deriving (Eq, Show)
+
+inspectConstrained :: ConstrainedResult -> ConstrainedView
+inspectConstrained (ConstrainedResult value (Refinements bindings)) = ConstrainedView value (Map.toAscList bindings)
+
+-- A private, normalized acyclic substitution, never independently mutable state.
+newtype Refinements = Refinements (Map.Map Int Value)
+  deriving (Eq, Ord, Show)
+
+noRefinements :: Refinements
+noRefinements = Refinements Map.empty
+
+data EvaluationOutcome = EvaluationOutcome [Value] [ConstrainedResult] [Residual]
   deriving (Show)
 
 data OutcomeView where
+  ConstrainedResults :: [Value] -> NonEmpty.NonEmpty ConstrainedResult -> [Residual] -> OutcomeView
   ProvedFailure :: OutcomeView
   CompleteResults :: NonEmpty.NonEmpty Value -> OutcomeView
   IncompleteResults :: [Value] -> NonEmpty.NonEmpty Residual -> OutcomeView
   deriving (Show)
 
--- | Existence and completion are separate: an incomplete result with one known
--- successful branch is certainly nonempty, but not its complete output set.
+-- | Existence of a joint solution and completion are separate. A satisfiable
+-- constrained branch proves existence, not success for every caller assignment.
 data OutcomeExistence = CertainlyEmpty | CertainlyNonempty | ExistenceUndetermined
   deriving (Eq, Show)
 
 inspectOutcome :: EvaluationOutcome -> OutcomeView
-inspectOutcome (EvaluationOutcome values residuals) = case NonEmpty.nonEmpty residuals of
-  Just pending -> IncompleteResults values pending
-  Nothing -> case NonEmpty.nonEmpty values of
-    Just known -> CompleteResults known
-    Nothing -> ProvedFailure
+inspectOutcome (EvaluationOutcome values constrained residuals)
+  | Just results <- NonEmpty.nonEmpty constrained = ConstrainedResults values results residuals
+  | otherwise = case NonEmpty.nonEmpty residuals of
+      Just pending -> IncompleteResults values pending
+      Nothing -> case NonEmpty.nonEmpty values of
+        Just known -> CompleteResults known
+        Nothing -> ProvedFailure
 
 outcomeExistence :: EvaluationOutcome -> OutcomeExistence
-outcomeExistence (EvaluationOutcome values residuals)
-  | not (null values) = CertainlyNonempty
+outcomeExistence (EvaluationOutcome values constrained residuals)
+  | not (null values) || not (null constrained) = CertainlyNonempty
   | null residuals = CertainlyEmpty
   | otherwise = ExistenceUndetermined
 
 inspectResidual :: Residual -> ResidualView
 inspectResidual (Residual work _ diagnostics) =
-  ResidualView work (UnrestrictedVariables (workVariables work)) diagnostics
+  ResidualView work (case work of
+    RefinedComputation bindings _ -> RefinedVariables (workVariables work) bindings
+    _ -> UnrestrictedVariables (workVariables work)) diagnostics
 
 -- | The original lexical bindings and latest UUID/logical allocation context.
 -- This is not a solver or automatic resumption; retain the provider's state too.
@@ -179,8 +213,8 @@ residualEnvironment :: Residual -> Environment
 residualEnvironment (Residual _ environment _) = environment
 
 stripOutcomeDiagnostics :: EvaluationOutcome -> EvaluationOutcome
-stripOutcomeDiagnostics (EvaluationOutcome values residuals) =
-  EvaluationOutcome values [Residual work environment [] | Residual work environment _ <- residuals]
+stripOutcomeDiagnostics (EvaluationOutcome values constrained residuals) =
+  EvaluationOutcome values constrained [Residual work environment [] | Residual work environment _ <- residuals]
 
 -- | Representation comparisons require a shared session for logical IDs.
 -- Source locations, stopping reasons, and unused lexical bindings are not values.
@@ -191,18 +225,20 @@ equalResidualRepresentations first second =
   in residualComputation a == residualComputation b && residualContext a == residualContext b
 
 equalOutcomeRepresentations :: EvaluationOutcome -> EvaluationOutcome -> Bool
-equalOutcomeRepresentations (EvaluationOutcome xs as) (EvaluationOutcome ys bs) =
-  equalResultSets xs ys && all (\a -> any (equalResidualRepresentations a) bs) as
+equalOutcomeRepresentations (EvaluationOutcome xs cs as) (EvaluationOutcome ys ds bs) =
+  equalResultSets xs ys && unique cs == unique ds && all (\a -> any (equalResidualRepresentations a) bs) as
     && all (\b -> any (equalResidualRepresentations b) as) bs
 
 -- Internal branches separate successful values from conditional computations.
-data Alternative = Ready Value | Pending ComputationView [StopDiagnostic]
+data Alternative = Ready Value | Constrained Value Refinements | Pending ComputationView [StopDiagnostic]
 
 alternativeWork :: Alternative -> ComputationView
+alternativeWork (Constrained value _) = ValueOperand value
 alternativeWork (Ready value) = ValueOperand value
 alternativeWork (Pending work _) = work
 
 alternativeDiagnostics :: Alternative -> [StopDiagnostic]
+alternativeDiagnostics (Constrained _ _) = []
 alternativeDiagnostics (Ready _) = []
 alternativeDiagnostics (Pending _ diagnostics) = diagnostics
 
@@ -210,11 +246,13 @@ alternativeDiagnostics (Pending _ diagnostics) = diagnostics
 -- traverse finite branches; no stopped computation is automatically retried.
 uniqueAlternatives :: [Alternative] -> [Alternative]
 uniqueAlternatives branches = map Ready (unique [value | Ready value <- branches])
+  ++ [Constrained value context | (value, context) <- unique [(value, context) | Constrained value context <- branches]]
   ++ foldl insert [] [branch | branch@(Pending _ _) <- branches]
   where
     insert accumulated (Pending work diagnostics) = case break (sameWork work) accumulated of
       (before, Pending old prior:after) -> before ++ Pending old (List.nub (prior ++ diagnostics)) : after
       _ -> accumulated ++ [Pending work diagnostics]
+    insert accumulated (Constrained _ _) = accumulated
     insert accumulated (Ready _) = accumulated
     sameWork work (Pending other _) = work == other
     sameWork _ _ = False
@@ -223,6 +261,7 @@ workVariables :: ComputationView -> [Int]
 workVariables = unique . walk
   where
     walk work = case work of
+      RefinedComputation bindings child -> map fst bindings ++ concatMap (valueVariables . snd) bindings ++ walk child
       ValueOperand value -> valueVariables value
       LookupComputation target input -> walk target ++ walk input
       TupleComputation xs -> concatMap walk xs
@@ -231,7 +270,7 @@ workVariables = unique . walk
     valueVariables value = case value of
       Logical identifier -> [identifier]
       Tuple xs -> concatMap valueVariables xs
-      RelationValue (Relation _ table) -> concatMap valueVariables (Map.keys table ++ concat (Map.elems table))
+      RelationValue (TableRelation (Table _ table)) -> concatMap valueVariables (Map.keys table ++ concat (Map.elems table))
       RelationValue (Rules rules) -> concatMap ruleVariables rules
       _ -> []
     ruleVariables rule = let (x, y) = Pattern.sides rule in patternVariables x ++ patternVariables y
@@ -289,7 +328,7 @@ evaluateExpressionWith source environment@(Environment _ _ issued nextVariable) 
 -- >>> let Right env = evaluateProgram p
 -- >>> let Right query = Parser.parseExpression "query" "accept(x)"
 -- >>> fmap outcomeExistence (evaluateExpressionOutcome env query)
--- Right ExistenceUndetermined
+-- Right CertainlyNonempty
 evaluateExpressionOutcome :: Environment -> Syntax.Located Syntax.Expression
                           -> Either EvaluationError EvaluationOutcome
 evaluateExpressionOutcome environment expression = fmap fst $ Identity.runIdentity
@@ -297,7 +336,8 @@ evaluateExpressionOutcome environment expression = fmap fst $ Identity.runIdenti
 
 -- | Residual-aware evaluation, returning the updated allocation session. Effects
 -- in resolved operands run once; residuals retain their resulting values and the
--- shared environment. This pass does not solve or automatically resume residuals.
+-- shared environment. Solved constraints remain branch-local; stopped computations
+-- are not automatically resumed.
 evaluateExpressionOutcomeWith :: Monad m => Fresh.Source m -> Environment
                               -> Syntax.Located Syntax.Expression
                               -> m (Either EvaluationError (EvaluationOutcome, Environment))
@@ -306,8 +346,9 @@ evaluateExpressionOutcomeWith source environment@(Environment _ _ issued nextVar
   pure $ fmap (\(branches, state) ->
     let updated = withEvaluationState state environment
         values = unique [value | Ready value <- branches]
+        constrained = unique [ConstrainedResult value context | Constrained value context <- branches]
         residuals = [Residual work updated diagnostics | Pending work diagnostics <- branches]
-    in (EvaluationOutcome values residuals, updated)) result
+    in (EvaluationOutcome values constrained residuals, updated)) result
 
 type Evaluation m = State.StateT (Set.Set UUID.UUID, Constraint.Supply) (Except.ExceptT EvaluationError m)
 
@@ -438,12 +479,12 @@ compareValues left right = case (left, right) of
   (Tuple xs, Tuple ys)
     | length xs /= length ys -> ProvenDifferent
     | otherwise -> allComparisons (zipWith compareValues xs ys)
-  (RelationValue (Relation a xs), RelationValue (Relation b ys)) -> concrete (a == b && xs == ys)
+  (RelationValue (TableRelation (Table a xs)), RelationValue (TableRelation (Table b ys))) -> concrete (a == b && xs == ys)
   (RelationValue (Rules xs), RelationValue (Rules ys))
     | xs == ys -> ProvenEqual
     | otherwise -> Undetermined "semantic equality of differing symbolic rule sets is not implemented"
-  (RelationValue (Rules _), RelationValue (Relation False table)) | Map.null table -> ProvenDifferent
-  (RelationValue (Relation False table), RelationValue (Rules _)) | Map.null table -> ProvenDifferent
+  (RelationValue (Rules _), RelationValue (TableRelation (Table False table))) | Map.null table -> ProvenDifferent
+  (RelationValue (TableRelation (Table False table)), RelationValue (Rules _)) | Map.null table -> ProvenDifferent
   (RelationValue _, RelationValue _) -> Undetermined "semantic equality across symbolic and table representations is not implemented"
   _ -> ProvenDifferent
   where
@@ -484,11 +525,15 @@ expressionIn source scope environment node = do
 
 completeValues :: Monad m => Syntax.Located a -> [Alternative] -> Evaluation m [Value]
 completeValues node branches = do
+  if any conditional branches then failure node "Unsupported in strict evaluation: symbolic input produced a constrained result; its context must be retained" else pure ()
   case [diagnostics | Pending _ diagnostics <- branches] of
     [] -> pure [value | Ready value <- branches]
     diagnostics:_ -> case diagnostics of
       StopDiagnostic spanOfStop reason:_ -> Trans.lift (Except.throwE (EvaluationError spanOfStop reason))
       [] -> failure node "Undetermined computation requires residual solving"
+  where
+    conditional (Constrained _ _) = True
+    conditional _ = False
 
 data EvaluationMode = StrictEvaluation | PreserveResiduals
 
@@ -511,29 +556,34 @@ expressionAlternativesIn mode source scope environment node = finish =<< case Sy
           else State.put (Set.insert uuid issued, nextVariable) >> pure [Ready (Tag (Core.TagId uuid))]
   Syntax.Tuple elements -> do
     choices <- traverse evaluate elements
-    pure [case traverse ready combination of
+    concat <$> traverse (\combination -> withOperands combination $ \operands -> pure [case traverse ready operands of
       Just values -> Ready (Tuple values)
-      Nothing -> pending (TupleComputation (map alternativeWork combination)) combination
-      | combination <- sequence choices]
+      Nothing -> pending (TupleComputation (map alternativeWork operands)) operands]) (sequence choices)
   Syntax.Relation rows -> do
     pieces <- traverse association rows
-    pure [Ready (RelationValue (case traverse asRules pieces of
-      Just rules | any isSymbolic pieces -> fromRules (concat rules)
-      _ -> foldl union empty pieces))]
+    relation <- case traverse asTable pieces of
+      Just tables -> pure (TableRelation (foldl union (Table False Map.empty) tables))
+      Nothing -> case traverse asRules pieces of
+        Just rules -> pure (fromRules (concat rules))
+        Nothing -> failure node "Unsupported: relation literal combines symbolic rules with identity exceptions"
+    pure [Ready (RelationValue relation)]
   Syntax.Apply target argument -> do
     targets <- evaluate target
     inputs <- evaluate argument
-    mapM_ validateRelation targets
-    concat <$> traverse (uncurry apply) [(r, x) | r <- targets, x <- inputs]
+    concat <$> traverse (\(r,x) -> withOperands [r,x] $ \operands -> case operands of
+      [targetValue,inputValue] -> validateRelation targetValue >> apply targetValue inputValue
+      _ -> failure node "Internal operand arity mismatch") [(r, x) | r <- targets, x <- inputs]
   Syntax.Unary operator operand -> do
     values <- evaluate operand
-    mapM_ validateRelation values
-    traverse (unaryAlternative operator) values
+    concat <$> traverse (\value -> withOperands [value] $ \operands -> case operands of
+      [operandValue] -> validateRelation operandValue >> fmap pure (unaryAlternative operator operandValue)
+      _ -> failure node "Internal operand arity mismatch") values
   Syntax.Binary operator left right -> do
     first <- evaluate left
     second <- evaluate right
-    mapM_ validateRelation (first ++ second)
-    traverse (uncurry (binaryAlternative operator)) [(f, g) | f <- first, g <- second]
+    concat <$> traverse (\(f,g) -> withOperands [f,g] $ \operands -> case operands of
+      [leftValue,rightValue] -> mapM_ validateRelation operands >> fmap pure (binaryAlternative operator leftValue rightValue)
+      _ -> failure node "Internal operand arity mismatch") [(f, g) | f <- first, g <- second]
   where
     finish branches = do
       let normalized = uniqueAlternatives branches
@@ -554,6 +604,7 @@ expressionAlternativesIn mode source scope environment node = finish =<< case Sy
         [] -> failure node ("Unbound name (forward/recursive definitions are not supported): " ++ List.intercalate "." parts)
     validateRelation (Ready (RelationValue _)) = pure ()
     validateRelation (Ready (Logical _)) = pure () -- its category is not determined
+    validateRelation (Constrained value _) = validateRelation (Ready value)
     validateRelation (Pending _ _) = pure ()
     validateRelation _ = failure node "Expected a relation"
     apply target input =
@@ -573,10 +624,15 @@ expressionAlternativesIn mode source scope environment node = finish =<< case Sy
          else case asRules relation of
            Nothing -> pure [unresolved relation]
            Just rules -> do
-             let classified = [(rule, feasibleMatch rule input) | rule <- rules]
-                 uncertain = [rule | (rule, MayMatch) <- classified]
+             let classified = [(rule, matchUnrestricted rule input) | rule <- rules]
              known <- traverse instantiateOutput [term | (_, Matches term) <- classified]
-             pure (map Ready known ++ [unresolved (fromRules uncertain) | not (null uncertain)])
+             conditional <- traverse (\rule -> do
+               solved <- solveRule rule input
+               pure $ case solved of
+                 Nothing -> [unresolved (fromRules [rule])]
+                 Just branches -> [makeResult value context | ([value],context) <- branches])
+               [rule | (rule,MayMatch) <- classified]
+             pure (map Ready known ++ concat conditional)
     unaryAlternative operator operand =
       let work = UnaryComputation operator (alternativeWork operand)
       in case operand of
@@ -584,14 +640,14 @@ expressionAlternativesIn mode source scope environment node = finish =<< case Sy
           (Syntax.If, Rules rules) -> pure (Ready (RelationValue (fromRules [Pattern.rule x x | rule <- rules, let (x, _) = Pattern.sides rule])))
           (Syntax.Converse, Rules rules) -> pure (Ready (RelationValue (fromRules [Pattern.rule y x | rule <- rules, let (x, y) = Pattern.sides rule])))
           (_, Rules _) -> pure (stopped work "Unsupported: symbolic domain guard needs residual exclusions")
-          _ -> pure (Ready (RelationValue (unary operator relation)))
+          (_, TableRelation table) -> pure (Ready (RelationValue (TableRelation (unary operator table))))
         Ready (Logical _) -> pure (stopped work "Unsupported: relation operation on a symbolic target needs residual constraints")
         _ -> pure (pending work [operand])
     binaryAlternative operator left right =
       let work = BinaryComputation operator (alternativeWork left) (alternativeWork right)
       in case (left, right) of
         (Ready (RelationValue f), Ready (RelationValue g)) -> case (f, g, operator) of
-          (Relation _ _, Relation _ _, _) -> pure (Ready (RelationValue (binary operator f g)))
+          (TableRelation first, TableRelation second, _) -> pure (Ready (RelationValue (TableRelation (binary operator first second))))
           (_, _, Syntax.Then) -> case (asRules f, asRules g) of
             (Just fs, Just gs) -> pure (Ready (RelationValue (fromRules [r | a <- fs, b <- gs, Just r <- [Pattern.compose a b]])))
             _ -> pure (stopped work "Unsupported: symbolic composition with identity exceptions needs residual exclusions")
@@ -618,40 +674,162 @@ expressionAlternativesIn mode source scope environment node = finish =<< case Sy
 -- Concrete lookup either fails or yields known-success values. Output-only
 -- variables are unrestricted but successful; never confuse them with residuals.
 lookupConcrete :: Monad m => Relation -> Value -> Evaluation m [Value]
-lookupConcrete (Relation diagonal table) input = pure (outputs (Relation diagonal table) input)
+lookupConcrete (TableRelation table) input = pure (outputs table input)
 lookupConcrete (Rules rules) input = traverse instantiateOutput
   (Maybe.mapMaybe (\r -> Pattern.match r (groundTerm input)) rules)
 
--- Only existential inconsistency can eliminate a conditional match here.
--- A satisfiable refinement is not universal membership and must remain pending.
--- Caller variables and rule-local binders receive disjoint scoped handles.
-feasibleMatch :: Pattern.Rule Value -> Value -> InputMatch
-feasibleMatch rule input = case matchUnrestricted rule input of
-  MayMatch | Constraint.satisfiability reduced == Constraint.Inconsistent -> CannotMatch
-  result -> result
+-- Build one scoped joint equation. Local binders and caller variables are
+-- distinct; roots preserve caller identity positionally and retain the output.
+solveRule :: Monad m => Pattern.Rule Value -> Value -> Evaluation m (Maybe [([Value], Refinements)])
+solveRule rule input = solveContext callerIds context
   where
-    (patternInput, _) = Pattern.sides rule
+    (left,right) = Pattern.sides rule
     callerIds = workVariables (ValueOperand input)
     context = Constraint.build $ do
       callerVariables <- traverse (const Constraint.fresh) callerIds
-      localVariables <- traverse (const Constraint.fresh) (Pattern.variableIds patternInput)
+      let locals = unique (Pattern.variableIds left ++ Pattern.variableIds right)
+      localVariables <- traverse (const Constraint.fresh) locals
       let caller = Map.fromList (zip callerIds callerVariables)
-          local = Map.fromList (zip (Pattern.variableIds patternInput) localVariables)
-          valueTerm value = case value of
-            Logical n -> Constraint.parameter (caller Map.! n)
-            Tuple xs -> Constraint.tuple (map valueTerm xs)
-            _ -> Constraint.atom value
-          patternTerm node = case node of
+          local = Map.fromList (zip locals localVariables)
+          valueTerm = scopedValue caller
+          patternTerm term = case term of
             Pattern.Variable n -> Constraint.parameter (local Map.! n)
             Pattern.Product xs -> Constraint.tuple (map patternTerm xs)
             Pattern.Atom value -> valueTerm value
-          actual = valueTerm input
-      pure ([actual], Constraint.equal (patternTerm patternInput) actual)
-    reduced = Constraint.simplifyWith compareAtoms context
+      pure ([Constraint.tuple (map Constraint.parameter callerVariables), Constraint.tuple [patternTerm right]],
+        Constraint.equal (patternTerm left) (valueTerm input))
+
+-- Atoms are closed. Tuples and session variables must stay structural so the
+-- unifier can preserve sharing and apply its finite occurs check.
+scopedValue :: Map.Map Int (Constraint.Variable s) -> Value -> Constraint.Term s Value
+scopedValue variables value = case value of
+  Logical n -> Constraint.parameter (variables Map.! n)
+  Tuple xs -> Constraint.tuple (map (scopedValue variables) xs)
+  _ -> Constraint.atom value
+
+-- Decode solved contexts, retaining original caller IDs wherever possible.
+-- Unresolved local/output parameters receive fresh session IDs exactly once.
+-- Unknown atom obligations remain stopped work rather than being dropped.
+solveContext :: Monad m => [Int] -> Constraint.Bundle Value -> Evaluation m (Maybe [([Value], Refinements)])
+solveContext callerIds context =
+  let branches = map Constraint.inspect (Constraint.solutions (Constraint.simplifyWith compareAtoms context))
+      solved (Constraint.BundleView _ (Constraint.ConjunctionView [])) = True
+      solved _ = False
+  in if all solved branches then Just <$> traverse decode branches else pure Nothing
+  where
     compareAtoms a b = case compareValues a b of
       ProvenEqual -> Constraint.EqualAtoms
       ProvenDifferent -> Constraint.DifferentAtoms
       Undetermined _ -> Constraint.UnknownAtoms
+    decode (Constraint.BundleView [Constraint.TupleView callers, Constraint.TupleView values] _) = do
+      let existing = Map.fromListWith min [(n, original) | (original,Constraint.ParameterView n) <- zip callerIds callers]
+          ids = unique (concatMap variables (callers ++ values))
+          missing = filter (`Map.notMember` existing) ids
+      allocated <- allocateVariables (length missing)
+      let names = Map.union existing (Map.fromList (zip missing allocated))
+          value term = case term of
+            Constraint.ParameterView n -> Logical (names Map.! n)
+            Constraint.AtomView atom -> atom
+            Constraint.TupleView xs -> Tuple (map value xs)
+          bindings = Map.fromList [(original, specialized) | (original,term) <- zip callerIds callers,
+            let specialized = value term, specialized /= Logical original]
+      pure (map value values, Refinements bindings)
+    decode _ = constraintFailure "Invalid private solved-context root layout"
+    variables term = case term of
+      Constraint.ParameterView n -> [n]
+      Constraint.AtomView _ -> []
+      Constraint.TupleView xs -> concatMap variables xs
+
+allocateVariables :: Monad m => Int -> Evaluation m [Int]
+allocateVariables count = do
+  (issued, supply) <- State.get
+  let (ids, updated) = Constraint.allocate count supply
+  State.put (issued,updated)
+  pure ids
+
+makeResult :: Value -> Refinements -> Alternative
+makeResult value context@(Refinements bindings)
+  | Map.null bindings = Ready value
+  | otherwise = Constrained value context
+
+contextOf :: Alternative -> [(Int, Value)]
+contextOf (Constrained _ (Refinements bindings)) = Map.toAscList bindings
+contextOf (Pending (RefinedComputation bindings _) _) = bindings
+contextOf _ = []
+
+constraintFailure :: Monad m => String -> Evaluation m a
+constraintFailure message = Trans.lift (Except.throwE (EvaluationError
+  (Syntax.Span "<constraints>" (Syntax.Position 1 1) (Syntax.Position 1 1)) message))
+
+-- Solved substitutions are acyclic and fully propagated by the unifier.
+refineValue :: Refinements -> Value -> Value
+refineValue context@(Refinements bindings) value = case value of
+  Logical n -> maybe value (refineValue context) (Map.lookup n bindings)
+  Tuple xs -> Tuple (map (refineValue context) xs)
+  _ -> value
+
+refineWork :: Refinements -> ComputationView -> ComputationView
+refineWork context work = case work of
+  RefinedComputation _ child -> refineWork context child
+  ValueOperand value -> ValueOperand (refineValue context value)
+  LookupComputation target input -> LookupComputation (refineWork context target) (refineWork context input)
+  TupleComputation xs -> TupleComputation (map (refineWork context) xs)
+  UnaryComputation op child -> UnaryComputation op (refineWork context child)
+  BinaryComputation op left right -> BinaryComputation op (refineWork context left) (refineWork context right)
+
+-- Conjoin contexts from a finite operand product before consuming its values.
+-- Branches never update the environment or another alternative's constraints.
+mergeContexts :: Monad m => [[(Int, Value)]] -> Evaluation m (Either [(Int,Value)] [Refinements])
+mergeContexts contexts
+  | null equations = pure (Right [noRefinements])
+  | otherwise = do
+      result <- solveContext ids bundle
+      case result of
+        Just branches -> pure (Right [context | (_,context) <- branches])
+        Nothing -> pure (Left (concat contexts))
+  where
+    equations = [(Logical n,value) | bindings <- contexts, (n,value) <- bindings]
+    ids = workVariables (TupleComputation [ValueOperand value | (a,b) <- equations, value <- [a,b]])
+    bundle = Constraint.build $ do
+      variables <- traverse (const Constraint.fresh) ids
+      let names = Map.fromList (zip ids variables)
+          term = scopedValue names
+      pure ([Constraint.tuple (map Constraint.parameter variables), Constraint.tuple []],
+        Constraint.allOf [Constraint.equal (term a) (term b) | (a,b) <- equations])
+
+attachContext :: Monad m => Refinements -> Alternative -> Evaluation m [Alternative]
+attachContext (Refinements incoming) branch = do
+  merged <- mergeContexts [Map.toAscList incoming,contextOf branch]
+  pure $ case merged of
+    Left equations -> [Pending (RefinedComputation equations (alternativeWork branch)) (alternativeDiagnostics branch)]
+    Right contexts -> [case branch of
+      Ready value -> makeResult (refineValue context value) context
+      Constrained value _ -> makeResult (refineValue context value) context
+      Pending work diagnostics -> Pending (if Map.null bindings then refined else RefinedComputation (Map.toAscList bindings) refined) diagnostics
+        where refined = refineWork context work
+      | context@(Refinements bindings) <- contexts]
+
+withOperands :: Monad m => [Alternative] -> ([Alternative] -> Evaluation m [Alternative]) -> Evaluation m [Alternative]
+withOperands operands action = do
+  merged <- mergeContexts (map contextOf operands)
+  case merged of
+    Left equations -> do
+      -- Force the existing operation to construct stopped work, preserving its
+      -- operation/operands. No lookup or table operation runs in this path.
+      let blocked = case operands of
+            first:rest -> Pending (alternativeWork first) (alternativeDiagnostics first) : map plain rest
+            [] -> []
+          plain (Constrained value _) = Ready value
+          plain branch = branch
+      results <- action blocked
+      pure [Pending (RefinedComputation equations (alternativeWork result)) (alternativeDiagnostics result) | result <- results]
+    Right contexts -> concat <$> traverse (\context -> do
+      let plain branch = case branch of
+            Ready value -> Ready (refineValue context value)
+            Constrained value _ -> Ready (refineValue context value)
+            Pending work diagnostics -> Pending (refineWork context work) diagnostics
+      results <- action (map plain operands)
+      concat <$> traverse (attachContext context) results) contexts
 
 -- | Membership under every assignment to the caller's unrestricted variables.
 -- A possible match is not success: it must remain residual until its equality
@@ -724,9 +902,9 @@ groundTerm :: Value -> Pattern.Term Value
 groundTerm (Tuple xs) = Pattern.Product (map groundTerm xs)
 groundTerm value = Pattern.Atom value
 
-isSymbolic :: Relation -> Bool
-isSymbolic (Rules _) = True
-isSymbolic _ = False
+asTable :: Relation -> Maybe Table
+asTable (TableRelation table) = Just table
+asTable (Rules _) = Nothing
 
 hasLogical :: Value -> Bool
 hasLogical (Logical _) = True
@@ -736,20 +914,20 @@ hasLogical _ = False
 hasSymbolicRelation :: Value -> Bool
 hasSymbolicRelation (RelationValue (Rules _)) = True
 hasSymbolicRelation (Tuple xs) = any hasSymbolicRelation xs
-hasSymbolicRelation (RelationValue (Relation _ table)) = any hasSymbolicRelation (Map.keys table ++ concat (Map.elems table))
+hasSymbolicRelation (RelationValue (TableRelation (Table _ table))) = any hasSymbolicRelation (Map.keys table ++ concat (Map.elems table))
 hasSymbolicRelation _ = False
 
 -- Convert the exact table fragment when no negative exceptions are necessary.
 asRules :: Relation -> Maybe [Pattern.Rule Value]
 asRules (Rules rules) = Just rules
-asRules (Relation diagonal table)
+asRules (TableRelation (Table diagonal table))
   | not diagonal = Just [Pattern.rule (groundTerm x) (groundTerm y) | (x, ys) <- Map.toList table, y <- ys]
   | Map.null table = Just [Pattern.rule (Pattern.Variable 0) (Pattern.Variable 0)]
   | otherwise = Nothing
 
 fromRules :: [Pattern.Rule Value] -> Relation
 fromRules rules
-  | Just rows <- traverse groundRow rules = canonical False (Map.fromListWith (++) rows)
+  | Just rows <- traverse groundRow rules = TableRelation (canonical False (Map.fromListWith (++) rows))
   | all (== identityRule) rules = identity
   | otherwise = Rules (unique rules)
   where
@@ -777,18 +955,17 @@ unique :: Ord a => [a] -> [a]
 unique = Set.toAscList . Set.fromList
 
 empty :: Relation
-empty = Relation False Map.empty
+empty = TableRelation (Table False Map.empty)
 
 identity :: Relation
-identity = Relation True Map.empty
+identity = TableRelation (Table True Map.empty)
 
-outputs :: Relation -> Value -> [Value]
-outputs (Rules _) _ = error "outputs: symbolic lookup must instantiate scoped variables"
-outputs (Relation diagonal exceptions) input =
+outputs :: Table -> Value -> [Value]
+outputs (Table diagonal exceptions) input =
   Map.findWithDefault (if diagonal then [input] else []) input exceptions
 
-canonical :: Bool -> Map.Map Value [Value] -> Relation
-canonical diagonal entries = Relation diagonal $ Map.mapMaybeWithKey normalize entries
+canonical :: Bool -> Map.Map Value [Value] -> Table
+canonical diagonal entries = Table diagonal $ Map.mapMaybeWithKey normalize entries
   where
     normalize input values =
       let normalized = unique values
@@ -797,28 +974,27 @@ canonical diagonal entries = Relation diagonal $ Map.mapMaybeWithKey normalize e
 
 -- The only possible deviations from the background occur at these finitely many
 -- inputs. This makes eager overlay/composition closed in this fragment.
-combine :: (Bool -> Bool -> Bool) -> (Relation -> Relation -> Value -> [Value])
-        -> Relation -> Relation -> Relation
-combine background at first@(Relation a xs) second@(Relation b ys) =
+combine :: (Bool -> Bool -> Bool) -> (Table -> Table -> Value -> [Value])
+        -> Table -> Table -> Table
+combine background at first@(Table a xs) second@(Table b ys) =
   canonical (background a b) (Map.fromList [(x, at first second x) | x <- unique (Map.keys xs ++ Map.keys ys)])
 
-union :: Relation -> Relation -> Relation
+union :: Table -> Table -> Table
 union first second = combine (||) (\f g x -> outputs f x ++ outputs g x) first second
 
-binary :: Syntax.Binary -> Relation -> Relation -> Relation
+binary :: Syntax.Binary -> Table -> Table -> Table
 binary Syntax.Else = combine (||) $ \f g x -> case outputs f x of
   [] -> outputs g x
   values -> values
 binary Syntax.Then = combine (&&) $ \f g x -> concatMap (outputs g) (outputs f x)
 
-unary :: Syntax.Unary -> Relation -> Relation
-unary _ (Rules _) = error "unary: checked symbolic operation"
-unary Syntax.If relation@(Relation diagonal exceptions) = canonical diagonal $
+unary :: Syntax.Unary -> Table -> Table
+unary Syntax.If relation@(Table diagonal exceptions) = canonical diagonal $
   Map.fromList [(x, if null (outputs relation x) then [] else [x]) | x <- Map.keys exceptions]
 unary Syntax.Unless relation = case unary Syntax.If relation of
-  Relation diagonal exceptions -> canonical (not diagonal) $
+  Table diagonal exceptions -> canonical (not diagonal) $
     Map.mapWithKey (\x values -> if null values then [x] else []) exceptions
-unary Syntax.Converse (Relation diagonal exceptions) = canonical diagonal $
+unary Syntax.Converse (Table diagonal exceptions) = canonical diagonal $
   Map.fromList [(y, backward y) | y <- unique (Map.keys exceptions ++ concat (Map.elems exceptions))]
   where backward y = [x | (x, values) <- Map.toList exceptions, y `elem` values]
           ++ [y | diagonal && Map.notMember y exceptions]
@@ -836,10 +1012,10 @@ renderValue value = case value of
   Tuple elements -> "[" ++ List.intercalate ", " (map renderValue elements) ++ "]"
   Logical identifier -> "?v" ++ show identifier ++ " (unrestricted)"
   RelationValue (Rules rules) -> "{ " ++ List.intercalate "; " [renderTerm x ++ " => " ++ renderTerm y | r <- rules, let (x, y) = Pattern.sides r] ++ " }"
-  RelationValue (Relation False table) | Map.null table -> "{}"
-  RelationValue (Relation False table) -> "{ " ++ List.intercalate "; "
+  RelationValue (TableRelation (Table False table)) | Map.null table -> "{}"
+  RelationValue (TableRelation (Table False table)) -> "{ " ++ List.intercalate "; "
     [renderValue x ++ " => " ++ renderValue y | (x, ys) <- Map.toList table, y <- ys] ++ " }"
-  RelationValue (Relation True exceptions)
+  RelationValue (TableRelation (Table True exceptions))
     | Map.null exceptions -> "{ ?x => ?x }"
     | otherwise -> "identity with exceptions { " ++ List.intercalate "; "
         [renderValue x ++ " => outputs [" ++ List.intercalate ", " (map renderValue ys) ++ "]"
@@ -850,6 +1026,11 @@ renderValue value = case value of
 renderOutcome :: EvaluationOutcome -> String
 renderOutcome outcome = case inspectOutcome outcome of
   ProvedFailure -> "failure: no outputs"
+  ConstrainedResults values constrained residuals ->
+    "constrained (" ++ existence ++ "): known " ++ rendered values
+      ++ concat ["\n  value: " ++ renderValue value ++ "\n  where: " ++ renderRefinements bindings
+        | result <- NonEmpty.toList constrained, let ConstrainedView value bindings = inspectConstrained result]
+      ++ concatMap renderResidual residuals
   CompleteResults values -> "complete: " ++ rendered (NonEmpty.toList values)
   IncompleteResults values residuals ->
     "incomplete (" ++ existence ++ "): known " ++ rendered values
@@ -862,17 +1043,21 @@ renderOutcome outcome = case inspectOutcome outcome of
     rendered values = "[" ++ List.intercalate ", " (map renderValue values) ++ "]"
     renderResidual residual =
       let view = inspectResidual residual
-          UnrestrictedVariables variables = residualContext view
+          context = case residualContext view of
+            UnrestrictedVariables ids -> "unrestricted [" ++ List.intercalate ", " ["?v" ++ show v | v <- ids] ++ "]"
+            RefinedVariables _ bindings -> renderRefinements bindings
       in "\n  pending: " ++ renderWork (residualComputation view)
-        ++ "\n  context: unrestricted [" ++ List.intercalate ", " ["?v" ++ show v | v <- variables] ++ "]"
+        ++ "\n  context: " ++ context
         ++ concat ["\n  stopped: " ++ renderError (EvaluationError spanOfStop reason)
                   | StopDiagnostic spanOfStop reason <- residualDiagnostics view]
     renderWork work = case work of
+      RefinedComputation bindings child -> renderWork child ++ " where " ++ renderRefinements bindings
       ValueOperand value -> renderValue value
       LookupComputation target input -> "lookup(" ++ renderWork target ++ ", " ++ renderWork input ++ ")"
       TupleComputation xs -> "[" ++ List.intercalate ", " (map renderWork xs) ++ "]"
       UnaryComputation operator operand -> unaryName operator ++ " (" ++ renderWork operand ++ ")"
       BinaryComputation operator left right -> "(" ++ renderWork left ++ ") " ++ binaryName operator ++ " (" ++ renderWork right ++ ")"
+    renderRefinements bindings = List.intercalate ", " ["?v" ++ show n ++ " = " ++ renderValue value | (n,value) <- bindings]
     unaryName Syntax.If = "if"
     unaryName Syntax.Unless = "unless"
     unaryName Syntax.Converse = "converse"

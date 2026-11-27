@@ -50,7 +50,10 @@ built successfully, while full developer-shell validation remains outstanding. S
   advanced abstractions only when a concrete need justifies them; explain their
   purpose and an ordinary alternative when teaching new techniques.
 - Keep the finite-table reference semantics clear and separate from symbolic
-  constraint machinery. Preserve eager compile-time composition and overlay.
+  constraint machinery. The evaluator wraps a distinct private `Table` type in
+  `TableRelation`; table-only lookup, combination, and unary operations accept
+  and return `Table`, so symbolic rules cannot reach them through their signatures.
+  Preserve eager compile-time composition and overlay.
 - Make termination arguments visible beside solver/normalization algorithms:
   finite worklists, structural descent, or another stated decreasing measure.
   Haskell's type system does not by itself prove the analyzer terminates.

@@ -66,12 +66,13 @@ emitError message = putStrLn (object [("kind", string "error"), ("output", strin
 emitOutcome :: Evaluator.EvaluationOutcome -> IO ()
 emitOutcome outcome = putStrLn $ object
   [("kind", string kind), ("existence", string existence), ("output", string (Evaluator.renderOutcome outcome))
-  ,("values", array (map value values)), ("residuals", array (map residual pending))]
+   ,("values", array (map value values)), ("constrained", array (map constrainedResult constrained)), ("residuals", array (map residual pending))]
   where
-    (kind, values, pending) = case Evaluator.inspectOutcome outcome of
-      Evaluator.ProvedFailure -> ("failure", [], [])
-      Evaluator.CompleteResults results -> ("complete", NonEmpty.toList results, [])
-      Evaluator.IncompleteResults known work -> ("incomplete", known, NonEmpty.toList work)
+    (kind, values, constrained, pending) = case Evaluator.inspectOutcome outcome of
+      Evaluator.ProvedFailure -> ("failure", [], [], [])
+      Evaluator.CompleteResults results -> ("complete", NonEmpty.toList results, [], [])
+      Evaluator.IncompleteResults known work -> ("incomplete", known, [], NonEmpty.toList work)
+      Evaluator.ConstrainedResults known results work -> ("constrained", known, NonEmpty.toList results, work)
     existence = case Evaluator.outcomeExistence outcome of
       Evaluator.CertainlyEmpty -> "certainly empty"
       Evaluator.CertainlyNonempty -> "certainly nonempty"
@@ -80,6 +81,15 @@ emitOutcome outcome = putStrLn $ object
 value :: Evaluator.Value -> String
 value result = object [("display", string (Evaluator.renderValue result)), ("structure", string (show (Evaluator.inspectValue result)))]
 
+constrainedResult :: Evaluator.ConstrainedResult -> String
+constrainedResult result = let view = Evaluator.inspectConstrained result in object
+  [("value", value (Evaluator.constrainedValue view))
+  ,("constraints", string (refinementsText (Evaluator.constrainedRefinements view)))]
+
+refinementsText :: [(Int, Evaluator.Value)] -> String
+refinementsText bindings = List.intercalate ", "
+  ["?v" ++ show identifier ++ " = " ++ Evaluator.renderValue result | (identifier,result) <- bindings]
+
 residual :: Evaluator.Residual -> String
 residual pending = let view = Evaluator.inspectResidual pending in object
   [("computation", string (show (Evaluator.residualComputation view)))
@@ -87,6 +97,7 @@ residual pending = let view = Evaluator.inspectResidual pending in object
   ,("diagnostics", array (map (string . diagnosticText) (Evaluator.residualDiagnostics view)))]
 
 contextText :: Evaluator.ResidualContextView -> String
+contextText (Evaluator.RefinedVariables _ bindings) = refinementsText bindings
 contextText (Evaluator.UnrestrictedVariables identifiers) =
   "Unrestricted: " ++ List.intercalate ", " ["?v" ++ show identifier | identifier <- identifiers]
 

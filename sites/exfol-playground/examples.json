@@ -13,6 +13,20 @@
     ]
   },
   {
+    "id": "constrained-results",
+    "title": "Constrained results",
+    "description": "Infer restrictions, use them in later lookups, and preserve correlations across alternatives. Inspection never mutates the original unknown.",
+    "source": "# Inspection returns each value together with the restrictions on its unknowns.\nyes = { ?value => ?value }\neq = { [?a, ?a] => yes }\nfree = { 0 => ?x }\nunknown = free(0)\nchoices = { 1 => 10; 2 => 20 }\nconsume = { 10 => true; 20 => false }\n\nassert eq([5, 5]) == yes\nassert empty eq([unknown, [unknown]])\nmain = yes\n\n# Inspect eq([unknown, 5]): yes, under unknown = 5.\n# Inspect [eq([unknown, 5]), unknown]: [yes, 5], with the same restriction.\n# Inspect [eq([unknown, 5]), eq([unknown, 6])]: no joint solution.\n# Inspect [choices(unknown), choices(unknown), unknown]: two correlated answers.\n# Inspect consume(choices(unknown)): later lookup retains each input restriction.\n# Inspect unknown again: inspecting a refinement never mutates this binding.\n",
+    "queries": [
+      "eq([unknown, 5])",
+      "[eq([unknown, 5]), unknown]",
+      "[eq([unknown, 5]), eq([unknown, 6])]",
+      "[choices(unknown), choices(unknown), unknown]",
+      "consume(choices(unknown))",
+      "unknown"
+    ]
+  },
+  {
     "id": "partial-evaluation",
     "title": "Partial evaluation & unused arguments",
     "description": "A selected branch can preserve a free variable or discard it entirely. An unknown selector still leaves residual work.",
@@ -27,8 +41,8 @@
   {
     "id": "equality-relation",
     "title": "Equality as a relation",
-    "description": "Eq returns yes for successful equality. Shared unknowns can already agree; a required refinement remains residual. Unequal inputs fail.",
-    "source": "# Equality as success/failure, returning a relation rather than literal true.\nyes = { ?value => ?value }\neq = { [?x, ?x] => yes }\n\nfree = { 0 => ?x }\nunknown = free(0)\nassert eq([5, 5]) == yes\nassert empty eq([3, 5])\nassert eq([unknown, unknown]) == yes\n\n# Both occurrences refer to the same unknown. Equality infers unknown = [unknown],\n# which no finite value can satisfy; the occurs check proves there are no outputs.\nassert empty eq([unknown, [unknown]])\n\nassert eq([[1, 2], [1, 2]]) == yes\n\n# Inspect eq([5, 6]): failure, rather than a returned false/empty value.\n# Inspect eq([unknown, 5]): residual equality, not a guessed assignment.\nmain = eq([5, 5])\n",
+    "description": "Equality returns yes with its inferred restrictions. Shared unknowns agree; impossible finite self-containment fails.",
+    "source": "# Equality as success/failure, returning a relation rather than literal true.\nyes = { ?value => ?value }\neq = { [?x, ?x] => yes }\n\nfree = { 0 => ?x }\nunknown = free(0)\nassert eq([5, 5]) == yes\nassert empty eq([3, 5])\nassert eq([unknown, unknown]) == yes\n\n# Both occurrences refer to the same unknown. Equality infers unknown = [unknown],\n# which no finite value can satisfy; the occurs check proves there are no outputs.\nassert empty eq([unknown, [unknown]])\n\nassert eq([[1, 2], [1, 2]]) == yes\n\n# Inspect eq([5, 6]): failure, rather than a returned false/empty value.\n# Inspect eq([unknown, 5]): constrained yes with unknown = 5, not an assignment to the original binding.\nmain = eq([5, 5])\n",
     "queries": [
       "eq([5, 5])",
       "eq([unknown, unknown])",
@@ -40,8 +54,8 @@
   {
     "id": "structural-solver",
     "title": "Structural solver",
-    "description": "Reject impossible finite equalities without assigning unknowns.",
-    "source": "# Variables range over finite values. No finite x can equal [x].\nfree = { 0 => ?x }\nunknown = free(0)\nsame = { [?a, ?a] => true }\n\nassert same([unknown, unknown]) == true\nassert empty same([unknown, [unknown]])\n\n# Eliminating an impossible branch leaves the other branch available.\nwithFallback = { [?a, ?a] => 1; ?anything => 2 }\nassert withFallback([unknown, [unknown]]) == 2\nmain = withFallback([unknown, [unknown]])\n\n# Inspect same([unknown, 5]) to see a satisfiable but still pending refinement.\n# Existence of an assignment does not prove membership for every assignment.\n",
+    "description": "Reject impossible finite equalities; keep valid refinements attached to their results.",
+    "source": "# Variables range over finite values. No finite x can equal [x].\nfree = { 0 => ?x }\nunknown = free(0)\nsame = { [?a, ?a] => true }\n\nassert same([unknown, unknown]) == true\nassert empty same([unknown, [unknown]])\n\n# Eliminating an impossible branch leaves the other branch available.\nwithFallback = { [?a, ?a] => 1; ?anything => 2 }\nassert withFallback([unknown, [unknown]]) == 2\nmain = withFallback([unknown, [unknown]])\n\n# Inspect same([unknown, 5]) to see true under the restriction unknown = 5.\n# Existence of an assignment does not prove membership for every assignment.\n",
     "queries": [
       "same([unknown, unknown])",
       "same([unknown, [unknown]])",

@@ -138,6 +138,13 @@
   binding principle as relation declarations; parameter/let syntax remains open.
   Equating a parameter to the empty relation is satisfiable and is distinct from
   an empty solution space.
+- Inspection now retains solved first-order caller restrictions alongside result
+  values. Tuple products and subsequent operations conjoin contexts and preserve
+  correlations without mutating source bindings. Existence of a satisfying
+  assignment is distinct from universal success. The current strict value-only
+  binding/assertion APIs reject constrained outputs because they cannot retain
+  their contexts; context-carrying source bindings remain future work. See
+  [result semantics](residual-results.md).
 - Output-only parameters remain constrained symbolic results, including after
   reversal. Callers are not universally obliged to instantiate them; individual
   evaluator interfaces may require concrete results or reject unresolved ones.
@@ -249,8 +256,8 @@ uses an unsupplied logical input whose joint solution space is refined by its
 uses. It does not implicitly demand universal equality. The solver may discover
 unrestricted, constrained, inconsistent, or unresolved solutions; a successful
 constrained answer is meaningful, not a failed universal proof. Inspection of the
-inferred restrictions is part of the intended demo. General context refinement
-and parameterized rule bodies remain unimplemented.
+inferred restrictions is part of the intended demo. Branch-local structural refinement is implemented in inspection; parameterized
+rule bodies and general resumption remain unimplemented.
 
 This construction compares successful calls on shared inputs. It does not detect
 inputs present in just one relation's domain, so even unrestricted agreement
@@ -268,7 +275,7 @@ example until parameterized rule-body evaluation is implemented.
 `examples/equality-relation.exfol` demonstrates `eq` independently: successful
 matching returns the closed relation value `yes`. Shared variable occurrences can
 already prove agreement without instantiation; an equality requiring refinement
-still stops with a residual rather than assigning the unknown arbitrarily.
+now returns a constrained result rather than assigning the original unknown.
 
 ## Critical assessment: are symbolic expressions enough?
 

@@ -1,8 +1,8 @@
 # Structural constraint simplification
 
 The 2c first pass is a library operation over `Exfol.Constraint.Bundle`, with a
-small evaluator integration for rejecting impossible matches. It does not yet
-install refinements in evaluation sessions or resume pending computations.
+branch-local evaluator integration. Inspection retains solved caller refinements
+without mutating evaluation environments or retrying pending computations.
 
 ## Contract
 
@@ -71,9 +71,10 @@ The evaluator retains its existing universal structural match first. For a
 conditional match, it constructs a scoped equality between the rule input and
 actual input. Caller and rule-local variables get distinct handles; repeated
 occurrences share their respective handles. A proved inconsistent result removes
-that rule. A satisfiable or undetermined result leaves the conditional lookup
-pending. Neither result is permission to assign the caller's variable or discard
-conditions controlling a constant output.
+that rule. A solved result specializes the output and retains caller restrictions
+in a constrained result. Undecided obligations leave the lookup pending. Contexts
+combine before consuming values in tuples or subsequent lookups; they never mutate
+the exporting environment or discard conditions controlling a constant output.
 
 `examples/structural-solver.exfol` demonstrates the improvement:
 
@@ -85,19 +86,18 @@ assert same([unknown, unknown]) == true
 assert empty same([unknown, [unknown]])
 ```
 
-Inspect `same([unknown, 5])` for a still-pending refinement. The native CLI and
+Inspect `same([unknown, 5])` for true with the retained restriction `unknown = 5`. The native CLI and
 browser playground use the same evaluator. Integration tests cover successful
-assertions and output; residual tests verify that satisfiable refinements remain
-pending and impossible branches do not remove other successes. Solver tests
+assertions and output; result tests verify that refinements remain
+attached and impossible branches do not remove other successes. Solver tests
 compare complete correlated root sets against a finite reference interpreter.
 
 ## Next boundary
 
-2d must retain branch constraints alongside results, preserve caller identity
-through specialization, and define how subsequent lookup consumes them. Merely
-proving that an assignment exists cannot turn a strict source check into a
-universal proof. Domain exclusions, guarded control flow, and general resumption
-remain later objectives.
+Branch constraints now travel alongside inspected results and through subsequent
+lookups. Source-level context-carrying bindings, domain exclusions, guarded control
+flow, and general resumption remain later objectives. Merely proving an assignment
+exists cannot turn a strict source check into a universal proof.
 
 External solvers may consume supported residual obligations after the mandatory
 pass. Exfol retains its own representation and semantics; unsupported translation,

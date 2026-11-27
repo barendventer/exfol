@@ -51,10 +51,17 @@ main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
     Hspec.it "reports proved failed lookup" $
       cli ["inspect", "test/integration/residuals.exfol", "accept(2)"]
         `Hspec.shouldReturn` (Exit.ExitSuccess, "failure: no outputs\n", "")
-    Hspec.it "exposes a stopped lookup and its context without claiming success" $
+    Hspec.it "exposes a constrained lookup without dropping its condition" $
       cli ["inspect", "test/integration/residuals.exfol", "accept(x)"]
         `Hspec.shouldReturn` (Exit.ExitSuccess,
-          "incomplete (existence undetermined): known []\n  pending: lookup({ 1 => true }, ?v0 (unrestricted))\n  context: unrestricted [?v0]\n  stopped: test/integration/residuals.exfol:query:1:1: Unsupported: lookup on a symbolic input needs residual constraints\n", "")
+          "constrained (certainly nonempty): known []\n  value: true\n  where: ?v0 = 1\n", "")
+    Hspec.it "uses joint constraints to specialize sibling tuple values" $
+      cli ["inspect", "examples/constrained-results.exfol", "[eq([unknown, 5]), unknown]"]
+        `Hspec.shouldReturn` (Exit.ExitSuccess,
+          "constrained (certainly nonempty): known []\n  value: [{ ?x => ?x }, 5]\n  where: ?v0 = 5\n", "")
+    Hspec.it "eliminates contradictory constrained alternatives at the process boundary" $
+      cli ["inspect", "examples/constrained-results.exfol", "[eq([unknown, 5]), eq([unknown, 6])]"]
+        `Hspec.shouldReturn` (Exit.ExitSuccess, "failure: no outputs\n", "")
     Hspec.it "does not turn an invalid primitive call into an unknown result" $ do
       (status, output, errors) <- cli ["inspect", "test/integration/residuals.exfol", "5(1)"]
       status `Hspec.shouldBe` Exit.ExitFailure 1

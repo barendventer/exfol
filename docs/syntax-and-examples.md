@@ -92,7 +92,9 @@ empty bad = { "a" => "b" }                   # false assertion
 
 An unproved assertion receives a terminating diagnostic, not acceptance as proved.
 `yes` and `no` are proposed prelude relations, distinct from literal booleans.
-Declare them explicitly as above; the evaluator does not load a prelude.
+Declare them explicitly as above; the evaluator does not load a prelude. Future
+prelude documentation should explain why `yes` is global identity rather than a
+singleton success token; see [domain guards](#positive-and-negative-domain-guards).
 
 ## Output-emptiness assertions
 
@@ -239,6 +241,39 @@ The set-builder notation above specifies semantics, not executable syntax. A
 successful output of literal false, an empty relation value, or a symbolic
 recursion request all make `if f` succeed and `unless f` fail at that input.
 `if f` discards f's outputs; it is a domain predicate, not f itself.
+
+For example, this finite relation has three successful inputs despite the different
+kinds of outputs:
+
+```text
+f = { 1 => "a"; 2 => false; 3 => {} }
+assert (if f) == { 1 => 1; 2 => 2; 3 => 3 }
+```
+
+Thus `if f` tests whether at least one output exists, not whether that output is
+literal true, nonempty as a relation, or eventually evaluable as a symbolic request.
+At an input outside f's domain it fails. `unless f` tests the complementary domain
+and also returns the unchanged input.
+
+This explains the proposed prelude definition `yes = { ?x => ?x }`: global
+identity is truth everywhere, so `if yes` succeeds on every input. It is also the
+identity for `then` on either side of any relation.
+
+The alternative `{ {} => {} }` is identity restricted to the single value `{}`.
+It is a concrete singleton table and can represent truth over a unit domain,
+using the empty relation as its sole token. Its converse is itself and composing
+it with itself leaves it unchanged. However, `if ({ {} => {} })` succeeds only on
+`{}`. Composing it before a relation restricts that relation's inputs to `{}`;
+composing it afterward keeps only outputs equal to `{}`. It is therefore not a
+general composition identity or an everywhere-successful domain guard.
+
+Either relation could serve as the value returned by a successful equality test;
+existence of that returned value is independent of its own domain. In particular,
+calling `{ {} => {} }` on `{}` successfully returns `{}`. That returned empty
+relation is a value, not failure. A unit-domain truth relation is useful when an
+interface deliberately uses that token; global identity remains the intended
+prelude `yes` for general relational control flow. Both are distinct from literal
+booleans.
 
 Ordinary overlay after a guard permits fallback when the guarded body fails:
 

@@ -11,12 +11,13 @@ doctests. Provide a reproducible developer environment and build/test entry poin
 include `vscodeWithExtensions` packaging and common-task launch scripts. See the
 [implementation approach](implementation-approach.md) for teaching, testing, and
 tooling expectations. The source-located parser and example fixtures are implemented;
-the general residual-constraint solver remains planned. A finite/cofinite evaluator implements eager relation operations
+a terminating structural solver and constrained-result inspection are implemented.
+A finite/cofinite evaluator implements eager relation operations
 and named exits, with injectable UUID allocation for `new`. First-order symbolic
 matching, eager composition, reversal, positive guards, and output-only results
 are implemented through a separate scope-safe rule kernel. Residual inspection
-preserves stopped computations; symbolic exclusions, refinement/resumption, and
-general constraint solving remain planned. See
+preserves stopped computations and solved branch restrictions; symbolic exclusions,
+general resumption, and richer constraint solving remain planned. See
 [evaluation support](evaluation.md). See the parser contract in
 [syntax and examples](syntax-and-examples.md).
 
@@ -94,7 +95,7 @@ Completion: documented result examples and acceptance tests distinguish all
 outcomes without choosing branches or accepting unproved required checks.
 
 Implemented: opaque completed/incomplete outcomes, separate existence status,
-resolved-operand residual descriptions with unrestricted shared-session contexts,
+resolved-operand residual descriptions with shared-session contexts,
 nonsemantic diagnostics, library inspection/comparison APIs, and CLI inspection.
 Strict source bindings remain strict. See [the contract and limits](residual-results.md).
 
@@ -121,9 +122,9 @@ The evaluator's allocation supply now uses this scoped machinery instead of an
 independently maintained next-ID counter.
 
 Execution remains deliberately narrower than the representation: evaluator
-contexts are still unrestricted; conditional lookups retain stopped work rather
-than installing refinements. Integration of nontrivial contexts with lookup belongs
-to 2c/2d. Lexical symbolic captures remain unsupported until higher-order closure.
+lexical environments still contain unrestricted values; inspection now retains
+branch-local refinements under 2c/2d without mutating those environments. Lexical
+symbolic captures remain unsupported until higher-order closure.
 These are not claims of completed general context-aware evaluation.
 
 Transfer policy: a constraint bundle is a sealed scope. Import its complete joint
@@ -155,20 +156,28 @@ Tests include finite reference enumeration and stable residual simplification.
 See [the solver contract and termination argument](constraint-solver.md).
 
 The evaluator now removes conditional matches proved inconsistent, including
-finite occurs-check contradictions. Satisfiable refinements still remain pending;
-branch-local constrained results and session refinement belong to 2d. The
+finite occurs-check contradictions. Solved caller refinements are retained by the
+2d constrained-result interface. The
 [structural solver demo](../examples/structural-solver.exfol) shows this boundary.
 External solver adapters may consume later residuals without defining Exfol's
 semantics; no external solver dependency is needed for this first pass.
 
-### 2d. Resume lookup on symbolic inputs (limited structural specialization implemented)
+### 2d. Resume lookup on symbolic inputs (first-order inspection pass implemented)
 
-Implemented ahead of the general solver: universally matching structural rules
-can return values containing caller variables or prove unused arguments irrelevant.
-Known mismatches disappear; conditional rules remain stopped lookups. See
-[the demo](../examples/partial-evaluation.exfol). Impossible conditional matches are also removed by the 2c simplifier. Joint
-refinements, general evaluator constraint stores, and resumption remain pending;
-this does not complete 2d.
+Implemented: conditional first-order lookup produces inspectable values with
+solved caller restrictions. Tuple products conjoin those restrictions, preserve
+correlated alternatives, and remove contradictions. Subsequent lookup and eager
+relation operations consume specialized values without losing their contexts.
+Output-only parameters remain fresh and shared correctly. Unknown atom equations
+and unsupported operations retain their joint context in stopped work. See the
+[constrained-results demo](../examples/constrained-results.exfol) and
+[result contract](residual-results.md).
+
+Source bindings/assertions and value-only APIs still reject constrained results
+because their existing representation cannot retain the context. This provisional
+strict boundary does not confuse existence of a solution with universal success.
+General context-carrying source bindings and retrying already stopped work remain
+pending; general resumption belongs to 2f.
 
 - Match relation rules against constrained inputs, combining each branch's
   constraints with the caller's context. Preserve correlations and output-only
@@ -352,6 +361,10 @@ preserves those relations; overlay examples obey input-domain precedence.
 - Reject ordinary definitions yielding empty. Implement `empty name` as an empty
   declaration and `empty name = expr` as a statically checked assertion of
   emptiness. Provide prelude `yes` and `no` with the appropriate declarations.
+  Document `if` as an input-preserving existence test, including successful returns
+  of false and `{}`. Explain why `yes` is global identity and contrast the useful
+  unit-domain singleton `{ {} => {} }`, whose domain is only `{}`; see the
+  [guard explanation](syntax-and-examples.md#positive-and-negative-domain-guards).
 - Apply the checked-binding rule to independently named parameter solution spaces
   and let bindings, with explicit `empty` for a verified empty solution space.
   Select their syntax separately. Unsatisfiable rule-local branches disappear;

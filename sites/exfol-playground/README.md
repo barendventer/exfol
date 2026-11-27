@@ -9,14 +9,16 @@ Features: editable examples, syntax coloring, lexical completion suggestions,
 paired delimiters, undo/search, mobile insertion keys, local draft restoration,
 source download, strict definition/assertion checking, and expression inspection.
 Located source errors receive an editor diagnostic and a jump-to-line button.
-Completed values, proved failure, and residual work are separate displays.
+Unconditional values, constrained values with their restrictions, proved failure,
+and stopped work are separate displays.
 
 The coloring/completion layer is editor assistance, not an alternative parser or
 language server. It does not establish scope, membership, or validity. Evaluation
-uses `Exfol.Parser` and `Exfol.Evaluator`. The structural solver rejects impossible finite tuple equalities; general
-constraint refinement and resumption remain unimplemented, exactly as in the
-native evaluator. The Structural solver example contrasts proved failure with
-a still-pending satisfiable equality.
+uses `Exfol.Parser` and `Exfol.Evaluator`. The structural solver rejects impossible finite tuple equalities and retains
+solved restrictions with inspected results. Subsequent lookups and tuple products
+preserve their joint contexts. General resumption remains unimplemented, exactly
+as in the native evaluator. The Constrained results example demonstrates propagation
+and correlated alternatives without mutating the original unknown.
 
 ## Build from the Exfol repository
 

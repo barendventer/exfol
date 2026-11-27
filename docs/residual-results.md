@@ -1,186 +1,130 @@
-# Residual-result contract (priority 2a)
+# Results, constraints, and stopped work
 
-The evaluator distinguishes successful symbolic values from computations whose
-success or outputs have not been determined. The residual-aware API and CLI
-inspection command implement this contract; shared residual formulas and solving
-are subsequent objectives.
+The evaluator distinguishes successful symbolic values, constrained results, and
+computations whose success or outputs have not been determined. The library and
+`exfol inspect FILE EXPRESSION` expose the same contract.
 
-## Completion and existence are separate
+## Completion and existence
 
-`inspectOutcome` exposes one of three forms:
+`inspectOutcome` exposes four forms:
 
 - `ProvedFailure`: no successful results and no unresolved branches.
-- `CompleteResults`: a nonempty collection of known successful values. These can
-  be symbolic values, including unrestricted output-only logical variables.
-- `IncompleteResults`: known successful values, if any, and a nonempty collection
-  of stopped computations. The result set is not yet complete.
+- `CompleteResults`: a nonempty collection of unconditional successful values.
+  Values can contain unrestricted output-only logical variables.
+- `ConstrainedResults`: unconditional values, a nonempty collection of constrained
+  values, and any remaining stopped computations. Each constrained value includes
+  the joint restrictions that govern its existence. It is not stopped work.
+- `IncompleteResults`: unconditional values, if any, and nonempty stopped work,
+  with no already established constrained alternatives.
 
-`outcomeExistence` reports `CertainlyEmpty`, `CertainlyNonempty`, or
-`ExistenceUndetermined`. An incomplete result with a known successful alternative
-is certainly nonempty; uncertainty about other alternatives does not erase that
-success. Conversely, a stopped lookup with no known output is not success and is
-not evidence of failure.
+`outcomeExistence` reports whether the joint solution space is certainly empty,
+certainly nonempty, or undetermined. An unconditional or proved-satisfiable
+constrained alternative establishes `CertainlyNonempty`, even if another branch
+remains stopped. This is existential: it does not prove that a constrained lookup
+succeeds for every assignment of its caller's variables. Always retain its
+restrictions. A stopped branch alone proves neither success nor failure.
 
-For example, in the environment:
+For example:
 
 ```text
 free = { 0 => ?x }
 x = free(0)
 accept = { 1 => true }
-choices = { 0 => 1; 0 => ?other }
 ```
 
-- `x` completes successfully with an unrestricted logical variable.
-- `accept(1)` completes successfully with literal true.
-- `accept(2)` proves failure.
-- `accept(x)` stops with undetermined existence.
-- `accept(choices(0))` is certainly nonempty, with true already known, but retains
-  the lookup on the other symbolic alternative as pending work.
-- A returned `{}` is a successful empty-relation value, not proved lookup failure.
+- `x` succeeds with an unrestricted variable, not stopped work.
+- `accept(1)` succeeds unconditionally; `accept(2)` proves failure.
+- `accept(x)` yields true with the restriction `x = 1`.
+- `[accept(x), x]` yields `[true, 1]` with the same restriction.
+- `x(1)` remains stopped: lookup on an undetermined target is not implemented.
+- A returned `{}` or false is a successful value, including when constrained.
 
-Private outcome construction and nonempty public views prevent fabricated empty
-successes. A stopped child is retained within its enclosing lookup, tuple, or
-relation operation. A proved failed tuple component can eliminate a combination
-without resolving another component; no successful tuple can contain a missing
-component.
+Private outcome/result constructors prevent fabricating proved successes. The
+public read-only `ConstrainedView` exposes the value and equations over session
+variable IDs. Each branch has its own context; tuple products conjoin those
+contexts, eliminate contradictions, and preserve complete correlated alternatives.
+Repeated calls sharing a variable therefore cannot combine incompatible inputs.
 
-## What a residual preserves
+## Constraint propagation
 
-A residual has three inspectable parts:
+For a conditional first-order rule match, the evaluator constructs a scoped
+structural equality between the rule input and actual input. Rule-local binders
+and caller variables have separate handles. It solves the joint formula with the
+[structural simplifier](constraint-solver.md). A contradiction removes the branch;
+a solved formula specializes the output and retains the restrictions on the
+caller. Unknown atom obligations keep the original lookup as stopped work.
 
-1. A finite computation description: an unresolved lookup, unary/binary relation
-   operation, or a tuple containing stopped components. Operands are resolved
-   values or nested descriptions, not source names or executable Haskell thunks.
-2. The shared logical context. The current context is an unrestricted assignment
-   space for the session variables occurring in that computation. Repeated IDs
-   preserve correlations; rule-local bound IDs are not free session variables.
-   Scoped equality/conjunction/disjunction descriptions are available in
-   `Exfol.Constraint`; installing them in evaluator contexts and exclusion solving
-   remain later work.
-3. Nonsemantic stopping diagnostics, containing reasons and source locations.
+Solved caller roots are decoded together, retaining original session IDs when
+possible. Output-only and newly exposed structural parameters receive fresh IDs
+once, preserving aliases. A private refinement context is a normalized acyclic
+substitution; substitutions through values terminate and never update the lexical
+environment. For example, discovering `x = [z]` retains that equation and a fresh
+unrestricted `z`, rather than choosing one arbitrary element.
 
-`residualEnvironment` retains the lexical environment and latest UUID state and logical
-allocation context. The provider's own state must also be retained by the caller.
-This snapshot is a scope/effect boundary, not a claim that a solver can already
-resume the work. Raw evaluator values may only be reused within the same threaded session; no
-checked cross-session evaluator-value transfer API is exposed. Do not merge or
-compare session-local IDs merely because their numbers coincide. Scoped constraint
-bundles have a separate checked import operation, described below.
+Tuple construction, subsequent lookup, unary operations, and eager relational
+composition combine operand contexts before consuming specialized values. A
+relation-valued constrained output can itself be the target of a later lookup.
+These operations do not introduce new higher-order rule-body execution or lexical
+symbolic captures. Ground value categories remain distinct from relations.
 
-Resolved `new` operands are evaluated once and retained as tag values. Returning
-an inspection result does not rerun them, regenerate their identities, or retry
-the stopped computation. Invalid known operations, unbound names, and malformed
-scope are errors rather than fabricated residuals.
+If combining solved contexts exposes an undecided atom equality, the complete
+joint equations remain attached to stopped work, including repeated left-hand
+variables. They must not be collapsed into a map that drops conflicting or
+unresolved requirements. An already stopped computation is specialized as data;
+this pass does not automatically retry it. General resumption remains 2f work.
 
-These descriptions are not lazy relation values: unsupported `then` or `else`
-construction stops before producing a relation. Supported operators still eagerly
-construct their results. Symbolic guarded association tables are a later step.
+## What stopped work preserves
 
-## Representation equality and diagnostics
+A residual retains its finite operation/operand description, lexical environment
+and latest allocation state, joint context, and nonsemantic stopping diagnostics.
+`RefinedComputation` retains equations governing nested stopped work;
+`RefinedVariables` exposes them in the residual context view. Unrestricted residuals
+use `UnrestrictedVariables`. Shared IDs retain aliases; local rule binders are not
+session variables. Diagnostic provenance never changes the represented equations.
 
-`equalResidualRepresentations` and `equalOutcomeRepresentations` compare stored
-work and its current semantic context, ignoring diagnostic reasons, source
-locations, and unused lexical bindings. They do not establish that a lookup
-succeeds, that an obligation is satisfied, or that two computations have equal
-behavior. These comparisons require logical IDs from the same session.
-`stripOutcomeDiagnostics` illustrates that explanations can be removed without
-changing represented results or their existence classification.
+Effects in resolved operands run once. Retained tag values and logical IDs are
+not regenerated when contexts combine or diagnostics are stripped. Retain the
+updated environment and the injected provider's own state when continuing a
+session through the `With` APIs. Raw evaluator values/IDs cannot be transferred
+between independent sessions. See [module boundaries](module-boundaries.md) for
+the accepted future policy; imports/exports remain unimplemented.
 
-Source `assert` still requires its operand computations to complete before it can
-compare values. It does not accept a pending computation as a successful operand.
-There is not yet an Exfol value-level quotation form for these residual capsules;
-the explicit comparison helpers currently expose their representation equality
-through the library. Semantic diagnostic equalities and strict/permissive policies
-remain separate from literal comparison.
+## Strict source checking and representation equality
 
-## APIs and CLI
+The current source-binding, assertion, and value-only evaluation APIs remain
+strict. They reject stopped work and constrained results whose context they
+cannot retain, even when the joint solution space is proved nonempty. Otherwise a
+constant output could erase the restriction governing its success. They never
+accept an unknown as proof or mistake a constrained empty-relation value for
+absence of outputs. Supporting context-carrying source bindings requires a later
+binding representation; this pass exposes constrained results through inspection.
 
-- `evaluateExpressionOutcome` evaluates a parsed expression in an existing
-  environment, with UUID allocation disabled, returning an inspectable outcome.
-- `evaluateExpressionOutcomeWith` injects a UUID provider and returns both the
-  outcome and updated environment; thread the environment and provider state
-  when continuing the session.
-- `evaluateExpression` / `evaluateExpressionWith`, source bindings, `assert`, and
-  `empty` retain strict behavior: pending work is an error, not dropped from the
-  result set or accepted as a proof. Strict evaluation stops before later effects
-  following an unsupported child. Residual-aware evaluation can instead retain
-  the child and evaluate subsequent operands once.
+Strict checking still stops before executing later operands after a rejected
+child. Residual-aware inspection instead retains stopped children and evaluates
+later operands once. Thus an inspectable whole-expression contradiction need not
+be discoverable by the current strict child-by-child interface.
 
-```sh
-./scripts/dev inspect examples/residuals.exfol 'x'
-./scripts/dev inspect examples/residuals.exfol 'accept(2)'
-./scripts/dev inspect examples/residuals.exfol 'accept(x)'
-./scripts/dev inspect examples/residuals.exfol 'accept(choices(0))'
-```
+Bare assertions compare completed stored representations, not semantic
+interpretations. `equalOutcomeRepresentations` includes constrained values and
+their contexts, while ignoring residual diagnostics and unused lexical bindings.
+Comparison requires the same session. It does not claim logical equivalence;
+alpha-normalization of scoped bundles is separate from session identity.
+`stripOutcomeDiagnostics` leaves constraints, existence, and represented results
+unchanged. Diagnostic partial equalities remain distinct from bare assertions.
 
-The underlying command is `exfol inspect FILE EXPRESSION`. Inspection can succeed
-with an incomplete outcome; its process exit status says inspection succeeded,
-not that the inspected computation has an output. Known invalid operations still
-produce a diagnostic and a nonzero exit. `verify` and `eval` do not gain permissive
-binding behavior.
+## Scope safety and termination
 
-## Limits and termination
+`Exfol.Constraint` uses a rank-2 builder, nominal scope roles, private constructors,
+and existential bundles. Import freshens an entire joint context, preserving
+correlations. Atoms are closed opaque payloads; adapters represent shared variables
+as parameters and tuples as products. See the solver contract for supported
+formulas and its occurs-check termination argument.
 
-Structural symbolic-input lookup completes universally matching rules and removes
-proved mismatches, including conditional patterns whose structural equations
-have no finite solution. It retains only still-conditional rules in a residual target,
-so known branches are not unnecessarily repeated there. Shared logical IDs remain
-unchanged; output-only rule parameters receive fresh IDs. Matching and equality
-comparison descend through finite patterns/values; no assignment search is added.
-The argument variables remain unrestricted: required refinements are preserved
-as stopped lookups rather than installed as a general constraint store.
-
-This pass captures stopped work for conditional input/target lookup, symbolic domain
-guards/overlay, and compositions requiring residual exclusions. It propagates
-these through tuples and relation operations. Parameterized association bodies,
-nested symbolic captures, and residual construction inside relation literals
-still encounter their existing unsupported diagnostics. General membership
-solving, conditional association tables, context refinement, solver selection,
-and actual resumption remain later objectives.
-
-Traversal descends through finite source syntax, operands, and concrete tables;
-stopped work is never automatically evaluated again. Branch products and
-deduplication are finite, though they may grow substantially. The injected UUID
-provider must itself terminate. This gives the mandatory pass a termination
-argument without claiming completeness of its reasoning.
-
-## Scoped constraint construction (2b foundation)
-
-`Exfol.Constraint` is an implementation library, not a new Exfol primitive. A `Builder s a` creates variables and finite terms/formulas in one scope.
-The `s` parameter plays the same protective role as the state token in Haskell's
-`ST`: `build` introduces it locally and seals the result in an existential
-`Bundle a`. Constructors are private and scope roles are nominal, preventing
-`coerce` from changing variable ownership. No unchecked Core association is used.
-
-A bundle retains its roots and the complete joint formula, including variables
-mentioned only in constraints. `importBundle` allocates fresh destination
-variables, consistently renames every occurrence, and preserves conjunctions
-and disjunctions intact. Importing the same bundle twice creates two independent
-copies; import once when several values should share variables. Terms and
-constraints built in one scope can be combined directly. Atoms are opaque closed
-payloads: binders inside an atom belong to that payload, not this context. Adapters
-must represent shared context variables as parameters, never hide them in atoms.
-
-`substituteTerm` and `substituteFormula` apply simultaneous substitutions once.
-They do not chase replacement chains, interpret recursion, solve equalities, or
-prove consistency. Empty conjunction and empty disjunction describe unrestricted
-and inconsistent contexts respectively. These construction operations do not simplify constraints. A separate
-`simplifyWith` operation now provides the [2c structural simplifier](constraint-solver.md);
-no general constraint normal form is claimed. Inspection assigns canonical first-occurrence IDs across all roots and
-the formula, so unused allocations and binder spelling do not affect the view.
-This is alpha-normalized representation equality, not logical equivalence:
-reordering constraints can still change their representation.
-
-The evaluator uses an opaque allocation-only supply built from these bundles.
-Every allocated variable remains a root, so extension preserves its existing ID;
-the allocation frontier is derived from those roots rather than stored separately.
-Nontrivial formulas are not yet installed in evaluator sessions. This avoids
-claiming conditional success before the simplifier and constrained lookup exist.
-
-Termination: construction and inspection traverse finite terms/formulas; import
-performs one allocation per distinct variable and one finite renaming traversal.
-Substitution visits each original node once without traversing its replacement.
-No operation searches possible assignments or retries to a fixed point. Supply
-extension reconstructs its finite context; this favors correctness and can be
-optimized if profiling establishes a problem. As with other Haskell APIs, callers
-must supply finite data and terminating builder actions.
+Evaluation traverses finite syntax and products of finite branch sets. Every
+context merge is a finite conjunction solved by terminating structural unification.
+Decoding traverses finite roots, and value specialization follows only acyclic
+substitutions. No stopped work is automatically replayed, no symbolic recursion
+executes, and no solver fixed-point loop is introduced. Branch products may grow
+substantially despite termination. Injected providers must themselves terminate.
+Domain exclusions, symbolic guarded association tables, general constrained
+source bindings, higher-order captures, and automatic resumption remain pending.

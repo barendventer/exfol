@@ -1,1 +1,1 @@
-Unsupported: lookup on a symbolic input needs residual constraints
+symbolic input produced a constrained result; its context must be retained

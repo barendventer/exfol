@@ -42,6 +42,9 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
   proved failure. Inspectable residuals must retain scope and resolved effects,
   with diagnostics outside their semantic representation. See docs/residual-results.md.
 - Preserve correlations in joint constraints. Constraint normal form is deferred.
+  Constrained inspection results are successful joint solution spaces, not stopped
+  work or unconditional outputs. Never drop their restrictions or mutate the
+  lexical environment when combining branches; strict value-only APIs reject them.
 - Do not derive structural equality and present it as extensional or alpha equality.
   Bare assertions compare representations, not semantic interpretations.
   Diagnostic partial equalities use explicit true/false/unprovable results;

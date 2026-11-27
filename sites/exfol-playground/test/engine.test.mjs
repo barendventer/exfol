@@ -15,8 +15,8 @@ for(const example of examples) {
 const source=examples[0].source;
 test('unrestricted output is complete and successful',()=>{const r=inspect(source,'x');assert.equal(r.kind,'complete');assert.equal(r.existence,'certainly nonempty');assert.match(r.values[0].display,/\?v0/);});
 test('out-of-domain lookup proves failure',()=>{const r=inspect(source,'accept(2)');assert.equal(r.kind,'failure');assert.equal(r.existence,'certainly empty');assert.deepEqual(r.values,[]);});
-test('unknown input retains residual and scope',()=>{const r=inspect(source,'accept(x)');assert.equal(r.kind,'incomplete');assert.equal(r.existence,'undetermined');assert.equal(r.values.length,0);assert.match(r.residuals[0].context,/Unrestricted: \?v0/);});
-test('mixed branches preserve known success',()=>{const r=inspect(source,'accept(choices(0))');assert.equal(r.kind,'incomplete');assert.equal(r.existence,'certainly nonempty');assert.equal(r.values[0].display,'true');assert.equal(r.residuals.length,1);});
+test('unknown target retains residual and scope',()=>{const r=inspect(source,'x(1)');assert.equal(r.kind,'incomplete');assert.equal(r.existence,'undetermined');assert.equal(r.values.length,0);assert.match(r.residuals[0].context,/Unrestricted: \?v0/);});
+test('mixed branches preserve unconditional and constrained success',()=>{const r=inspect(source,'accept(choices(0))');assert.equal(r.kind,'constrained');assert.equal(r.existence,'certainly nonempty');assert.equal(r.values[0].display,'true');assert.equal(r.constrained.length,1);assert.equal(r.residuals.length,0);});
 test('empty relation is a successful value',()=>{const r=inspect('','{}');assert.equal(r.kind,'complete');assert.equal(r.values[0].display,'{}');});
 test('false is a successful value',()=>{const r=inspect('','false');assert.equal(r.kind,'complete');assert.equal(r.values[0].display,'false');});
 test('strict bindings reject residual computations',()=>{const r=inspect(source+'\nbad = accept(x)','true');assert.equal(r.kind,'error');assert.match(r.output,/Unsupported/);});
@@ -41,14 +41,16 @@ test('unused free branch is irrelevant to both membership and result', () => {
 });
 test('unknown selector does not fabricate successful branch values', () => {
   const result = inspect(conditional, 'cond([unknown, 5, 9])');
-  assert.equal(result.kind, 'incomplete'); assert.equal(result.existence, 'undetermined');
+  assert.equal(result.kind, 'constrained'); assert.equal(result.existence, 'certainly nonempty');
   assert.deepEqual(result.values, []);
+  assert.ok(result.constrained.every(item => item.constraints.length > 0));
 });
 
 test('unused output does not erase an unproved input equality', () => {
   const result = inspect('free = { 0 => ?x } x = free(0) f = { [true, ?a, ?a] => 5 }', 'f([true, 5, x])');
-  assert.equal(result.kind, 'incomplete'); assert.equal(result.existence, 'undetermined');
+  assert.equal(result.kind, 'constrained'); assert.equal(result.existence, 'certainly nonempty');
   assert.deepEqual(result.values, []);
+  assert.ok(result.constrained.every(item => item.constraints.length > 0));
 });
 
 const equalityDemo = examples.find(example => example.id === 'equality-relation').source;
@@ -60,10 +62,11 @@ test('eq proves shared-unknown equality without choosing an assignment', () => {
   const result = inspect(equalityDemo, 'eq([unknown, unknown])');
   assert.equal(result.kind, 'complete'); assert.equal(result.values[0].display, '{ ?x => ?x }');
 });
-test('eq retains unknown-to-concrete refinement as residual', () => {
+test('eq returns yes while retaining the inferred restriction', () => {
   const result = inspect(equalityDemo, 'eq([unknown, 5])');
-  assert.equal(result.kind, 'incomplete'); assert.equal(result.existence, 'undetermined');
+  assert.equal(result.kind, 'constrained'); assert.equal(result.existence, 'certainly nonempty');
   assert.deepEqual(result.values, []);
+  assert.ok(result.constrained.every(item => item.constraints.length > 0));
 });
 test('eq on unequal concrete values fails rather than returning no', () => {
   const result = inspect(equalityDemo, 'eq([5, 6])');
@@ -98,7 +101,28 @@ test('contradiction elimination preserves an independent matching branch', () =>
 });
 test('satisfiability does not assign the caller unknown', () => {
   const result = inspect(structuralSolver, 'same([unknown, 5])');
-  assert.equal(result.kind, 'incomplete');
-  assert.equal(result.existence, 'undetermined');
+  assert.equal(result.kind, 'constrained');
+  assert.equal(result.existence, 'certainly nonempty');
   assert.deepEqual(result.values, []);
+  assert.equal(result.constrained[0].constraints, '?v0 = 5');
+});
+
+test('joint refinements specialize sibling values without losing restrictions', () => {
+  const result = inspect(equalityDemo, '[eq([unknown, 5]), unknown]');
+  assert.equal(result.kind, 'constrained');
+  assert.equal(result.constrained[0].value.display, '[{ ?x => ?x }, 5]');
+  assert.equal(result.constrained[0].constraints, '?v0 = 5');
+});
+test('contradictory refinements eliminate the whole tuple', () => {
+  const result = inspect(equalityDemo, '[eq([unknown, 5]), eq([unknown, 6])]');
+  assert.equal(result.kind, 'failure');
+});
+test('later lookup consumes the specialized result and preserves caller conditions', () => {
+  const result = inspect('free = {0 => ?x} x = free(0) f = {1 => 10; 2 => 20} g = {10 => true; 20 => false}', 'g(f(x))');
+  assert.equal(result.kind, 'constrained');
+  assert.deepEqual(result.constrained.map(item => [item.value.display, item.constraints]).sort((a,b) => a[1].localeCompare(b[1])), [['true','?v0 = 1'],['false','?v0 = 2']]);
+});
+test('correlated alternatives do not form an unconstrained Cartesian product', () => {
+  const result = inspect('free = {0 => ?x} x = free(0) f = {1 => 10; 2 => 20}', '[f(x), f(x), x]');
+  assert.deepEqual(result.constrained.map(item => item.value.display), ['[10, 10, 1]', '[20, 20, 2]']);
 });
