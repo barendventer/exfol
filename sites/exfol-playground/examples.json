@@ -164,12 +164,12 @@
     "id": "symbolic-domains",
     "title": "Symbolic domains and fallback",
     "description": "Repeated parameters define a symbolic domain. Overlay retains its complement; undecided absence remains stopped work.",
-    "source": "# Domain guards inspect success, including an empty relation as an output.\nprimary = {[?x, ?x] => {}}\nfallback = {?input => \"different\"}\ncombined = primary else fallback\noutside = unless primary\nassert combined([1, 1]) == {}\nassert combined([1, 2]) == \"different\"\nassert empty outside([1, 1])\nassert outside([1, 2]) == [1, 2]\n\n# Construction eagerly specializes the exclusion and removes impossible rows.\nonlyOne = outside then {1 => \"one\"}\nassert onlyOne == {1 => \"one\"}\nempty impossible = primary then (unless {{} => true})\nmain = [combined([1, 2]), onlyOne(1)]\n\nunknown = free\n",
+    "source": "# Domain guards inspect success, including an empty relation as an output.\nprimary = {[?x, ?x] => {}}\nfallback = {?input => \"different\"}\ncombined = primary else fallback\noutsidePrimary = unless primary\nassert combined([1, 1]) == {}\nassert combined([1, 2]) == \"different\"\nassert empty outsidePrimary([1, 1])\nassert outsidePrimary([1, 2]) == [1, 2]\n\n# Construction eagerly specializes the exclusion and removes impossible rows.\nonlyOne = outsidePrimary then {1 => \"one\"}\nassert onlyOne == {1 => \"one\"}\nempty impossible = primary then (unless {{} => true})\nmain = [combined([1, 2]), onlyOne(1)]\n\nunknown = free\n",
     "queries": [
       "combined([1,1])",
       "combined([1,2])",
-      "outside([1,1])",
-      "outside(unknown)",
+      "outsidePrimary([1,1])",
+      "outsidePrimary(unknown)",
       "combined(unknown)"
     ]
   },
@@ -197,6 +197,19 @@
       "[?x, free, ?x, free]",
       "eq([free, 5])",
       "wildcards([1, 2])"
+    ]
+  },
+  {
+    "id": "explicit-constraints",
+    "title": "Explicit parameter constraints",
+    "description": "Attach equations, disequalities, and domain exclusions to a whole association or a declaration result. Reuse the printed expression with its restrictions intact.",
+    "source": "# A declaration's name denotes its result in its attached clause.\nx = free where x != 0\naccepted = {2 => true}(x)\nassert x == 2\n\n# Input, output, and constraints share one association scope.\nnonzero = {?value => ?value where ?value != 0}\nduplicate = {?input => ?output where ?output = [?input, ?input]}\napart = {[?left, ?right] => true where ?left != ?right}\nassert nonzero(3) == 3\nassert empty nonzero(0)\nassert duplicate(5) == [5, 5]\nassert apart([1, 2]) == true\nassert empty apart([1, 1])\n\n# Domain absence means no output, including successful empty values.\nnotOne = {?value => ?value where outside({1 => {}}, ?value)}\nassert empty notOne(1)\nassert notOne(2) == 2\n\n# Inspect nonzero or apart, then paste their reusable source into a definition.\n# ./scripts/dev source examples/explicit-constraints.exfol 'apart'\nmain = [x, nonzero(3), duplicate(5), apart([1, 2])]\n",
+    "queries": [
+      "main",
+      "nonzero",
+      "apart",
+      "notOne",
+      "nonzero(free)"
     ]
   }
 ]

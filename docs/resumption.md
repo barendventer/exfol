@@ -63,7 +63,7 @@ without changing results, contexts, existence, or representation equality.
 eliminated branches. Use:
 
 ```sh
-./scripts/dev explain examples/symbolic-domains.exfol 'outside([1,1])'
+./scripts/dev explain examples/symbolic-domains.exfol 'outsidePrimary([1,1])'
 ```
 
 A finite pass records explanations as it eliminates branches. No solver reads

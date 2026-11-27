@@ -41,6 +41,18 @@ refine work assignments = do
 main :: IO ()
 main = Hspec.hspec $ do
   Hspec.describe "Explicit residual resumption" $ do
+    Hspec.it "retains a declaration constraint's operation and output while an operand is stopped" $ do
+      env <- environment "x=free"
+      parsed <- success (Parser.parseProgram "clause" "y=7 where y=x(1)")
+      body <- case parsed of
+        Syntax.Program [Syntax.Located _ (Syntax.Define _ expressionNode)] -> pure expressionNode
+        _ -> fail "expected one constrained definition"
+      work <- success (E.evaluateExpressionOutcome env body) >>= residual
+      accepted <- refine work [(0,"{1=>7}")]
+      values accepted `Hspec.shouldBe` ["7"]
+      rejected <- refine work [(0,"{1=>8}")]
+      E.outcomeExistence rejected `Hspec.shouldBe` E.CertainlyEmpty
+
     Hspec.it "resumes an unknown target to a concrete answer" $ do
       env <- environment "seed = {0 => ?x} x = seed(0)"
       work <- query env "x(1)" >>= residual

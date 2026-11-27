@@ -7,7 +7,7 @@ module Exfol.Evaluator.Runtime
   ( Evaluation, runEvaluation, withEvaluationState
   , rememberCheckpoint, allocateVariables, constraintFailure
   , instantiateOutput, failure, checkpoints
-  , beginDeclaration, expressionRoot, freshValue, recordElimination, diagnostics ) where
+  , beginDeclaration, expressionRoot, restoreTag, freshValue, recordElimination, diagnostics ) where
 
 import Exfol.Evaluator.Types
 import qualified Control.Monad.Trans.Class as Trans
@@ -93,6 +93,15 @@ instantiateOutput term = do
 
 failure :: Monad m => Syntax.Located a -> String -> Evaluation m b
 failure node = Trans.lift . Except.throwE . EvaluationError (Syntax.location node)
+
+-- | Restoring a tag does not allocate it. Remember the identity so a faulty
+-- injected generator cannot subsequently claim it as fresh in this session.
+restoreTag :: Monad m => Syntax.Located a -> String -> Evaluation m Value
+restoreTag node text = case UUID.fromString text of
+  Nothing -> failure node "Invalid tag identity: expected a UUID"
+  Just uuid -> do
+    State.modify (\state -> state { issuedTags = Set.insert uuid (issuedTags state) })
+    pure (Tag (Core.TagId uuid))
 
 -- | A source occurrence allocates once per declaration/query even when it is
 -- evaluated in several module alternatives. Paths are structural, not diagnostic

@@ -12,7 +12,7 @@ module Exfol.Evaluator
   , ConstrainedResult, ConstrainedView (..), inspectConstrained, renderConstrainedValue
   , EvaluationOutcome, OutcomeView (..), OutcomeExistence (..), inspectOutcome, outcomeExistence
   , Residual, ResidualView (..), ResidualContextView (..), ComputationView (..), StopDiagnostic (..)
-  , inspectResidual, residualEnvironment, stripOutcomeDiagnostics, renderOutcome, renderOutcomeWithDiagnostics
+  , inspectResidual, residualEnvironment, stripOutcomeDiagnostics, renderSourceOutcome, renderOutcome, renderOutcomeWithDiagnostics
   , equalResidualRepresentations, equalOutcomeRepresentations
   , equalRepresentations, equalResultSets
   , EqualityResult (..), EqualityPolicy (..), applyEqualityPolicy
@@ -29,7 +29,7 @@ import Exfol.Evaluator.Value
 import Exfol.Evaluator.Result
   ( inspectConstrained, inspectOutcome, outcomeExistence, inspectResidual
   , residualEnvironment, stripOutcomeDiagnostics, equalResidualRepresentations
-  , equalOutcomeRepresentations, renderOutcome, renderOutcomeWithDiagnostics, outcomeDiagnostics )
+  , equalOutcomeRepresentations, renderSourceOutcome, renderOutcome, renderOutcomeWithDiagnostics, outcomeDiagnostics )
 import qualified Exfol.Evaluator.Bindings as Bindings
 import qualified Exfol.Evaluator.Context as Context
 import qualified Exfol.Evaluator.Expression as Expression
@@ -61,6 +61,15 @@ import qualified Exfol.Syntax as Syntax
 -- >>> let Right absent = Parser.parseProgram "absence" "assert empty { 1 => true }(2) main = 5"
 -- >>> fmap (map renderValue) (evaluateProgram absent >>= \env -> lookupName env ["main"])
 -- Right ["5"]
+--
+-- Attached constraints refine declarations and entire associations:
+--
+-- >>> let Right constrained = Parser.parseProgram "where" "x=free where x!=0 ok={2=>true}(x) main=x"
+-- >>> fmap (map renderValue) (evaluateProgram constrained >>= \env -> lookupName env ["main"])
+-- Right ["2"]
+-- >>> let Right row = Parser.parseProgram "where" "f={?x=>?y where ?y=[?x,?x]} main=f(3)"
+-- >>> fmap (map renderValue) (evaluateProgram row >>= \env -> lookupName env ["main"])
+-- Right ["[3, 3]"]
 --
 -- @free@ introduces an unknown without allocating a nominal tag. Aliases share
 -- it, while another occurrence is independent:

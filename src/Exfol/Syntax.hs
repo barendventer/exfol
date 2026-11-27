@@ -5,7 +5,7 @@
 -- Derived equality here is syntax equality, not extensional/alpha equality.
 module Exfol.Syntax
   ( Position (..), Span (..), Located (..), Program (..)
-  , Declaration (..), Expression (..), Association (..), Unary (..), Binary (..)
+  , Declaration (..), Expression (..), Association (..), Condition (..), Unary (..), Binary (..)
   ) where
 
 -- | One-based source line and column.
@@ -46,6 +46,10 @@ data Expression where
   Parameter :: String -> Expression
   -- | Anonymous logical variable; each occurrence is independent.
   Free :: Expression
+  -- | Restore an existing nominal identity, without allocating a new one.
+  TagLiteral :: String -> Expression
+  -- | The result name is visible only in the attached constraint clause.
+  Restricted :: String -> Located Expression -> [Located Condition] -> Expression
   Fresh :: Expression
   Tuple :: [Located Expression] -> Expression
   Relation :: [Located Association] -> Expression
@@ -57,6 +61,15 @@ data Expression where
 -- | An input/output syntax pair; binding and constraints are resolved later.
 data Association where
   Association :: Located Expression -> Located Expression -> Association
+  ConstrainedAssociation :: Located Expression -> Located Expression -> [Located Condition] -> Association
+  deriving (Eq, Show)
+
+-- | Finite conjunctions of structural equations, disequalities and domain absence.
+-- Equality here refines variables; it is not the representation assertion operator.
+data Condition where
+  Equal :: Located Expression -> Located Expression -> Condition
+  Different :: Located Expression -> Located Expression -> Condition
+  Outside :: Located Expression -> Located Expression -> Condition
   deriving (Eq, Show)
 
 -- | Prefix domain tests and relation reversal.

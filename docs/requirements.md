@@ -22,15 +22,23 @@
   never associations participating in lookup, equality, or composition.
 - Inspection of a value must expose an Exfol expression that can be used to
   define that value, rather than only an implementation-specific diagnostic
-  description. This is a required later feature, not a current rendering
-  guarantee. Use explicit scoped parameter constraints to express restricted
-  associations, including identity with exclusions; concrete syntax is undecided.
+  description. First-order reusable source is implemented; extend coverage through
+  higher-order work. Use explicit scoped parameter constraints to express restricted
+  associations, including identity with exclusions. Proposal 1 is accepted:
+  attached `where` clauses with implicit whole-association parameter scope;
+  structural `=`, `!=`, and `outside` clauses and declaration-result binding are
+  implemented.
   Preserve relation behavior, complete alternatives, variable sharing and joint
   constraints, and nominal tag identity when reconstructing the value. Any needed
   enclosing bindings/references must be explicit; reconstruction must not silently
   rerun `new`. Keep diagnostics separate from the reusable expression. Finite
   symbolic descriptions must not require enumerating infinite domains. See
-  [the inspection-expression milestone](roadmap.md#4b-reusable-inspection-expressions-required-later-work).
+  [the inspection-expression milestone](roadmap.md#4b-reusable-inspection-expressions-first-order-pass-complete).
+  Require both meaning preservation `read(show(v)) ≅ v` and stable canonical
+  scoped representation `N(N(v)) = N(v)`, where `N = read ∘ show`. This includes
+  higher-order results and complete supporting bindings; users must not manually
+  reconstruct captures. Stable serialization does not imply complete semantic
+  normalization. See [the decision and round-trip contract](inspection-round-trip.md).
 - Relation updates have immutable value semantics. State transitions can return
   new relations; the language does not require observable in-place mutation.
   An implementation may reuse storage only when it proves the update cannot be
@@ -134,9 +142,8 @@
   share its variable; later constraints may unify independent variables. Allocate
   once across an expression's alternative contexts, without entropy. In an
   association it is an anonymous local parameter, freshened per application.
-  This syntax is implemented. Future explicit refinement syntax must permit
-  pre-restricted declarations of the proposed form `x = free where ...`;
-  clause/binder syntax is undecided and not implemented. Keep its joint context
+  This syntax and pre-restricted declarations such as
+  `x = free where x != 0` are implemented. Keep the joint context
   and existing nonemptiness/unknown checking policy.
 - Represent free-variable occurrences by logical IDs and their joint context by
   recursive constraint formulas. Finite candidate restrictions and residual

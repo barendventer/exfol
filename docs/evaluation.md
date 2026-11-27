@@ -37,7 +37,11 @@ For use from GHCi or tests, `Exfol.Evaluator` exposes:
   by bare assertions.
 - `compareValues` and `compareResults`: separate diagnostic `ProvenEqual`, `ProvenDifferent`,
   or `Undetermined reason`, rather than representation inequality presented as proof.
-- `renderValue` and `renderError`: display results and located diagnostics.
+- `renderValue`: reusable source for closed first-order values; session logical
+  values need their context. `renderSourceOutcome` supplies a complete expression
+  for successful solution spaces, including correlations and restrictions, and
+  refuses stopped work. CLI `source FILE EXPRESSION` exposes this interface.
+- `renderError`: located diagnostics.
 
 `Exfol.Syntax` exposes the source-located AST for structural inspection. Syntax
 inspection is distinct from evaluation. A relation-value result is distinct from
@@ -47,6 +51,15 @@ assigning that failed lookup to an ordinary source definition is an error.
 The prototype CLI performs construction and checking before printing results; it
 does not yet emit a compiled binary. “Compile time” in the design refers to this
 eager definition-construction stage, rather than deferred relation lookup.
+
+## Attached constraints and source reconstruction
+
+Associations accept `where` clauses over their whole local scope. Declarations
+accept result restrictions, for example `x = free where x != 0`. Clauses conjoin
+structural equations (`=`), disequalities (`!=`), and `outside(relation, input)`.
+They preserve the existing unknown/false distinction and required-binding policy.
+See [the reconstruction contract](inspection-round-trip.md) for scope, termination,
+source usage, and the boundary with higher-order capture support.
 
 ## Supported evaluation fragment
 
@@ -266,7 +279,8 @@ domains retain undecided exclusions; richer quantified solving remains increment
 The CLI supplies `Exfol.Fresh.randomUUID`, backed by UUIDv4 generation. The effect
 boundary is small: `Source m = m (Either String UUID)`. Random generation occurs only through the explicit source at an executed `new`,
 never through comparison, sorting, or lookup. Tag identity uses
-`Core.TagId`; its read-only view is `TagValue`, and rendering uses `<tag UUID>`.
+`Core.TagId`; its read-only view is `TagValue`, and rendering uses `tag "UUID"`,
+an identity-preserving source reference that does not allocate another tag.
 A string containing the same UUID is still a different value.
 
 `evaluateProgramWith source program` works in IO or a pure state monad. For tests,

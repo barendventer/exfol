@@ -23,7 +23,9 @@ not standalone source programs.
   adjacent `?` prefix; a parameter cannot use a reserved keyword.
 - Integers use ASCII decimal digits with an optional leading minus. Strings use
   double quotes with escapes for quote, backslash, newline, carriage return, and
-  tab (`\"`, `\\`, `\n`, `\r`, `\t`). Raw line breaks and other escapes are rejected.
+  tab (`\"`, `\\`, `\n`, `\r`, `\t`). Unicode character escapes `\u{HEX}`
+  with one to six hex digits are also supported. Raw line breaks and other escapes
+  are rejected.
 - From tightest to loosest: postfix single-input calls, prefix `if`/`unless`/
   `converse`, left-associative `then`, left-associative `else`. Parentheses override
   grouping. Calls take one expression; multiple inputs use a tuple, as in
@@ -34,16 +36,22 @@ not standalone source programs.
   and constraint solving are separate passes.
 - `function` and `this` are reserved but have no implemented syntax forms yet.
   `this` is reserved for possible lexical self-reference, not as a payload key. Quotation,
-  quasiquotation, imports/exports, `let`, and explicit constraint syntax are not
+  quasiquotation, imports/exports, and `let` are not
   implemented. Symbolic builders use ordinary relation syntax, not special forms.
 
-Value inspection is required eventually to supply a reusable defining expression,
-with explicit scoped parameter constraints for restricted associations. This is
-[later work](roadmap.md#4b-reusable-inspection-expressions-required-later-work):
-current output such as `identity with exceptions`, tag displays, and rendered
-constraint annotations is not generally accepted source syntax. Constraint syntax
-and identity-preserving nominal references still need design. Diagnostic wrappers
-around inspection results are separate from the eventual reusable expression.
+Attached `where` clauses follow an association or declaration initializer and
+contain comma-separated `left = right`, `left != right`, or
+`outside(relation, argument)` constraints. Association binders scope over input,
+output and clauses together. In a declaration clause, its name refers to the
+initializer's result; the initializer itself cannot refer recursively to that
+name. `where` binds more loosely than relation composition/overlay.
+
+`tag "UUID"` restores an existing nominal identity without running `new`.
+`tag` and `outside` are contextual, so ordinary bindings with those names remain
+valid. `./scripts/dev source FILE EXPRESSION` prints a complete reusable expression
+for first-order results, including joint restrictions and tag identities.
+Diagnostic inspection wrappers remain separate. See
+[the syntax decision and round-trip laws](inspection-round-trip.md).
 
 ## Syntax forms
 
@@ -94,12 +102,11 @@ independent parameters and is not identity; use `{?x => ?x}` for identity.
 Anonymous variables do not enable parameterized rule-body execution beyond the
 existing structural-pattern fragment. See [the executable example](../examples/free-variables.exfol).
 
-When explicit refinements are implemented, declarations must also support the
-proposed form `x = free where ...` to pre-restrict the new variable. Constraint
-syntax and how the clause refers to that variable remain to be designed; `where`
-clauses are not implemented. Retain the full joint restriction, and apply ordinary
-required-binding checks if it is inconsistent or unproved. This requirement does
-not introduce a value representing an empty solution space.
+Declarations support `x = free where x != 0` to pre-restrict the new variable.
+The name denotes the result within its clause. Retain the full joint restriction,
+and apply ordinary required-binding checks if it is inconsistent or unproved.
+This does not introduce a value representing an empty solution space. See
+[the executable constraints example](../examples/explicit-constraints.exfol).
 
 ## Empty declarations and prelude names
 

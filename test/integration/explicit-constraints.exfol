@@ -1,0 +1,23 @@
+# A declaration's name denotes its result in its attached clause.
+x = free where x != 0
+accepted = {2 => true}(x)
+assert x == 2
+
+# Input, output, and constraints share one association scope.
+nonzero = {?value => ?value where ?value != 0}
+duplicate = {?input => ?output where ?output = [?input, ?input]}
+apart = {[?left, ?right] => true where ?left != ?right}
+assert nonzero(3) == 3
+assert empty nonzero(0)
+assert duplicate(5) == [5, 5]
+assert apart([1, 2]) == true
+assert empty apart([1, 1])
+
+# Domain absence means no output, including successful empty values.
+notOne = {?value => ?value where outside({1 => {}}, ?value)}
+assert empty notOne(1)
+assert notOne(2) == 2
+
+# Inspect nonzero or apart, then paste their reusable source into a definition.
+# ./scripts/dev source examples/explicit-constraints.exfol 'apart'
+main = [x, nonzero(3), duplicate(5), apart([1, 2])]

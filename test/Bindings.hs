@@ -34,6 +34,49 @@ rejects text fragment = do
 
 main :: IO ()
 main = H.hspec $ H.describe "Same-module binding inference" $ do
+  H.describe "attached declaration constraints" $ do
+    H.it "pre-restricts a fresh value and retains the restriction for later uses" $
+      outputs "x = free where x != 0 accept = {2=>true} ok=accept(x) main=x" "main"
+        `H.shouldReturn` ["2"]
+    H.it "rejects a later use that violates the declaration constraint" $
+      rejects "x=free where x != 0 accept={0=>true} ok=accept(x)" "Definition has no result"
+    H.it "refines an initializer rather than allowing recursive initialization" $
+      outputs "x=free where x = 7 main=x" "main" `H.shouldReturn` ["7"]
+    H.it "rejects contradictory declaration clauses" $
+      rejects "x=free where x=1, x!=1" "Definition has no result"
+    H.it "keeps tuple correlations in declaration clauses" $
+      outputs "pair=[free,free] where pair=[3,3] main=pair" "main"
+        `H.shouldReturn` ["[3, 3]"]
+    H.it "keeps the declaration name out of the initializer scope" $
+      rejects "x=x where x=1" "Unbound name"
+    H.it "eliminates contradictory association clauses" $
+      outputs "empty f={?x=>?x where ?x=1, ?x!=1} empty main=f" "main"
+        `H.shouldReturn` ["{}"]
+    H.it "does not silently rebind an outer parameter inside an exclusion relation" $
+      rejects "f={?x=>?x where outside({1=>?x},?x)}" "Unsupported: symbolic captures"
+    H.it "specializes both sides from a whole-association equation" $
+      outputs "f={?x=>?y where ?y=[?x,?x]} main=f(5)" "main"
+        `H.shouldReturn` ["[5, 5]"]
+    H.it "occurs-checks explicit association equations" $
+      outputs "empty f={?x=>?x where ?x=[?x]} empty main=f" "main"
+        `H.shouldReturn` ["{}"]
+    H.it "does not treat a returned empty value as outside a domain" $
+      outputs "empty f={1=>true where outside({1=>{}},1)} empty main=f" "main"
+        `H.shouldReturn` ["{}"]
+    H.it "retains a domain restriction on a declared variable" $
+      rejects "x=free where outside({0=>true},x) ok={0=>true}(x)" "Definition has no result"
+    H.it "restores equal nominal references without a fresh source" $
+      outputs "a=tag \"00000000-0000-0000-0000-000000000001\" b=tag \"00000000-0000-0000-0000-000000000001\" assert a==b main=true" "main"
+        `H.shouldReturn` ["true"]
+    H.it "rejects an invalid nominal reference" $
+      rejects "main=tag \"not-a-uuid\"" "Invalid tag identity"
+    H.it "does not let a generator reuse a restored identity as fresh" $ do
+      ast <- checked (Parser.parseProgram "restore" "saved=tag \"00000000-0000-0000-0000-000000000001\" main=new")
+      let (result,remaining) = State.runState (E.evaluateProgramWith Fresh.fromList ast) [UUID.fromWords 0 0 0 1]
+      remaining `H.shouldBe` []
+      result `H.shouldSatisfy` either (List.isInfixOf "previously allocated identity" . E.renderError) (const False)
+    H.it "keeps a contextual outside name usable as an ordinary binding" $
+      outputs "outside=5 main=outside" "main" `H.shouldReturn` ["5"]
   H.it "refines earlier bindings and aliases from a constant-returning use" $
     outputs (base ++ "accepted = one(alias) main = [x, alias, accepted]") "main"
       `H.shouldReturn` ["[1, 1, true]"]
@@ -88,7 +131,7 @@ main = H.hspec $ H.describe "Same-module binding inference" $ do
     rest `H.shouldBe` [second]
     env <- checked result
     fmap (map E.renderValue) (E.lookupName env ["main"]) `H.shouldBe`
-      Right ["[<tag 00000000-0000-0000-0000-000000000001>, <tag 00000000-0000-0000-0000-000000000001>]"]
+      Right ["[tag \"00000000-0000-0000-0000-000000000001\", tag \"00000000-0000-0000-0000-000000000001\"]"]
   H.it "diagnostic spans do not merge distinct new occurrences" $ do
     let spanOfNode = Syntax.Span "same" (Syntax.Position 1 1) (Syntax.Position 1 1)
         located = Syntax.Located spanOfNode
@@ -99,7 +142,7 @@ main = H.hspec $ H.describe "Same-module binding inference" $ do
     rest `H.shouldBe` []
     env <- checked result
     fmap (map E.renderValue) (E.lookupName env ["main"]) `H.shouldBe`
-      Right ["[<tag 00000000-0000-0000-0000-000000000001>, <tag 00000000-0000-0000-0000-000000000002>]"]
+      Right ["[tag \"00000000-0000-0000-0000-000000000001\", tag \"00000000-0000-0000-0000-000000000002\"]"]
   H.it "checks failed calls without imposing a failed use on the module" $
     outputs (base ++ "assert empty one(3) ok = two(x) main = x") "main" `H.shouldReturn` ["2"]
   H.it "absence checks cannot hide satisfiable constrained results" $

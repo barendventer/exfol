@@ -129,23 +129,37 @@ suite alone inside the pinned shell with:
 cabal test higher-order-tests --offline --test-show-details=direct
 ```
 
-Current x86_64-linux Nix test results: all 21 acceptance programs parse; five
-of the 25 acceptance tests pass and 20 fail on missing evaluator support. The passing
+Current x86_64-linux Nix test results: all 21 acceptance programs parse; six
+of the 25 acceptance tests pass and 19 fail on missing evaluator support. The passing
 cases cover all currently implemented value families in association positions,
 returned relations, singleton associations, extensional finite relation keys,
-and alpha-renamed identity keys. Symbolic relation keys/results, parameterized
+and alpha-renamed identity keys. Symbolic relation keys, parameterized
 application, captures, and higher-order builders remain failing requirements.
-The fourteen supported suites (core, parser, evaluator, equality, residual results,
+The fifteen supported suites (core, parser, evaluator, equality, residual results,
 CLI integration, constraint scopes, structural solving, constrained results,
-exclusions, binding inference, refactor contracts, resumption, and doctests) pass. The equality suite separates literal assertion mismatches from unprovable
+exclusions, binding inference, refactor contracts, resumption, reusable inspection, and doctests) pass. The equality suite separates literal assertion mismatches from unprovable
 semantic comparisons; integration tests exercise assertions through CLI check
 and eval modes. Strict/permissive source forms for diagnostic equalities remain
-planned. The package check fails because of the acceptance suite.
+planned. The package check fails because of `higher-order-tests`.
+
+`round-trip-tests` passes its active CLI integration cases for reusable inspection,
+including finite/cofinite/guarded relations, nominal restoration, explicit and
+output-only constraints, correlated solution alternatives, and text escapes.
+The suite checks meaning preservation through probes and stable reconstruction;
+[the invariant](inspection-round-trip.md) remains mandatory as values and operations
+grow. Run it separately with:
+
+```sh
+cabal test round-trip-tests --offline --test-show-details=direct
+```
+
+It is part of the normal aggregate test run. Only `higher-order-tests` currently
+contains deliberate failures; do not confuse those with supported-suite regressions.
 
 To check the currently implemented fragment separately, run:
 
 ```sh
-cabal test core-tests parser-tests evaluator-tests equality-tests residual-tests integration-tests constraint-tests solver-tests constrained-tests exclusion-tests binding-tests refactor-tests resumption-tests documentation --offline --test-show-details=direct
+cabal test core-tests parser-tests evaluator-tests equality-tests residual-tests integration-tests constraint-tests solver-tests constrained-tests exclusion-tests binding-tests refactor-tests resumption-tests round-trip-tests documentation --offline --test-show-details=direct
 ```
 
 The x86_64-linux editor package builds successfully with Nix, including archive
@@ -180,6 +194,6 @@ Haskell developer shell do not install it. Browser Cabal dependencies have their
 own freeze file. The `Fresh.Source` capability is platform-independent, while the
 native and browser entry points supply their own cryptographic UUID providers.
 
-Use `./scripts/dev explain examples/symbolic-domains.exfol 'outside([1,1])'`
+Use `./scripts/dev explain examples/symbolic-domains.exfol 'outsidePrimary([1,1])'`
 for optional branch-elimination records. Explicit saved-work resumption is a
 library API; see [the contract](resumption.md).

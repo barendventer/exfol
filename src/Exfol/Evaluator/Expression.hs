@@ -16,6 +16,7 @@ import qualified Exfol.Evaluator.Value as Values
 import qualified Exfol.Evaluator.Result as Results
 import qualified Exfol.Evaluator.Operation as Operations
 import qualified Exfol.Evaluator.Table as Tables
+import qualified Exfol.Evaluator.Guard as Guards
 import qualified Exfol.Fresh.Source as Fresh
 import qualified Exfol.Syntax as Syntax
 import qualified Exfol.Pattern as Pattern
@@ -83,6 +84,39 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
   Syntax.Name parts -> resolve parts
   Syntax.Parameter name -> parameter (NamedParameter name)
   Syntax.Free -> parameter (AnonymousParameter path)
+  Syntax.TagLiteral text -> pure . Ready <$> Runtime.restoreTag node text
+  Syntax.Restricted name body clauses -> do
+    initial <- evaluate 0 body
+    foldConditions initial (zip [1..] clauses)
+    where
+      foldConditions branches [] = pure branches
+      foldConditions branches ((index,clause):rest) = do
+        refined <- concat <$> traverse (restrict name index clause) branches
+        foldConditions refined rest
+      restrict subject index clause branch = do
+        let Environment bindings declared issued supply contexts = environment
+            local = Environment (Map.insert (scope ++ [subject]) [branch] bindings) declared issued supply contexts
+            operand offset = expressionBranchesIn PreserveResiduals source scope local ambient parameterIds (path ++ [index,offset])
+            (left,right) = conditionSides (Syntax.contents clause)
+        xs <- operand 0 left
+        ys <- operand 1 right
+        concat <$> traverse (\(x,y) -> Contexts.withOperands [x,y,branch] $ \values -> case values of
+          [Ready a,Ready b,Ready output] -> case Syntax.contents clause of
+            Syntax.Equal _ _ -> Contexts.constrain True a b output
+            Syntax.Different _ _ -> Contexts.constrain False a b output
+            Syntax.Outside _ _ -> Operations.outside clause (Ready a) (Ready b) (Ready output)
+          [a,b,output] -> case Syntax.contents clause of
+            Syntax.Outside _ _ -> Operations.outside clause a b output
+            condition -> do
+              let equal = Values.fromRules [Pattern.rule
+                    (Pattern.Product [Pattern.Variable 0,Pattern.Variable 0]) (Pattern.Product [])]
+                  target = case condition of
+                    Syntax.Equal _ _ -> Guards.unary Syntax.Unless equal
+                    _ -> equal
+              pure [Pending (OutsideComputation (ValueOperand (RelationValue target))
+                (TupleComputation (map Results.alternativeWork [a,b])) (Results.alternativeWork output))
+                (concatMap Results.alternativeDiagnostics values)]
+          _ -> Runtime.failure clause "Invalid private constraint arity") [(x,y) | x <- xs,y <- ys]
   Syntax.Fresh -> pure . Ready <$> Runtime.freshValue source path node
   Syntax.Tuple elements -> do
     choices <- traverse (uncurry evaluate) (zip [0..] elements)
@@ -93,9 +127,7 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
     pieces <- traverse (uncurry association) (zip [0..] rows)
     relation <- case traverse Values.asTable pieces of
       Just tables -> pure (TableRelation (foldl Tables.union Tables.empty tables))
-      Nothing -> case traverse Values.asRules pieces of
-        Just rules -> pure (Values.fromRules (concat rules))
-        Nothing -> Runtime.failure node "Unsupported: relation literal combines symbolic rules with identity exceptions"
+      Nothing -> pure (Guards.construct (concatMap Guards.rules pieces))
     pure [Ready (RelationValue relation)]
   Syntax.Apply target argument -> do
     targets <- evaluate 0 target
@@ -136,23 +168,89 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
       in case [values | key <- candidates, Just values <- [Map.lookup key bindings]] of
         values:_ -> concat <$> traverse (Contexts.attachContext ambient) values
         [] -> Runtime.failure node ("Unbound name (forward/recursive definitions are not supported): " ++ List.intercalate "." parts)
-    association index row = case Syntax.contents row of
-      Syntax.Association input output -> do
-        let names = List.nub (parameters (path ++ [index,0]) input ++ parameters (path ++ [index,1]) output)
-            variables = Map.fromList (zip names [0 ..])
-            patternOf childPath expression = case Syntax.contents expression of
-              Syntax.Parameter name -> pure [Pattern.Variable (variables Map.! (NamedParameter name))]
-              Syntax.Free -> pure [Pattern.Variable (variables Map.! (AnonymousParameter childPath))]
-              Syntax.Tuple xs -> map Pattern.Product . sequence <$> traverse (\(i,x) -> patternOf (childPath ++ [i]) x) (zip [0..] xs)
-              _ | null (parameters childPath expression) -> do
-                    values <- strictEvaluate childPath expression
-                    if any Values.hasLogical values || any Values.hasSymbolicRelation values
-                      then Runtime.failure expression "Unsupported: symbolic captures need an explicit constraint context"
-                      else pure (map Values.groundTerm values)
-                | otherwise -> Runtime.failure expression "Unsupported: parameterized expressions beyond structural patterns"
-        inputs <- patternOf (path ++ [index,0]) input
-        results <- patternOf (path ++ [index,1]) output
-        pure (Values.fromRules [Pattern.rule x y | x <- inputs, y <- results])
+    association index row = do
+      let (input,output,clauses) = case Syntax.contents row of
+            Syntax.Association x y -> (x,y,[])
+            Syntax.ConstrainedAssociation x y cs -> (x,y,cs)
+          clauseExpressions = concat [[a,b] | clause <- clauses, let (a,b) = conditionSides (Syntax.contents clause)]
+          paths = [(path ++ [index,0],input),(path ++ [index,1],output)]
+            ++ [(path ++ [index,2+j],x) | (j,x) <- zip [0..] clauseExpressions]
+          names = List.nub (concatMap (uncurry parameters) paths)
+          variables = Map.fromList (zip names [0 ..])
+          patternOf childPath expression = case Syntax.contents expression of
+            Syntax.Parameter name -> pure [Pattern.Variable (variables Map.! (NamedParameter name))]
+            Syntax.Free -> pure [Pattern.Variable (variables Map.! (AnonymousParameter childPath))]
+            Syntax.Tuple xs -> map Pattern.Product . sequence <$> traverse (\(i,x) -> patternOf (childPath ++ [i]) x) (zip [0..] xs)
+            _ | null (parameters childPath expression) -> do
+                  values <- strictEvaluate childPath expression
+                  if any Values.hasLogical values ||
+                      (any Values.hasSymbolicRelation values && any (`elem` names) (nestedNames expression))
+                    then Runtime.failure expression "Unsupported: symbolic captures need an explicit constraint context"
+                    else pure (map Values.groundTerm values)
+              | otherwise -> Runtime.failure expression "Unsupported: parameterized expressions beyond structural patterns"
+      inputs <- patternOf (path ++ [index,0]) input
+      outputs <- patternOf (path ++ [index,1]) output
+      conditions <- traverse (\(j,clause) -> do
+        let (a,b) = conditionSides (Syntax.contents clause)
+        xs <- case Syntax.contents clause of
+          Syntax.Outside _ _ | null (parameters (path ++ [index,2+2*j]) a) ->
+            if any (`elem` names) (nestedNames a)
+              then Runtime.failure a "Unsupported: symbolic captures need an explicit constraint context"
+              else map Values.groundTerm <$> strictEvaluate (path ++ [index,2+2*j]) a
+          _ -> patternOf (path ++ [index,2+2*j]) a
+        ys <- patternOf (path ++ [index,3+2*j]) b
+        pure [(Syntax.contents clause,x,y) | x <- xs,y <- ys]) (zip [0..] clauses)
+      built <- concat <$> traverse (\(x,y,cs) -> buildAssociation row x y cs)
+        [(x,y,cs) | x <- inputs,y <- outputs,cs <- sequence conditions]
+      pure (Guards.construct built)
+
+-- | Equations specialize the whole row before guards are packed. Disequality
+-- is domain absence from the repeated-parameter equality relation. Finite
+-- unification plus structural guard construction always terminates.
+buildAssociation :: Monad m => Syntax.Located a -> Pattern.Term Value -> Pattern.Term Value
+                 -> [(Syntax.Condition,Pattern.Term Value,Pattern.Term Value)] -> Evaluation m [GuardedRule]
+buildAssociation node input output conditions = case Pattern.unifyWith comparison Map.empty
+  [(a,b) | (Syntax.Equal _ _,a,b) <- conditions] of
+    Nothing -> pure []
+    Just (bindings,pending) -> do
+      guards <- traverse (guardOf . specialize bindings) [(c,a,b) | (c,a,b) <- conditions, not (isEqual c)]
+      let unresolved = [(Guards.unary Syntax.Unless equality,Pattern.Product [a,b]) | (a,b) <- pending]
+      pure [GuardedRule (Pattern.substitute bindings input) (Pattern.substitute bindings output) (guards ++ unresolved)]
+  where
+    comparison a b = case Values.compareValues a b of
+      ProvenEqual -> Pattern.EqualAtoms
+      ProvenDifferent -> Pattern.DifferentAtoms
+      Undetermined _ -> Pattern.UnknownAtoms
+    isEqual (Syntax.Equal _ _) = True
+    isEqual _ = False
+    specialize bindings (c,a,b) = (c,Pattern.substitute bindings a,Pattern.substitute bindings b)
+    equality = Values.fromRules [Pattern.rule (Pattern.Product [Pattern.Variable 0,Pattern.Variable 0]) (Pattern.Product [])]
+    guardOf (Syntax.Different _ _,a,b) = pure (equality,Pattern.Product [a,b])
+    guardOf (Syntax.Outside _ _,Pattern.Atom (RelationValue relation),argument) = pure (relation,argument)
+    guardOf _ = Runtime.failure node "outside requires a closed relation value as its first argument"
+
+conditionSides :: Syntax.Condition -> (Syntax.Located Syntax.Expression,Syntax.Located Syntax.Expression)
+conditionSides condition = case condition of
+  Syntax.Equal a b -> (a,b)
+  Syntax.Different a b -> (a,b)
+  Syntax.Outside a b -> (a,b)
+
+-- A nested symbolic literal may be closed, but must not silently rebind an
+-- outer parameter. Capture construction remains a separate higher-order task.
+nestedNames :: Syntax.Located Syntax.Expression -> [ParameterKey]
+nestedNames node = case Syntax.contents node of
+  Syntax.Parameter name -> [NamedParameter name]
+  Syntax.Tuple xs -> concatMap nestedNames xs
+  Syntax.Relation rows -> concatMap (\row -> case Syntax.contents row of
+    Syntax.Association a b -> nestedNames a ++ nestedNames b
+    Syntax.ConstrainedAssociation a b cs -> nestedNames a ++ nestedNames b
+      ++ concat [nestedNames x ++ nestedNames y | c <- cs,let (x,y) = conditionSides (Syntax.contents c)]) rows
+  Syntax.Apply a b -> nestedNames a ++ nestedNames b
+  Syntax.Unary _ x -> nestedNames x
+  Syntax.Binary _ a b -> nestedNames a ++ nestedNames b
+  Syntax.Restricted _ x cs -> nestedNames x
+    ++ concat [nestedNames a ++ nestedNames b | c <- cs,let (a,b) = conditionSides (Syntax.contents c)]
+  _ -> []
 
 -- Collect one binder scope, stopping at nested association literals. Named
 -- parameters share identity; each free is an anonymous local binder. For source
@@ -165,5 +263,8 @@ parameters path node = case Syntax.contents node of
   Syntax.Tuple xs -> concat [parameters (path ++ [index]) x | (index,x) <- zip [0..] xs]
   Syntax.Apply f x -> parameters (path ++ [0]) f ++ parameters (path ++ [1]) x
   Syntax.Unary _ x -> parameters (path ++ [0]) x
+  Syntax.Restricted _ body clauses -> parameters (path ++ [0]) body
+    ++ concat [parameters (path ++ [j,0]) a ++ parameters (path ++ [j,1]) b
+      | (j,clause) <- zip [1..] clauses,let (a,b) = conditionSides (Syntax.contents clause)]
   Syntax.Binary _ x y -> parameters (path ++ [0]) x ++ parameters (path ++ [1]) y
   _ -> []

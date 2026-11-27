@@ -26,7 +26,8 @@ arbitrary input convention. Each `free` occurrence is independent and allocated
 once across alternative contexts; aliases share it. A fresh variable can later
 unify with another, unlike the inequality guarantee of nominal `new` tags.
 Inside associations, `free` is an anonymous local parameter, instantiated freshly
-on application. Explicit `free where ...` pre-restriction remains planned.
+on application. Attached declaration constraints such as `x = free where x != 0` pre-restrict
+the result and participate in subsequent required-use refinement.
 
 `f(?local)` introduces a variable local to that enclosing source expression.
 Repeated occurrences of `?local` in that expression share it. Another expression

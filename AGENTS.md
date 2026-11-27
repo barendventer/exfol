@@ -20,6 +20,11 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
   functionality. Do not mark them pending or assert that unsupported errors are
   the desired behavior. Report these failures separately from regressions.
 
+- Reusable inspection is an invariant: reconstruction preserves meaning and a
+  second round trip preserves canonical representation. Extend `round-trip-tests`
+  for new value forms and transformations. The first-order suite must pass; new
+  required acceptance cases must never be marked pending or expected errors. See
+  docs/inspection-round-trip.md.
 - Keep documentation current; delete superseded descriptions and leave historical
   evolution to Git history. Clearly distinguish implemented behavior from plans.
 - Favor correctness over optimization until measured performance problems justify
@@ -81,6 +86,7 @@ Use the pinned Nix environment through `./scripts/dev`:
 - `./scripts/dev eval examples/evaluation.exfol`
 - `./scripts/dev verify examples/assertions.exfol`
 - `./scripts/dev inspect examples/residuals.exfol 'accept(x)'`
+- `./scripts/dev source examples/explicit-constraints.exfol 'apart'`
 - `./scripts/dev editor`
 
 Do not fall back silently to a globally installed toolchain. If Nix or another

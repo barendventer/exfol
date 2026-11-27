@@ -1,0 +1,3 @@
+primary = {[?x, ?x] => {}}
+fallback = {?input => "different"}
+main = primary else fallback

@@ -4,7 +4,7 @@
 -- Solved contexts preserve complete joint alternatives; witnesses never replace
 -- roots. This layer specializes data but never executes or retries source work.
 module Exfol.Evaluator.Context
-  ( noRefinements, solveRule, excludeKeys, attachContext
+  ( noRefinements, constrain, solveRule, excludeKeys, attachContext
   , withOperands, projectLocals, dischargeAmbient, makeResult ) where
 
 import Exfol.Evaluator.Types
@@ -12,12 +12,38 @@ import Exfol.Evaluator.Runtime (Evaluation)
 import qualified Exfol.Evaluator.Runtime as Runtime
 import qualified Exfol.Evaluator.Value as Values
 import qualified Exfol.Evaluator.Result as Results
+import qualified Exfol.Evaluator.Guard as Guards
+import qualified Exfol.Syntax as Syntax
 import qualified Exfol.Constraint as Constraint
 import qualified Exfol.Pattern as Pattern
 import qualified Data.Map.Strict as Map
 
 noRefinements :: Refinements
 noRefinements = Refinements Map.empty []
+
+-- | One finite equation or disequality, preserving the entire symbolic output.
+-- Uses the existing occurs-checked solver; undecided atom comparisons stay pending.
+constrain :: Monad m => Bool -> Value -> Value -> Value -> Evaluation m [Alternative]
+constrain equality left right output = do
+  solved <- solveContext ids bundle
+  case solved of
+    Just [] -> Runtime.recordElimination work (if equality then "Structural equations are inconsistent" else "Excluded input: equality contradicts the required disequality")
+    _ -> pure ()
+  pure $ case solved of
+    Just branches -> [makeResult value context | ([value],context) <- branches]
+    Nothing -> [Pending work []]
+  where
+    ids = Results.workVariables (TupleComputation (map ValueOperand [left,right,output]))
+    bundle = Constraint.build $ do
+      variables <- traverse (const Constraint.fresh) ids
+      let term = scopedValue (Map.fromList (zip ids variables))
+      pure ([Constraint.tuple (map Constraint.parameter variables), Constraint.tuple [term output]],
+        (if equality then Constraint.equal else Constraint.different) (term left) (term right))
+    same = Values.fromRules [Pattern.rule
+      (Pattern.Product [Pattern.Variable 0,Pattern.Variable 0]) (Pattern.Product [])]
+    work = OutsideComputation
+      (ValueOperand (RelationValue (if equality then Guards.unary Syntax.Unless same else same)))
+      (ValueOperand (Tuple [left,right])) (ValueOperand output)
 
 -- Build one scoped joint equation. Local binders and caller variables are
 -- distinct; roots preserve caller identity positionally and retain the output.

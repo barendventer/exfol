@@ -1,0 +1,4 @@
+# Converse moves the restricted input into output position.
+primary = {[?x, ?x] => {}}
+fallback = {?input => "different"}
+main = converse (primary else fallback)

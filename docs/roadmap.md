@@ -53,16 +53,24 @@ order is:
    resumption, and elimination explanations are implemented. Unknown membership
    and witness searches remain residual, not a completeness promise. See the
    smaller objectives and [resumption contract](resumption.md) below.
-3. **Higher-order closure.** Support relation-valued association inputs/outputs,
+3. **Constrained reusable inspection — first-order pass complete.** Attached
+   `where` clauses, pre-restricted `free` declarations, readable closed values,
+   and CLI `source` reconstructible solution spaces are implemented. Round-trip
+   tests check meaning preservation and stable scoped reconstruction. Extend the
+   guarantee alongside higher-order closure; this does not complete the full
+   higher-order Show/Read requirement. See milestone 4b.
+4. **Higher-order closure — next priority.** Support relation-valued association inputs/outputs,
    parameterized application, and lexical captures; satisfy the active acceptance
-   tests without excluding admitted value families.
-4. **Functional relations.** Implement the `function` requirement and first-match
+   tests without excluding admitted value families. Preserve reconstructible
+   representations throughout so higher-order results meet the same round-trip laws.
+5. **Functional relations.** Implement the `function` requirement and first-match
    policy; investigate its dual separately.
-5. **Data sugar.** Elaborate visitor constructors to relations and fresh tags,
+6. **Data sugar.** Elaborate visitor constructors to relations and fresh tags,
    preserving inspectable behavior and diagnostic provenance.
-6. **Inspection and diagnostics.** Explain eliminated branches and evaluate whether
-   inspecting constructed relations makes outward-propagating failures practical.
-7. **Usable inductive data families.** Demonstrate recursive constructor families
+7. **Inspection and diagnostics.** Improve eliminated-branch explanations and
+   evaluate whether inspecting constructed relations makes outward-propagating
+   failures practical. Reusable semantic source rendering is covered by priority 3.
+8. **Usable inductive data families.** Demonstrate recursive constructor families
    such as lists and trees, constructor/destructor round trips, pattern matching,
    and useful structurally recursive operations through explicit recursion schemes
    and a selected evaluator. Finite manually assembled examples alone do not
@@ -73,7 +81,8 @@ order is:
 Inductive data support is important to Exfol's usefulness and is an immediate
 experimental objective, not merely a speculative extension. These priorities may
 share implementation work. Equality assertions are available without waiting for
-completion of a general symbolic solver. Higher-order closure is the next priority.
+completion of a general symbolic solver. Higher-order closure is next and must
+extend the first-order reconstruction guarantee.
 
 ## Evaluator maintenance foundation (implemented)
 
@@ -667,27 +676,43 @@ Completion criterion: examples cover renamed parameters, shadowed names, importe
 targets, and escaping symbolic expressions; all retain lexical meaning and the
 analyzer terminates. Syntax design can begin earlier, alongside the boolean core.
 
-## 4b. Reusable inspection expressions (required later work)
+## 4b. Reusable inspection expressions (first-order pass complete)
 
 Inspection must provide an expression a programmer can use to define the inspected
-value. This is required for Exfol's inspectability goal but does not displace the
-immediate solver, higher-order closure, or data priorities. Current displays such
-as `identity with exceptions` and `?v0 (unrestricted)` are diagnostics, not accepted
-source syntax or completed support for this requirement.
+value. The first-order pass is implemented: attached `where` clauses, declaration
+pre-restriction, closed-value rendering, and `source FILE EXPRESSION` for complete
+joint solution spaces. All initial round-trip acceptance cases pass; tests also
+cover declaration constraints, output constraints, strings and joint alternatives.
+
+Structural equations use `=`, disequalities `!=`, and domain absence
+`outside(relation, argument)`. Declaration clauses bind the declaration name to
+the completed initializer's result; association clauses share the whole row's
+local scope. `tag "UUID"` restores identity without allocation. Finite/cofinite
+and guarded representations remain eager; diagnostics and stopped computations
+are not serialized as successful values. See [the detailed contract](inspection-round-trip.md).
+
+The next higher-order phase must extend source reconstruction to captures and
+parameterized application, including explicit supporting lexical bindings.
+This first pass does not satisfy that unimplemented portion of the full promise.
+
+Requirements:
 
 - Support pre-restricted variable declarations of the proposed form
-  `x = free where ...`, with the binder reference and constraint syntax to be
-  designed. Preserve joint constraints and the ordinary required-binding policy.
-- Add explicit, scoped parameter-constraint syntax to association definitions.
-  Express identity exclusions as constrained associations rather than requiring
-  programmers to understand the evaluator's table/background storage layout.
-  Choose syntax separately; each mandatory constraint operation must terminate.
+  `x = free where ...`, using result-name references and the implemented
+  structural constraint operators. Preserve joint constraints and the ordinary required-binding policy.
+- Implement the accepted proposal 1: attached `where` clauses with implicit
+  whole-association scope across input, output, and constraints. Include
+  output-only and constraint-only parameters. Express identity exclusions as
+  constrained associations. Keep operators and clause/result binding explicit; higher-order work must add
+  capture encoding, and each mandatory constraint operation must terminate. See
+  [the decision](inspection-round-trip.md).
 - Render values as parsable expressions, with explicit supporting bindings when
   needed. Reconstruct the same relation behavior and joint solution space,
   preserving alternatives, alpha-equivalent binders, aliases, and nominal tags.
   Specify how existing fresh tags are referenced or restored without allocating
-  different identities. Do not promise a self-contained expression where an
-  explicit identity-preserving context is still needed.
+  different identities. Include necessary supporting bindings in the emitted
+  reusable source; do not require manual reconstruction of missing context.
+  Identity-preserving nominal encoding is an obligation, not an exception.
 - Retain constraints on symbolic outputs with their complete binding scope.
   Printing only a specialized output must not erase its success conditions.
   Distinguish no outputs from returning `{}` or `[]`. Finite descriptions of
@@ -701,8 +726,11 @@ source syntax or completed support for this requirement.
   State the supported equality/normalization used for each round-trip check;
   this does not require deciding arbitrary semantic equivalence.
 
-Completion: value inspection supplies reusable source with its required context,
-and round-trip tests establish preservation within the implemented fragment.
+Completion: value inspection supplies complete reusable source, including
+higher-order results. Round-trip tests establish meaning preservation and stable
+canonical scoped representation after one round trip: `N(v) ≅ v` and
+`N(N(v)) = N(v)` for `N = read ∘ show`. Partial implementation fragments must be
+identified explicitly; a stable serialization is not a complete semantic normal form.
 General association traversal/transformation remains a related interface goal;
 source rendering alone does not implement that API.
 

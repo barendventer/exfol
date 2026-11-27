@@ -1,0 +1,2 @@
+# Exclusions include outputs that are false and empty values.
+main = unless {0 => false; 2 => {}; {} => true}

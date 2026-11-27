@@ -8,6 +8,7 @@ module Exfol.Parser (parseProgram, parseExpression, renderError) where
 
 import Control.Applicative ((<|>))
 import qualified Data.Char as Char
+import qualified Numeric
 import qualified Exfol.Syntax as Syntax
 import qualified Text.Parsec as Parse
 import qualified Text.Parsec.String as ParseString
@@ -51,7 +52,7 @@ asciiLetter :: Parser Char
 asciiLetter = Parse.oneOf (['a'..'z'] ++ ['A'..'Z'])
 
 reserved :: [String]
-reserved = ["true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert"]
+reserved = ["true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert", "where"]
 
 keyword :: String -> Parser ()
 keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy identifierCharacter))
@@ -88,12 +89,38 @@ declaration = assertion <|> emptyDeclaration <|> namedDeclaration
     emptyDeclaration = do
       keyword "empty"
       name <- identifier
-      value <- Parse.optionMaybe (symbol "=" *> expression)
+      value <- Parse.optionMaybe (symbol "=" *> definition name)
       pure (Syntax.Empty name value)
     namedDeclaration = do
       name <- identifier
       (Syntax.Module name <$> between "{" "}" declarations)
-        <|> (Syntax.Define name <$> (symbol "=" *> expression))
+        <|> (Syntax.Define name <$> (symbol "=" *> definition name))
+
+-- A declaration clause binds its name to the initializer's result, not a
+-- recursive initializer. Association clauses instead share the row's binders.
+definition :: String -> Parser (Syntax.Located Syntax.Expression)
+definition name = do
+  body <- expression
+  clauses <- Parse.optionMaybe conditions
+  pure $ case clauses of
+    Nothing -> body
+    Just xs -> Syntax.Located (Syntax.location body) (Syntax.Restricted name body xs)
+
+conditions :: Parser [Syntax.Located Syntax.Condition]
+conditions = keyword "where" *> (located condition `Parse.sepBy1` symbol ",")
+  where
+    condition = Parse.try (do
+      keyword "outside"
+      (relation,argument) <- between "(" ")" $ do
+        relation <- expression
+        _ <- symbol ","
+        argument <- expression
+        pure (relation,argument)
+      pure (Syntax.Outside relation argument)) <|> do
+        left <- expression
+        operator <- (symbol "!=" *> pure Syntax.Different)
+          <|> (symbol "=" *> pure Syntax.Equal)
+        operator left <$> expression
 
 between :: String -> String -> Parser a -> Parser a
 between open close = Parse.between (symbol open) (symbol close)
@@ -137,7 +164,8 @@ application = atom >>= suffix
 atom :: Parser (Syntax.Located Syntax.Expression)
 atom = between "(" ")" expression <|> located value
   where
-    value = (keyword "true" *> pure (Syntax.Boolean True))
+    value = Parse.try (keyword "tag" *> (Syntax.TagLiteral <$> stringLiteral))
+      <|> (keyword "true" *> pure (Syntax.Boolean True))
       <|> (keyword "false" *> pure (Syntax.Boolean False))
       <|> (keyword "new" *> pure Syntax.Fresh)
       <|> (keyword "free" *> pure Syntax.Free)
@@ -149,7 +177,14 @@ atom = between "(" ")" expression <|> located value
       <|> (Syntax.Name <$> identifier `Parse.sepBy1` symbol ".")
 
 association :: Parser (Syntax.Located Syntax.Association)
-association = located (Syntax.Association <$> expression <*> (symbol "=>" *> expression))
+association = located $ do
+  input <- expression
+  _ <- symbol "=>"
+  output <- expression
+  clauses <- Parse.optionMaybe conditions
+  pure $ case clauses of
+    Nothing -> Syntax.Association input output
+    Just xs -> Syntax.ConstrainedAssociation input output xs
 
 integerLiteral :: Parser Syntax.Expression
 integerLiteral = lexeme $ do
@@ -158,13 +193,21 @@ integerLiteral = lexeme $ do
   Parse.notFollowedBy identifierCharacter
   pure (Syntax.Integer (sign (read digits)))
 
--- | Deliberately small escape vocabulary, shared with the highlighting grammar.
+-- | Source escapes, including bounded Unicode code points for arbitrary text.
 stringLiteral :: Parser String
 stringLiteral = lexeme (Parse.between (Parse.char '"') (Parse.char '"') (Parse.many character))
   where
     character = Parse.noneOf "\"\\\n\r" <|> escaped
     escaped = do
       _ <- Parse.char '\\'
+      unicode <|> simple
+    unicode = do
+      _ <- Parse.char 'u'
+      digits <- Parse.between (Parse.char '{') (Parse.char '}') (Parse.many1 Parse.hexDigit)
+      case Numeric.readHex digits of
+        [(number, "")] | length digits <= 6 && number >= 0 && number <= 0x10ffff -> pure (Char.chr number)
+        _ -> fail "Unicode escape is outside the character range"
+    simple = do
       code <- Parse.oneOf "\"\\nrt"
       pure $ case code of
         'n' -> '\n'

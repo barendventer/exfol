@@ -8,7 +8,7 @@ module Exfol.Evaluator.Result
   , inspectResidual, residualEnvironment, stripOutcomeDiagnostics
   , equalResidualRepresentations, equalOutcomeRepresentations, alternativeWork
   , alternativeDiagnostics, uniqueAlternatives, workVariables
-  , renderOutcome, renderOutcomeWithDiagnostics, outcomeDiagnostics ) where
+  , renderSourceOutcome, renderOutcome, renderOutcomeWithDiagnostics, outcomeDiagnostics ) where
 
 import Exfol.Evaluator.Types
 import qualified Exfol.Evaluator.Value as Values
@@ -121,6 +121,32 @@ workVariables = Values.unique . walk
       Pattern.Variable _ -> [] -- association-local binders are not session variables
       Pattern.Atom value -> valueVariables value
       Pattern.Product xs -> concatMap patternVariables xs
+
+-- | A complete reusable expression for successful first-order solution spaces.
+-- Each row scopes its output and joint equations/disequalities together. Session
+-- IDs become deterministic local names; stopped work is rejected, never erased.
+-- Diagnostics are intentionally absent. This is serialization, not a prover.
+renderSourceOutcome :: EvaluationOutcome -> Either String String
+renderSourceOutcome (EvaluationOutcome values constrained residuals _)
+  | not (null residuals) = Left "Cannot render stopped work as a successful source value"
+  | otherwise = Right ("({ " ++ List.intercalate "; " rows ++ " })([])")
+  where
+    rows = Values.unique (map (row . (\value -> ConstrainedResult value (Refinements Map.empty []))) values
+      ++ map row constrained)
+    row (ConstrainedResult value (Refinements bindings exclusions)) =
+      let pairs = [(Logical n,x) | (n,x) <- Map.toAscList bindings]
+          allValues = value : concat [[a,b] | (a,b) <- pairs ++ exclusions]
+          ids = List.nub (concatMap variables allValues)
+          names = Map.fromList (zip ids [0 :: Int ..])
+          showValue (Logical n) = "?s" ++ show (names Map.! n)
+          showValue (Tuple xs) = "[" ++ List.intercalate ", " (map showValue xs) ++ "]"
+          showValue x = Values.renderValue x
+          clauses = [showValue a ++ " = " ++ showValue b | (a,b) <- pairs]
+            ++ [showValue a ++ " != " ++ showValue b | (a,b) <- exclusions]
+      in "[] => " ++ showValue value ++ if null clauses then "" else " where " ++ List.intercalate ", " clauses
+    variables (Logical n) = [n]
+    variables (Tuple xs) = concatMap variables xs
+    variables _ = []
 
 -- | A diagnostic display, not parser syntax or a claim that pending work has
 -- succeeded. Metadata may change this display without changing representation.

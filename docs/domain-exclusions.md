@@ -103,7 +103,7 @@ multiple value categories, alongside scope, disequality, and contradiction cases
 General first-order `else` and `unless` now construct finite guarded associations.
 A guard `outside(r, argument)` means that there exists **no** successful output of
 `r` at that argument. This includes successful false, empty, and symbolic outputs.
-This notation is an inspection description, not accepted explicit-constraint syntax.
+This is accepted in an attached association or declaration `where` clause.
 
 Input, output, and all guard arguments share one normalized local binder scope;
 each excluded relation has its own independent binders. Composition freshens that

@@ -7,7 +7,7 @@ import {autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap} fr
 import {searchKeymap, highlightSelectionMatches} from '@codemirror/search';
 import {setDiagnostics} from '@codemirror/lint';
 const $ = id => document.getElementById(id);
-const keywords = ['else','then','if','unless','converse','empty','assert','new','free','true','false'];
+const keywords = ['else','then','if','unless','converse','empty','assert','new','free','where','outside','tag','true','false'];
 const language = StreamLanguage.define({
   startState: () => ({comments:0}),
   token(stream,state) {
@@ -19,7 +19,7 @@ const language = StreamLanguage.define({
     if(stream.match(/\?[A-Za-z_][\w']*/))return 'variableName.special';
     if(stream.match(/-?\d+/))return 'number';
     if(stream.match(/[A-Za-z_][\w']*/))return keywords.includes(stream.current())?'keyword':'variableName';
-    if(stream.match('=>')||stream.match('=='))return 'operator';stream.next();return null;
+    if(stream.match('=>')||stream.match('==')||stream.match('!='))return 'operator';stream.next();return null;
   },languageData:{commentTokens:{line:'#'}},
 });
 const theme=EditorView.theme({
@@ -73,6 +73,7 @@ function render(result){
   $('summary').textContent=summaries[result.kind]||'Unexpected engine response.';
   for(const value of result.values||[]){const section=card('Successful value',value.display);const details=node('details');details.append(node('summary','Inspect stored structure'),node('pre',value.structure));section.append(details);}
   for(const item of result.constrained||[]){const section=card('Constrained value',item.value.display);section.append(node('p',item.constraints,'context'));}
+  if(typeof result.source==='string')card('Reusable expression',result.source);
   const pendingLines=(result.output||'').split('\n').map(line=>line.trimStart()).filter(line=>line.startsWith('pending: '));
   (result.residuals||[]).forEach((item,index)=>{const section=card('Unresolved computation',pendingLines[index]?.slice(9)||item.computation,'residual');section.append(node('p',item.context,'context'));const details=node('details');details.append(node('summary','Stopping diagnostics'),node('pre',item.diagnostics.join('\n')));section.append(details);});
   if(['error','aborted'].includes(result.kind)){const section=card(result.kind==='error'?'Diagnostic':'Host limit',result.output,'error-card');

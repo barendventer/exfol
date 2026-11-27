@@ -45,7 +45,7 @@ main = H.hspec $ H.describe "Evaluator extraction contract" $ do
     rest `H.shouldBe` [last tags]
     env <- checked result
     values env "main" `H.shouldReturn`
-      ["[<tag 00000000-0000-0000-0000-000000000001>, { 0 => <tag 00000000-0000-0000-0000-000000000004>; <tag 00000000-0000-0000-0000-000000000002> => <tag 00000000-0000-0000-0000-000000000003> }]"]
+      ["[tag \"00000000-0000-0000-0000-000000000001\", { 0 => tag \"00000000-0000-0000-0000-000000000004\"; tag \"00000000-0000-0000-0000-000000000002\" => tag \"00000000-0000-0000-0000-000000000003\" }]"]
   H.it "keeps assertion operands separate in the allocation cache" $ do
     let tags = [UUID.fromWords 0 0 0 n | n <- [1..3]]
     (result,rest) <- withTags "discard = {?v => true} assert discard(new) == discard(new) main = true" tags
@@ -133,6 +133,6 @@ main = H.hspec $ H.describe "Evaluator extraction contract" $ do
         resumed <- checked (E.resumeResidual (NonEmpty.head work) [(0,assignment)])
         case E.inspectOutcome resumed of
           E.ConstrainedResults _ answers [] -> map (E.renderValue . E.constrainedValue . E.inspectConstrained) (NonEmpty.toList answers)
-            `H.shouldBe` ["[<tag 00000000-0000-0000-0000-000000000001>, 5]"]
+            `H.shouldBe` ["[tag \"00000000-0000-0000-0000-000000000001\", 5]"]
           other -> H.expectationFailure (show other)
       other -> H.expectationFailure (show other)

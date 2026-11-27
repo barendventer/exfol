@@ -2,14 +2,14 @@
 primary = {[?x, ?x] => {}}
 fallback = {?input => "different"}
 combined = primary else fallback
-outside = unless primary
+outsidePrimary = unless primary
 assert combined([1, 1]) == {}
 assert combined([1, 2]) == "different"
-assert empty outside([1, 1])
-assert outside([1, 2]) == [1, 2]
+assert empty outsidePrimary([1, 1])
+assert outsidePrimary([1, 2]) == [1, 2]
 
 # Construction eagerly specializes the exclusion and removes impossible rows.
-onlyOne = outside then {1 => "one"}
+onlyOne = outsidePrimary then {1 => "one"}
 assert onlyOne == {1 => "one"}
 empty impossible = primary then (unless {{} => true})
 main = [combined([1, 2]), onlyOne(1)]

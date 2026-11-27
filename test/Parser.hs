@@ -39,6 +39,23 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
     case expression of Syntax.Relation [_] -> True; _ -> False
   Hspec.it "decodes string escapes" $
     parse "\"a\\n\\\"\\\\\"" `Hspec.shouldBe` Right (Syntax.Text "a\n\"\\")
+  shape "attaches constraints to the whole association" "{?x=>?y where ?y=[?x,?x], ?x!=0}" $ \expression -> case expression of
+    Syntax.Relation [Syntax.Located _ (Syntax.ConstrainedAssociation _ _ [_,_])] -> True
+    _ -> False
+  Hspec.it "parses attached declaration constraints after a full initializer" $
+    case Parser.parseProgram "constraints" "x=f then g else h where x != 0" of
+      Right (Syntax.Program [Syntax.Located _ (Syntax.Define "x" (Syntax.Located _ (Syntax.Restricted "x" _ [_])))]) -> pure ()
+      other -> Hspec.expectationFailure (show other)
+  Hspec.it "parses an existing nominal reference without interpreting it as new" $
+    parse "tag \"00000000-0000-0000-0000-000000000001\"" `Hspec.shouldBe`
+      Right (Syntax.TagLiteral "00000000-0000-0000-0000-000000000001")
+  Hspec.it "decodes Unicode escapes including control characters" $
+    parse "\"\\u{0}\\u{3bb}\"" `Hspec.shouldBe` Right (Syntax.Text "\0λ")
+  Hspec.it "retains tag as an ordinary binding and call name" $
+    parse "tag(1)" `Hspec.shouldSatisfy` Either.isRight
+  Hspec.describe "invalid constraint syntax" $
+    mapM_ (\source -> Hspec.it source $ Parser.parseProgram "bad" source `Hspec.shouldSatisfy` Either.isLeft)
+      ["x=free where", "x=free where x==1", "x=free where x!=", "f={?x=>?x where ?x!=0,}", "x=\"\\u{110000}\"", "x=\"\\u{10000000000000000}\""]
   Hspec.it "parses free as an anonymous variable expression" $
     parse "free" `Hspec.shouldBe` Right Syntax.Free
   Hspec.it "reserves free as a binding name" $

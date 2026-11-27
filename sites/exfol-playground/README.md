@@ -97,3 +97,13 @@ The symbolic-domain example exercises guarded first-order overlay and complement
 The adapter returns nonsemantic `eliminated` records alongside values and residuals.
 Explicit residual refinement/resumption is currently a native library API; the
 browser does not preserve sessions between requests or offer assignment controls.
+
+## Reusable result source
+
+Complete first-order results include a `source` expression separate from diagnostic
+output; the UI shows it in a Reusable expression card. Paste it into a definition
+to reconstruct the joint solution space, including restrictions and restored tag
+identities. Incomplete results return `source: null`, so stopped work is never
+silently converted to success. The explicit constraints example demonstrates
+`where` equations, disequalities and domain exclusions. Native users can run
+`./scripts/dev source FILE EXPRESSION` for the same expression renderer.

@@ -18,6 +18,7 @@ Usage: ./scripts/dev TASK [arguments...]
   repl     Open GHCi for the library
   parse    Parse an Exfol source file (no evaluation)
   inspect  Inspect FILE EXPRESSION, including stopped computations
+  source   Print a reusable expression for FILE EXPRESSION
   explain  Inspect FILE EXPRESSION with branch-elimination explanations
   verify   Check FILE definitions and assertions (no exit binding needed)
   eval     Evaluate FILE and print EXIT_NAME (default: main)
@@ -32,7 +33,7 @@ HELP
   lock) exec nix flake lock "path:$project_root" "$@" ;;
   check) exec nix flake check "path:$project_root" "$@" ;;
   shell) exec nix develop "path:$project_root" "$@" ;;
-  build|test|doctest|docs|repl|parse|inspect|explain|verify|eval|editor) ;;
+  build|test|doctest|docs|repl|parse|inspect|source|explain|verify|eval|editor) ;;
   *) printf 'Unknown task: %s\nRun ./scripts/dev help\n' "$task" >&2; exit 2 ;;
 esac
 if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
@@ -47,6 +48,7 @@ case "$task" in
   test) exec cabal test all --offline --test-show-details=direct "$@" ;;
   doctest) exec doctest -isrc src/Exfol/Constraint.hs src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Evaluator/Value.hs src/Exfol/Evaluator/Table.hs src/Exfol/Fresh.hs "$@" ;;
   docs) exec cabal haddock all --offline "$@" ;;
+  source) exec cabal run exe:exfol --offline -- source "$@" ;;
   explain) exec cabal run exe:exfol --offline -- explain "$@" ;;
   inspect) exec cabal run exe:exfol --offline -- inspect "$@" ;;
   verify) exec cabal run exe:exfol --offline -- check "$@" ;;

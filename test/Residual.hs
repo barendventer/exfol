@@ -173,7 +173,7 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
         case snd (parts result) of
           [pending] -> case E.residualComputation (E.inspectResidual pending) of
             E.TupleComputation [_, E.ValueOperand tag] ->
-              E.renderValue tag `Hspec.shouldBe` "<tag 00000000-0000-0000-0000-000000000001>"
+              E.renderValue tag `Hspec.shouldBe` "tag \"00000000-0000-0000-0000-000000000001\""
             other -> Hspec.expectationFailure (show other)
           other -> Hspec.expectationFailure (show other)
         fresh <- success (expression "new")

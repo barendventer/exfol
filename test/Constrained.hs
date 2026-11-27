@@ -113,7 +113,7 @@ main = H.hspec $ H.describe "Constrained lookup and composition" $ do
     rest `H.shouldBe` [second]
     (result,_) <- checked evaluated
     conditional result `H.shouldMatchList`
-      [("[{ ?x => ?x }, <tag 00000000-0000-0000-0000-000000000001>]",[(0,"5")])]
+      [("[{ ?x => ?x }, tag \"00000000-0000-0000-0000-000000000001\"]",[(0,"5")])]
   H.describe "finite reference checks for correlated lookup products" $
     mapM_ (\(firstMask,secondMask) -> H.it (show (firstMask,secondMask)) $ do
       let present :: Int -> Int -> Bool

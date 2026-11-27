@@ -15,6 +15,8 @@ import qualified Exfol.Evaluator.Table as Tables
 import qualified Exfol.Pattern as Pattern
 import qualified Exfol.Syntax as Syntax
 import qualified Data.List as List
+import qualified Data.Char as Char
+import qualified Numeric
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.UUID.Types as UUID
@@ -188,11 +190,11 @@ fromRules rules
       Pattern.Product xs -> Tuple <$> traverse groundValue xs
       Pattern.Variable _ -> Nothing
 
-renderTerm :: Pattern.Term Value -> String
-renderTerm term = case term of
-  Pattern.Variable v -> "?p" ++ show v
-  Pattern.Atom value -> renderValue value
-  Pattern.Product xs -> "[" ++ List.intercalate ", " (map renderTerm xs) ++ "]"
+renderTerm :: Int -> Pattern.Term Value -> String
+renderTerm depth term = case term of
+  Pattern.Variable v -> "?p" ++ (if depth == 0 then "" else show depth ++ "_") ++ show v
+  Pattern.Atom value -> renderValueAt (depth+1) value
+  Pattern.Product xs -> "[" ++ List.intercalate ", " (map (renderTerm depth) xs) ++ "]"
 
 unique :: Ord a => [a] -> [a]
 unique = Set.toAscList . Set.fromList
@@ -203,31 +205,43 @@ empty = TableRelation Tables.empty
 identity :: Relation
 identity = TableRelation Tables.identity
 
--- | Source-like rendering. An infinite diagonal background is shown explicitly
--- as one symbolic identity rule plus finite exceptional input rows (including
--- holes). This is not a serialization or a new accepted parser syntax.
+-- | Reusable source for closed values in the first-order fragment. Cofinite
+-- tables use eager domain exclusion and overlay; guards use attached clauses.
+-- Session logical values still require their joint context (see renderOutcome).
 renderValue :: Value -> String
-renderValue value = case value of
+renderValue = renderValueAt 0
+
+renderValueAt :: Int -> Value -> String
+renderValueAt depth value = case value of
   Boolean True -> "true"
   Boolean False -> "false"
   Integer number -> show number
-  Text text -> show text
-  Tag (Core.TagId uuid) -> "<tag " ++ UUID.toString uuid ++ ">"
-  Tuple elements -> "[" ++ List.intercalate ", " (map renderValue elements) ++ "]"
+  Text text -> "\"" ++ concatMap escape text ++ "\""
+  Tag (Core.TagId uuid) -> "tag \"" ++ UUID.toString uuid ++ "\""
+  Tuple elements -> "[" ++ List.intercalate ", " (map (renderValueAt depth) elements) ++ "]"
   Logical identifier -> "?v" ++ show identifier ++ " (unrestricted)"
   RelationValue (Guarded rules) -> "{ " ++ List.intercalate "; "
-    [renderTerm input ++ " => " ++ renderTerm output ++ " where " ++ List.intercalate ", "
-      ["outside(" ++ renderValue (RelationValue relation) ++ ", " ++ renderTerm argument ++ ")" | (relation,argument) <- guards]
+    [renderTerm depth input ++ " => " ++ renderTerm depth output ++ (if null guards then "" else " where " ++ List.intercalate ", "
+      ["outside(" ++ renderValueAt (depth+1) (RelationValue relation) ++ ", " ++ renderTerm depth argument ++ ")" | (relation,argument) <- guards])
     | GuardedRule input output guards <- rules] ++ " }"
-  RelationValue (Rules rules) -> "{ " ++ List.intercalate "; " [renderTerm x ++ " => " ++ renderTerm y | r <- rules, let (x, y) = Pattern.sides r] ++ " }"
+  RelationValue (Rules rules) -> "{ " ++ List.intercalate "; " [renderTerm depth x ++ " => " ++ renderTerm depth y | r <- rules, let (x, y) = Pattern.sides r] ++ " }"
   RelationValue (TableRelation (Table False table)) | Map.null table -> "{}"
   RelationValue (TableRelation (Table False table)) -> "{ " ++ List.intercalate "; "
-    [renderValue x ++ " => " ++ renderValue y | (x, ys) <- Map.toList table, y <- ys] ++ " }"
+    [renderValueAt (depth+1) x ++ " => " ++ renderValueAt (depth+1) y | (x, ys) <- Map.toList table, y <- ys] ++ " }"
   RelationValue (TableRelation (Table True exceptions))
     | Map.null exceptions -> "{ ?x => ?x }"
-    | otherwise -> "identity with exceptions { " ++ List.intercalate "; "
-        [renderValue x ++ " => outputs [" ++ List.intercalate ", " (map renderValue ys) ++ "]"
-        | (x, ys) <- Map.toList exceptions] ++ " }"
+    | otherwise -> "((unless " ++ renderValueAt depth (RelationValue (TableRelation
+        (Tables.canonical False (Map.map (const [Tuple []]) exceptions))))
+        ++ ") else " ++ renderValueAt depth (RelationValue (TableRelation (Tables.canonical False exceptions))) ++ ")"
+
+  where
+    escape '\"' = "\\\""
+    escape '\\' = "\\\\"
+    escape '\n' = "\\n"
+    escape '\r' = "\\r"
+    escape '\t' = "\\t"
+    escape character | Char.isControl character || Char.generalCategory character == Char.Surrogate = "\\u{" ++ Numeric.showHex (Char.ord character) "}"
+                     | otherwise = [character]
 
 -- | Render an evaluator diagnostic with the same source coordinates as parsing.
 renderError :: EvaluationError -> String

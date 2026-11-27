@@ -1,0 +1,1 @@
+x=free y=free pair=[x,y] where x != y main=pair

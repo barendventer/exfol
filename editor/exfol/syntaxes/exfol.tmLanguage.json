@@ -14,7 +14,7 @@
       "patterns": [
         {
           "name": "constant.character.escape.exfol",
-          "match": "\\\\[\"\\\\nrt]"
+          "match": "\\\\[\"\\\\nrt]|\\\\u\\{[0-9a-fA-F]{1,6}\\}"
         },
         {
           "name": "invalid.illegal.escape.exfol",
@@ -36,7 +36,7 @@
     },
     {
       "name": "keyword.operator.word.exfol",
-      "match": "\\b(?:if|unless|then|else|converse)\\b"
+      "match": "\\b(?:if|unless|then|else|converse|where|outside|tag)\\b"
     },
     {
       "name": "invalid.illegal.unsupported.exfol",
@@ -56,7 +56,7 @@
     },
     {
       "name": "keyword.operator.association.exfol",
-      "match": "==|=>|="
+      "match": "!=|==|=>|="
     },
     {
       "name": "punctuation.separator.exfol",

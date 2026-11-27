@@ -10,6 +10,7 @@ extra-source-files:
   test/integration/*.stderr
   test/higher-order/*.exfol
   test/higher-order/*.stdout
+  test/round-trip/*.exfol
 
 common warnings
   default-language: Haskell2010
@@ -139,3 +140,12 @@ test-suite resumption-tests
   hs-source-dirs: test
   main-is: Resumption.hs
   build-depends: hspec >=2.11 && <3, base >=4.17 && <5, exfol
+
+-- Required invariant: active failures expose missing reusable source encodings.
+test-suite round-trip-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: RoundTrip.hs
+  build-tool-depends: exfol:exfol
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, directory >=1.3 && <1.4, process >=1.6 && <1.7

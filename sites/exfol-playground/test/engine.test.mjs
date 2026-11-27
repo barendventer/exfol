@@ -23,7 +23,7 @@ test('required source bindings reject stopped computations',()=>{const r=inspect
 test('literal assertions compare representations',()=>{const r=inspect('assert true == false','true');assert.equal(r.kind,'error');assert.match(r.output,/representations differ/);});
 test('parse errors preserve source locations',()=>{const r=inspect('broken = {','true');assert.equal(r.kind,'error');assert.match(r.output,/playground.exfol/);});
 test('lookup rejects nonrelations',()=>{const r=inspect('','5(1)');assert.equal(r.kind,'error');assert.match(r.output,/Expected a relation/);});
-test('Unicode and control characters round-trip JSON',()=>{const r=inspect('','"λ 😀 \\n"');assert.equal(r.kind,'complete');assert.match(r.values[0].display,/\\955 \\128512/);});
+test('Unicode and control characters round-trip JSON',()=>{const r=inspect('','"λ 😀 \\n"');assert.equal(r.kind,'complete');assert.match(r.values[0].display,/λ 😀/);});
 test('fresh identities are distinct and have UUIDv4 bits',()=>{const r=inspect('a = new\nb = new\nassert a == a','[a,b]');assert.equal(r.kind,'complete');const ids=[...r.values[0].display.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g)].map(m=>m[0]);assert.equal(ids.length,2);assert.notEqual(ids[0],ids[1]);});
 test('source limits are host errors, never fabricated failure',()=>assert.throws(()=>inspect(' '.repeat(32769),'true'),/Source limit/));
 test('sessions do not share logical allocation counters',()=>assert.equal(inspect(source,'x').values[0].display,inspect(source,'x').values[0].display));
@@ -201,14 +201,14 @@ test('symbolic overlay keeps domain precedence', () => {
 });
 test('symbolic exclusion retains unresolved absence and complete scope', () => {
   const source = examples.find(example => example.id === 'symbolic-domains').source;
-  const result = inspect(source,'outside(unknown)');
+  const result = inspect(source,'outsidePrimary(unknown)');
   assert.equal(result.kind,'incomplete');
   assert.match(result.residuals[0].computation,/OutsideComputation/);
   assert.match(result.residuals[0].context,/v0/);
 });
 test('eliminated guard records do not manufacture results', () => {
   const source = examples.find(example => example.id === 'symbolic-domains').source;
-  const result = inspect(source,'outside([1,1])');
+  const result = inspect(source,'outsidePrimary([1,1])');
   assert.equal(result.kind,'failure');
   assert.deepEqual(result.values,[]);
   assert.ok(result.eliminated.length > 0);
@@ -250,4 +250,25 @@ test('anonymous association parameters do not accidentally share', () => {
   const result = inspect('f={[free,free]=>true}','f([1,2])');
   assert.equal(result.kind,'complete');
   assert.equal(result.values[0].display,'true');
+});
+
+test('attached constraints and reusable source retain restrictions',()=>{
+  const original=inspect('x=free where x!=0','x');
+  assert.equal(original.kind,'constrained');assert.equal(typeof original.source,'string');
+  const rebuilt=inspect(`main=${original.source}`,'main');
+  assert.equal(rebuilt.kind,'constrained');assert.match(rebuilt.constrained[0].constraints,/!= 0/);
+  assert.equal(inspect(`main=${original.source}`,'{0=>true}(main)').kind,'failure');
+  assert.equal(inspect(`main=${original.source}`,'{1=>true}(main)').existence,'certainly nonempty');
+  assert.equal(inspect(`main=${rebuilt.source}`,'main').source,rebuilt.source);
+});
+test('source refuses stopped work and preserves restored tags',()=>{
+  assert.equal(inspect('x=free','x(1)').source,null);
+  const original=inspect('x=new','[x,x]');
+  const rebuilt=inspect('',original.source);
+  assert.equal(rebuilt.kind,'complete');assert.equal(rebuilt.values[0].display,original.values[0].display);
+});
+
+test('nested exclusion relations cannot silently capture or rebind outer parameters',()=>{
+  const result=inspect('f={?x=>?x where outside({1=>?x},?x)}','f');
+  assert.equal(result.kind,'error');assert.match(result.output,/symbolic captures/);
 });

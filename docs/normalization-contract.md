@@ -94,6 +94,16 @@ joint context with preserved scope and nominal identity. Cache unproven results
 as provisional, allowing reconsideration with a newer implementation. This does
 not promise cross-version validity for implementation-specific proof artifacts.
 
+## Serialization round trips
+
+Value serialization separately requires meaning preservation and an idempotent
+canonical scoped reconstruction: for `N = read ∘ show`, require `N(v) ≅ v` and
+`N(N(v)) = N(v)`. This includes functions/relations and higher-order results.
+Attached association-local `where` clauses implement the first-order source form.
+These laws concern a stable, faithful serialization form, not a complete semantic
+normal form or byte stability across encoding versions. See
+[the source reconstruction contract](inspection-round-trip.md).
+
 ## Validation obligations
 
 When implementation begins, retain regression queries for decisive answers and

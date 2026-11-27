@@ -59,15 +59,15 @@ can be represented by nested finite relations. For example:
 
 ```text
 List {
-  tag = new
+  kindTag = new
   nil = new
   cons = new
   head = new
   tail = new
 }
-nilValue = { List.tag => List.nil }
-one = { List.tag => List.cons; List.head => 2; List.tail => nilValue }
-two = { List.tag => List.cons; List.head => 1; List.tail => one }
+nilValue = { List.kindTag => List.nil }
+one = { List.kindTag => List.cons; List.head => 2; List.tail => nilValue }
+two = { List.kindTag => List.cons; List.head => 1; List.tail => one }
 ```
 
 These values represent the finite lists `[]`, `[2]`, and `[1, 2]`. Distinct tags

@@ -1,0 +1,1 @@
+main = [true, -7, "hello", [], {}, {1 => [false, {}]}]

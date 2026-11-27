@@ -167,6 +167,18 @@ lookupGuarded node relation input = concat <$> traverse lookupRule (Guards.rules
 -- until the remaining input information makes it decidable.
 outside :: Monad m => Syntax.Located a -> Alternative -> Alternative -> Alternative -> Evaluation m [Alternative]
 outside node target input output = case (target,input,output) of
+  (Ready (RelationValue (Rules [rule])),Ready (Tuple [a,b]),Ready result)
+    | Pattern.Product [Pattern.Variable x,Pattern.Variable y] <- fst (Pattern.sides rule), x == y ->
+        Contexts.constrain False a b result
+  (Ready (RelationValue (TableRelation (Table background rows))),Ready value,Ready result)
+    | Values.hasLogical value -> if background
+      then concat <$> traverse (\key -> Contexts.constrain True value key result)
+        [key | (key,outputs) <- Map.toList rows,null outputs]
+      else do
+        excluded <- Contexts.excludeKeys (Map.keys rows) value
+        concat <$> traverse (\branch -> Contexts.withOperands [branch,Ready result] $ \operands -> case operands of
+          [Ready _,outputValue] -> pure [outputValue]
+          _ -> pure [pending work operands]) excluded
   (Ready (RelationValue relation),Ready value,Ready result) -> case Guards.outsideKnown relation value of
     Just True -> pure [Ready result]
     Just False -> do
