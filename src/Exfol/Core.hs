@@ -29,7 +29,7 @@ module Exfol.Core
   , isExplicitlyInconsistent
   ) where
 
-import qualified Data.UUID as UUID
+import qualified Data.UUID.Types as UUID
 import qualified Data.Set as Set
 import qualified Numeric.Natural as Natural
 

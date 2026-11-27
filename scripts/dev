@@ -17,16 +17,21 @@ Usage: ./scripts/dev TASK [arguments...]
   docs     Generate Haddock documentation
   repl     Open GHCi for the library
   parse    Parse an Exfol source file (no evaluation)
+  inspect  Inspect FILE EXPRESSION, including stopped computations
   verify   Check FILE definitions and assertions (no exit binding needed)
   eval     Evaluate FILE and print EXIT_NAME (default: main)
   editor   Open pinned VS Code with Haskell, Nix, and Codex extensions
+  playground-build  Build and test the browser playground with pinned tools
+  playground-serve  Serve the built playground at http://localhost:4173
   lock     Generate/update lock metadata for the pinned inputs
 HELP
     exit 0 ;;
+  playground-build) exec nix shell "path:$project_root#browser-toolchain" --command bash "$project_root/scripts/build-playground" "$@" ;;
+  playground-serve) exec nix shell "path:$project_root#browser-toolchain" --command node "$project_root/sites/exfol-playground/serve.mjs" "$@" ;;
   lock) exec nix flake lock "path:$project_root" "$@" ;;
   check) exec nix flake check "path:$project_root" "$@" ;;
   shell) exec nix develop "path:$project_root" "$@" ;;
-  build|test|doctest|docs|repl|parse|verify|eval|editor) ;;
+  build|test|doctest|docs|repl|parse|inspect|verify|eval|editor) ;;
   *) printf 'Unknown task: %s\nRun ./scripts/dev help\n' "$task" >&2; exit 2 ;;
 esac
 if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
@@ -39,8 +44,9 @@ fi
 case "$task" in
   build) exec cabal build all --offline "$@" ;;
   test) exec cabal test all --offline --test-show-details=direct "$@" ;;
-  doctest) exec doctest -isrc src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Fresh.hs "$@" ;;
+  doctest) exec doctest -isrc src/Exfol/Constraint.hs src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Fresh.hs "$@" ;;
   docs) exec cabal haddock all --offline "$@" ;;
+  inspect) exec cabal run exe:exfol --offline -- inspect "$@" ;;
   verify) exec cabal run exe:exfol --offline -- check "$@" ;;
   eval) exec cabal run exe:exfol --offline -- eval "$@" ;;
   parse) exec cabal run exe:exfol --offline -- parse "$@" ;;

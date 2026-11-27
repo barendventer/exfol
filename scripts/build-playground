@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Run through ./scripts/dev playground-build so compiler and Node are pinned.
+set -euo pipefail
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$project_root/browser"
+: "${CABAL_DIR:=${XDG_CACHE_HOME:-$HOME/.cache}/exfol/wasm-cabal}"
+export CABAL_DIR
+if [[ ! -f "$CABAL_DIR/packages/hackage.haskell.org/01-index.tar" ]]; then
+  wasm32-wasi-cabal update
+fi
+wasm32-wasi-cabal build exe:exfol-browser
+browser_binary="$(wasm32-wasi-cabal list-bin exe:exfol-browser)"
+cd "$project_root/sites/exfol-playground"
+mkdir -p dist
+cp "$browser_binary" dist/exfol.wasm
+# This is an independently saved Site source snapshot, not a forked interpreter.
+mkdir -p engine/browser/app engine/browser/cbits engine/src/Exfol/Fresh
+cp "$project_root/browser/app/Main.hs" engine/browser/app/
+cp "$project_root/browser/cbits/random.c" engine/browser/cbits/
+cp "$project_root/browser/"{exfol-browser.cabal,cabal.project,cabal.project.freeze} engine/browser/
+for module in Constraint Core Syntax Parser Pattern Evaluator; do
+  cp "$project_root/src/Exfol/$module.hs" engine/src/Exfol/
+done
+cp "$project_root/src/Exfol/Fresh/Source.hs" engine/src/Exfol/Fresh/
+cp "$project_root/flake.lock" engine/flake.lock
+cp "$project_root/browser/toolchain.nix" engine/flake.nix
+# Avoid changing dependency inputs while npm is running.
+npm ci --ignore-scripts
+npm run build
+node test/engine.test.mjs

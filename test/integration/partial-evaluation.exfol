@@ -1,0 +1,22 @@
+# Parameters bind inside associations. Calling free gives us an unrestricted
+# symbolic value that can be passed to other relations using the binding unknown.
+free = { 0 => ?x }
+unknown = free(0)
+
+cond = {
+  [true, ?chosen, ?unused] => ?chosen;
+  [false, ?unused, ?chosen] => ?chosen
+}
+
+# Partial evaluation preserves the selected value's unresolved component.
+partial = cond([true, [5, unknown], 0])
+assert partial == [5, unknown]
+
+# The unused value is unrestricted, but cannot affect this result or membership.
+irrelevant = cond([true, 5, unknown])
+assert irrelevant == 5
+assert cond([false, unknown, 5]) == 5
+
+# Inspect cond([unknown, 5, 9]) separately: the selector is undetermined, so
+# neither branch may be accepted as an unconditional successful result.
+main = [partial, irrelevant]

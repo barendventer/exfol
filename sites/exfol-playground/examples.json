@@ -1,0 +1,121 @@
+[
+  {
+    "id": "residuals",
+    "title": "Symbolic results & stopped work",
+    "description": "A free output is a successful value. A lookup that depends on it may stop. The mixed query has a known result alongside unresolved work.",
+    "source": "# Successful symbolic values and unresolved lookups.\nfree = { 0 => ?x }\nx = free(0)\naccept = { 1 => true }\nchoices = { 0 => 1; 0 => ?other }\n",
+    "queries": [
+      "x",
+      "accept(1)",
+      "accept(2)",
+      "accept(x)",
+      "accept(choices(0))"
+    ]
+  },
+  {
+    "id": "partial-evaluation",
+    "title": "Partial evaluation & unused arguments",
+    "description": "A selected branch can preserve a free variable or discard it entirely. An unknown selector still leaves residual work.",
+    "source": "# Parameters bind inside associations. Calling free gives us an unrestricted\n# symbolic value that can be passed to other relations using the binding unknown.\nfree = { 0 => ?x }\nunknown = free(0)\n\ncond = {\n  [true, ?chosen, ?unused] => ?chosen;\n  [false, ?unused, ?chosen] => ?chosen\n}\n\n# Partial evaluation preserves the selected value's unresolved component.\npartial = cond([true, [5, unknown], 0])\nassert partial == [5, unknown]\n\n# The unused value is unrestricted, but cannot affect this result or membership.\nirrelevant = cond([true, 5, unknown])\nassert irrelevant == 5\nassert cond([false, unknown, 5]) == 5\n\n# Inspect cond([unknown, 5, 9]) separately: the selector is undetermined, so\n# neither branch may be accepted as an unconditional successful result.\nmain = [partial, irrelevant]\n",
+    "queries": [
+      "cond([true, [5, unknown], 0])",
+      "cond([true, 5, unknown])",
+      "cond([false, unknown, 5])",
+      "cond([unknown, 5, 9])"
+    ]
+  },
+  {
+    "id": "equality-relation",
+    "title": "Equality as a relation",
+    "description": "Eq returns yes for successful equality. Shared unknowns can already agree; a required refinement remains residual. Unequal inputs fail.",
+    "source": "# Equality as success/failure, returning a relation rather than literal true.\nyes = { ?value => ?value }\neq = { [?x, ?x] => yes }\n\nfree = { 0 => ?x }\nunknown = free(0)\nassert eq([5, 5]) == yes\nassert empty eq([3, 5])\nassert eq([unknown, unknown]) == yes\n\n# Both occurrences refer to the same unknown. Equality infers unknown = [unknown],\n# which no finite value can satisfy; the occurs check proves there are no outputs.\nassert empty eq([unknown, [unknown]])\n\nassert eq([[1, 2], [1, 2]]) == yes\n\n# Inspect eq([5, 6]): failure, rather than a returned false/empty value.\n# Inspect eq([unknown, 5]): residual equality, not a guessed assignment.\nmain = eq([5, 5])\n",
+    "queries": [
+      "eq([5, 5])",
+      "eq([unknown, unknown])",
+      "eq([unknown, [unknown]])",
+      "eq([unknown, 5])",
+      "eq([5, 6])"
+    ]
+  },
+  {
+    "id": "structural-solver",
+    "title": "Structural solver",
+    "description": "Reject impossible finite equalities without assigning unknowns.",
+    "source": "# Variables range over finite values. No finite x can equal [x].\nfree = { 0 => ?x }\nunknown = free(0)\nsame = { [?a, ?a] => true }\n\nassert same([unknown, unknown]) == true\nassert empty same([unknown, [unknown]])\n\n# Eliminating an impossible branch leaves the other branch available.\nwithFallback = { [?a, ?a] => 1; ?anything => 2 }\nassert withFallback([unknown, [unknown]]) == 2\nmain = withFallback([unknown, [unknown]])\n\n# Inspect same([unknown, 5]) to see a satisfiable but still pending refinement.\n# Existence of an assignment does not prove membership for every assignment.\n",
+    "queries": [
+      "same([unknown, unknown])",
+      "same([unknown, [unknown]])",
+      "withFallback([unknown, [unknown]])",
+      "same([unknown, 5])"
+    ]
+  },
+  {
+    "id": "booleans",
+    "title": "Boolean relations",
+    "description": "Compose boolean relations and inspect the resulting association tables.",
+    "source": "# Composition constructs a new relation.\nnegate = { true => false; false => true }\ndouble = negate then negate\nmain = double(true)\nassert double == { true => true; false => false }\n",
+    "queries": [
+      "negate",
+      "negate(true)",
+      "double",
+      "double(false)"
+    ]
+  },
+  {
+    "id": "assertions",
+    "title": "Representation assertions",
+    "description": "Check literal equality assertions. Edit an expected value to see a located diagnostic.",
+    "source": "# Source-level regression checks. Run ./scripts/dev verify examples/assertions.exfol\nnot = { true => false; false => true }\nyes = { ?x => ?x }\nempty no\nassert not(true) == false\nassert not then not == { true => true; false => false }\nassert not else no == not\nassert not then yes == not\nassert converse (converse not) == not\nassert ({ 1 => 2 } then { 3 => 4 }) == {}\n\nchoices = { \"a\" => 1; \"a\" => 2 }\nassert choices(\"a\") == ({ \"a\" => 2; \"a\" => 1 })(\"a\")\nassert { 1 => {} } == { 1 => {} }\nassert { ?x => [?x, ?x] } == { ?renamed => [?renamed, ?renamed] }\n\nTags { original = new; alias = original; assert original == alias }\nResults { value = not(false); assert value == true }\nmain = \"assertions passed\"\n",
+    "queries": [
+      "main",
+      "yes",
+      "not then not"
+    ]
+  },
+  {
+    "id": "overlay",
+    "title": "Overlay & failure",
+    "description": "Else keeps the left relation\u2019s behavior wherever it is defined; then performs relational composition.",
+    "source": "first = { 1 => \"left\" }\nsecond = { 1 => \"shadowed\"; 2 => \"fallback\" }\ncombined = first else second\n",
+    "queries": [
+      "combined",
+      "combined(1)",
+      "combined(2)",
+      "combined(3)"
+    ]
+  },
+  {
+    "id": "converse",
+    "title": "Converse & multiple results",
+    "description": "Reversing a relation may produce several outputs for the same input.",
+    "source": "forward = { 1 => \"same\"; 2 => \"same\"; 3 => \"other\" }\nbackward = converse forward\n",
+    "queries": [
+      "backward",
+      "backward(\"same\")",
+      "backward(\"missing\")"
+    ]
+  },
+  {
+    "id": "fresh",
+    "title": "Fresh tags & modules",
+    "description": "New allocates distinct UUIDv4 tags using browser cryptographic entropy. Aliases retain identity. Each run starts a fresh session.",
+    "source": "Maybe {\n  some = new\n  none = new\n}\nalias = Maybe.some\nassert alias == Maybe.some\n",
+    "queries": [
+      "[Maybe.some, Maybe.none]",
+      "alias"
+    ]
+  },
+  {
+    "id": "guards",
+    "title": "Success as a predicate",
+    "description": "If tests domain membership and returns the unchanged input, even when the original result is false.",
+    "source": "predicate = { 1 => false }\npositive = if predicate\nnegative = unless predicate\nempty no\n",
+    "queries": [
+      "predicate(1)",
+      "positive(1)",
+      "negative(2)",
+      "no",
+      "{}"
+    ]
+  }
+]

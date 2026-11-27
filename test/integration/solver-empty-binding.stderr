@@ -1,0 +1,2 @@
+test/integration/solver-empty-binding.exfol:4:8:
+Definition has no result (lookup outside the domain)

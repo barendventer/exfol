@@ -4,3 +4,11 @@
 /.direnv/
 *.hi
 *.o
+
+/browser/dist-newstyle/
+/sites/*/node_modules/
+/sites/*/.sites-checkout/
+/sites/*/.sites-runtime/
+/sites/*/engine/browser/dist-newstyle/
+/sites/*/dist/
+/sites/*/engine/

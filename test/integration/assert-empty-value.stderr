@@ -1,0 +1,4 @@
+assert-empty-value.exfol:1:1
+Emptiness assertion failed
+returned empty relation is still a value
+outputs: [{}]

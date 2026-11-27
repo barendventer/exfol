@@ -14,8 +14,9 @@ tooling expectations. The source-located parser and example fixtures are impleme
 the general residual-constraint solver remains planned. A finite/cofinite evaluator implements eager relation operations
 and named exits, with injectable UUID allocation for `new`. First-order symbolic
 matching, eager composition, reversal, positive guards, and output-only results
-are implemented through a separate scope-safe rule kernel. Symbolic exclusions,
-residual computations, and general constraint solving remain planned; see
+are implemented through a separate scope-safe rule kernel. Residual inspection
+preserves stopped computations; symbolic exclusions, refinement/resumption, and
+general constraint solving remain planned. See
 [evaluation support](evaluation.md). See the parser contract in
 [syntax and examples](syntax-and-examples.md).
 
@@ -25,6 +26,15 @@ Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
 
+## Browser tooling foundation (implemented)
+
+A mobile CodeMirror playground compiles the shared parser/evaluator to WebAssembly
+and exposes strict checking and residual-aware inspection. It provides lexical
+highlighting/completion, located diagnostics, local drafts, and source download.
+This is editor infrastructure, not additional solver power or an implemented LSP.
+The optional pinned browser toolchain and reproducible commands are documented in
+[the playground guide](../sites/exfol-playground/README.md).
+
 ## Immediate priorities
 
 The numbered sections below organize the design milestones; the current execution
@@ -32,10 +42,12 @@ order is:
 
 1. **Equality assertions — first pass complete.** `assert left == right` checks
    supported equalities in Exfol integration programs. The CLI can check files
-   without an exit binding. Disproved and unproved assertions are distinct errors;
-   broader symbolic equality remains incremental work. See milestone 3a.
-2. **Residual constraints and resumable solving.** Preserve unresolved expressions,
-   scope, and constraints; extend symbolic overlay and negation without guessing.
+   without an exit binding. `assert empty expr` also checks proved absence of
+   outputs without defining a name. Bare assertions compare stored representations;
+   semantic partial equalities and their strict/permissive source assertion forms
+   are separate follow-up work. See milestone 3a.
+2. **Residual constraints and resumable solving.** Implement the smaller objectives
+   below, preserving scope and meaning before adding solver power.
 3. **Higher-order closure.** Support relation-valued association inputs/outputs,
    parameterized application, and lexical captures; satisfy the active acceptance
    tests without excluding admitted value families.
@@ -57,6 +69,160 @@ Inductive data support is important to Exfol's usefulness and is an immediate
 experimental objective, not merely a speculative extension. These priorities may
 share implementation work. Equality assertions are available without waiting for
 completion of the general symbolic solver; residual constraints are next.
+
+## Priority 2: smaller objectives
+
+Solver-interrogation primitives such as `isFree` are deferred. Focus on relational
+construction, composition, application, and inspectable results. The internal
+constraint machinery below still supports those operations; it does not require
+introducing programmer-facing solver predicates at this stage.
+
+### 2a. Define the residual-result contract (implemented first pass)
+
+- Distinguish proved failure, successful concrete/constrained results, and an
+  undetermined computation. An unconstrained output variable is already a valid
+  symbolic result, not necessarily a stopped computation.
+- Specify an inspectable residual description containing the unresolved operation,
+  its operands, and the shared logical context. Attach the stopping reason and
+  source information as separate nonsemantic diagnostics.
+- Keep domain membership and solution existence distinct from representation
+  equality. Library residual comparisons compare stored representations; source
+  assertions still require completed operands. Neither infers that a residual
+  lookup succeeds or fails.
+
+Completion: documented result examples and acceptance tests distinguish all
+outcomes without choosing branches or accepting unproved required checks.
+
+Implemented: opaque completed/incomplete outcomes, separate existence status,
+resolved-operand residual descriptions with unrestricted shared-session contexts,
+nonsemantic diagnostics, library inspection/comparison APIs, and CLI inspection.
+Strict source bindings remain strict. See [the contract and limits](residual-results.md).
+
+### 2b. Introduce scope-safe shared constraint contexts (foundation implemented)
+
+- Preserve logical identity across tuples, alternatives, captured values, and
+  successive evaluation calls. Freshen rule-local variables on instantiation.
+- Support equality, conjunction, disjunction, and explicit inconsistent/unrestricted
+  contexts. Preserve correlations instead of independent variable candidate sets.
+- Encapsulate construction, substitution, and context combination; validate scope
+  rather than relying on the unchecked Core constructors. Establish the policy
+  for moving values between independent sessions.
+
+Completion: scope, aliasing, capture-avoidance, and correlated-alternative tests
+pass; equivalent binder renamings do not alter the represented constraints.
+
+Implemented foundation: `Exfol.Constraint` provides scoped variables, tuple/atom
+terms, equality, conjunction, disjunction, unrestricted/inconsistent formulas,
+simultaneous substitution, sealed bundles, and capture-avoiding whole-context
+import. Inspection numbers binders canonically by first occurrence. Hspec tests
+cover sharing, independent imports, destination capture avoidance, constraint-only
+variables, correlated alternatives, alpha renaming, and cyclic substitutions.
+The evaluator's allocation supply now uses this scoped machinery instead of an
+independently maintained next-ID counter.
+
+Execution remains deliberately narrower than the representation: evaluator
+contexts are still unrestricted; conditional lookups retain stopped work rather
+than installing refinements. Integration of nontrivial contexts with lookup belongs
+to 2c/2d. Lexical symbolic captures remain unsupported until higher-order closure.
+These are not claims of completed general context-aware evaluation.
+
+Transfer policy: a constraint bundle is a sealed scope. Import its complete joint
+formula and roots into a destination builder to freshen variables; import once
+and share the resulting terms when aliases must remain aliases. Independent
+imports are independent copies. Raw evaluator values and inspection IDs are
+session-local and must not be merged or compared across independently evaluated
+sessions. There is no checked evaluator-value transfer API yet; it must import
+all associated constraints and retain nominal tags before that boundary opens.
+
+### 2c. Extract a small terminating constraint simplifier (first pass implemented)
+
+- Reuse first-order unification for structural equalities and propagate its
+  substitutions through the shared context. Simplify finite alternatives and
+  explicit contradictions without discarding unresolved obligations.
+- Return proved inconsistent, proved satisfiable, or undetermined with residual
+  constraints. Record a termination argument for every simplification rule.
+- Keep explanations outside the semantic context. An unchanged residual is a
+  legitimate fixed point, not a reason to retry indefinitely.
+
+Completion: concrete cases agree with the current evaluator; unsupported cases
+retain their meaning and stop. Do not promise a complete constraint normal form.
+
+Implemented: `Constraint.simplifyWith` shares the occurs-checked first-order
+unifier with rule composition/matching, propagates substitutions through joint
+roots, distributes finite alternatives, removes contradictions, and preserves
+unknown atom equalities. Results distinguish existence from branch discharge.
+Tests include finite reference enumeration and stable residual simplification.
+See [the solver contract and termination argument](constraint-solver.md).
+
+The evaluator now removes conditional matches proved inconsistent, including
+finite occurs-check contradictions. Satisfiable refinements still remain pending;
+branch-local constrained results and session refinement belong to 2d. The
+[structural solver demo](../examples/structural-solver.exfol) shows this boundary.
+External solver adapters may consume later residuals without defining Exfol's
+semantics; no external solver dependency is needed for this first pass.
+
+### 2d. Resume lookup on symbolic inputs (limited structural specialization implemented)
+
+Implemented ahead of the general solver: universally matching structural rules
+can return values containing caller variables or prove unused arguments irrelevant.
+Known mismatches disappear; conditional rules remain stopped lookups. See
+[the demo](../examples/partial-evaluation.exfol). Impossible conditional matches are also removed by the 2c simplifier. Joint
+refinements, general evaluator constraint stores, and resumption remain pending;
+this does not complete 2d.
+
+- Match relation rules against constrained inputs, combining each branch's
+  constraints with the caller's context. Preserve correlations and output-only
+  parameters; eliminate only branches proved inconsistent.
+- Return conditional results where success remains undetermined. Keep actual
+  empty relation values distinct from absent lookup results.
+- Apply the existing required-binding policy when nonemptiness is unproved;
+  expose residuals through inspection/evaluation APIs without silently accepting
+  the binding or treating them as failure.
+
+Completion: symbolic lookup produces concrete answers, proved failure, or a
+faithful residual, with regression tests for repeated variables and alternatives.
+
+### 2e. Represent domain exclusions and symbolic control flow
+
+- Give `OutsideDomain` exact semantics over already constructed relations. Retain
+  unresolved exclusions as constraints; support decidable finite cases first.
+- Construct symbolic `else` by constraining right-hand associations to inputs
+  outside the left domain. Express `unless` using the same machinery, and combine
+  symbolic rules with identity exceptions without choosing an unresolved branch.
+- Simplify known membership cases using the terminating kernel. Treat a successful
+  symbolic output as defined only when its branch's existence is established;
+  otherwise preserve the existence condition.
+
+Completion: finite reference tests agree with eager tables; unresolved guards and
+overlays preserve both possibilities with complementary constraints.
+
+### 2f. Add explicit refinement and resumption APIs
+
+- Accept a residual and compatible refinements, invoke the selected solver, and
+  return the remaining context/results. Preserve variable scope across steps.
+- Define how external solvers communicate assignments, residual constraints, and
+  claims. Specify which claims the core checks or explicitly trusts; an external
+  result must not silently become a core proof.
+- Allow fuel-limited or stronger optional solvers without weakening termination
+  of the always-run solver. Do not automatically drive optional solvers to
+  completion or retry an unchanged residual indefinitely.
+
+Completion: a test starts with an unresolved lookup or guard, supplies additional
+information, and resumes to a concrete result or proved failure. Staged and
+one-step solving agree on the cases supported by both.
+
+### 2g. Integrate provenance and end-to-end examples
+
+- Explain where solving stopped and which refinements eliminated branches.
+  Diagnostic metadata and partial-match acknowledgements cannot affect behavior.
+- Add Exfol programs and API integration tests covering residual inspection,
+  refinement, resumption, and an unexpected empty result explained through its
+  eliminated branches. Compare results with provenance enabled and disabled.
+- Keep diagnostic equality procedures and their assertion policies separate from
+  literal equality of residual representations.
+
+Completion: the supported cases are demonstrated end to end, remaining unsupported
+cases have precise diagnostics, and each mandatory pass has a termination argument.
 
 ## 1. Specify the finite relational core
 
@@ -218,39 +384,54 @@ preserves those relations; overlay examples obey input-domain precedence.
 Completion criterion: the demo explains both successful compositions and static
 errors without requiring separately declared value-classifying types.
 
-## 3a. Equality assertions (first pass complete)
+### Equality and concordance demos
 
-Implemented: `assert left == right`, exact concrete/table equality, proof by
-identical alpha-normalized symbolic rules, complete alternative-set comparison,
-located disproved/unproved diagnostics, CLI check mode, and integration examples.
-See [support and limits](evaluation.md#equality-assertions). The following requirements
-remain the contract when extending the supported fragment:
+- The standalone `eq` demo returns the closed `yes` relation on successful repeated
+  parameter matching. See [the executable example](../examples/equality-relation.exfol).
+- Satisfy the active `pointwise-agreement` acceptance fixture and query tests:
+  `agreeAt([f, g, x])` returns `yes` for agreeing single-valued outputs and fails
+  when either lookup fails or the values differ. Rule-body calls remain planned.
+- Extend this to the unsupplied-input `concordant` proposal: refine the joint solution
+  space for its input and retain unrestricted, constrained, inconsistent, or
+  unresolved results. Do not turn this into implicit universal quantification or
+  reduce it to a Boolean existence test that loses the inferred constraints.
+- Demonstrate restrictions to shared inputs and matching output alternatives.
+  Neither common-domain agreement nor one equal output pair establishes equality
+  of the original relations. Genuine relational equality remains a separate task.
+- Preserve mandatory termination and residual obligations when refinement stops.
+  See [the proposal and boundaries](requirements.md#concordance-proposal).
 
-- Preserve declaration syntax `assert left == right`, with optional semicolons
-  and ordinary expression precedence on either side.
-- Assertions check an existing equality rather than add a constraint or choose
-  substitutions that make it true. Checks involving unresolved variables quantify
-  over all assignments admitted by their shared context; preserve this behavior
-  when residual constraints are added, rather than testing existential satisfiability.
-- Define equality for supported values: literal equality, nominal identity for
-  fresh tags, alpha-equivalence for bound parameters, and extensional equality for
-  relations. Structural AST equality or matching hashes alone cannot establish
-  arbitrary relational equality. Implement a terminating supported fragment first.
-- Relate `empty name = expr` to checking equality with the empty relation, while
-  preserving its declaration role. Keep failed lookup distinct from a successfully
-  returned empty relation; specify how failed assertion operands are diagnosed.
-- Report unequal terms with useful differences or a distinguishing association
-  where available. Report unsupported/undetermined comparisons as unproved
-  assertions, not successes. Provenance may enrich diagnostics without changing
-  equality or acceptance. Every assertion check must terminate.
-- Use assertions in example programs to state relational laws, expected results,
-  and alpha-equivalence cases as their supporting operations are implemented.
-  Include false assertions and unsupported comparisons as diagnostic tests.
+## 3a. Equality and output-emptiness assertions (first passes implemented)
 
-Completion criterion: source programs can check supported equalities without
-altering the terms or refining their solution spaces, and false or unproved
-assertions receive terminating diagnostics. Assertion syntax, variable semantics,
-and supported equality decisions are documented.
+Implemented: `assert left == right` compares stored representations, complete
+alternative-set comparison, located mismatch diagnostics, CLI check mode, and
+integration examples. Eager construction and alpha-normalization precede the
+literal comparison. Bare assertions do not invoke semantic equality procedures.
+See [support and limits](evaluation.md#equality-assertions).
+
+- Preserve literal symbolic-expression comparison as the meaning of bare assert.
+  Different representations fail without claiming different denotations.
+- Extend diagnostic partial equality procedures separately. Each states its
+  interpretation and returns true, false, or unprovable with useful explanations.
+  The current library API supplies one conservative procedure and strict/permissive
+  acceptance policies; structural
+  differences alone must not be presented as semantic inequality by that API.
+- Add source assertion forms selecting a diagnostic equality and a strict or
+  permissive policy. Strict accepts only true; permissive also accepts unprovable
+  but preserves that status and rejects false. Choose syntax separately.
+- Keep failed lookup distinct from a returned empty relation, and do not select a
+  favorable alternative or substitution to make a required check succeed.
+- Keep equality of logical variable representations distinct from comparisons of
+  their possible assignments. Extend semantic comparisons with joint residual
+  constraints as those are implemented, preserving correlations.
+- Test representation differences between behaviorally equivalent symbolic
+  relations, and test strict/permissive handling independently of bare assertions.
+- Every mandatory procedure must terminate. Diagnostic metadata cannot change
+  relation membership or equality of stored values.
+
+Completion criterion for the bare-assert pass: source programs compare their
+constructed values and symbolic representations directly in integration tests.
+General semantic equality and diagnostic assertion syntax remain separate work.
 
 ## 3b. Add unbiased union and relational comprehensions
 
@@ -312,6 +493,10 @@ different parameter spellings cannot affect their canonical identity.
   distinct fresh declarations. Specify persistence and allocation lifetime before
   implementing separate compilation or module instantiation.
 - Define lexical name resolution, shadowing, qualified names, exports, and imports.
+  Implement the [sealed-context module policy](module-boundaries.md): fresh
+  logical contexts at import and explicit re-export boundaries, including diamond
+  dependency paths; preserved sharing within an instance; immutable refinements;
+  repeated-import instance reuse; unchanged nominal tag identity.
 - Distinguish fresh tags, strings, relation values, and explicit binding references.
   Imported exported references retain their meaning without mandatory runtime
   parameter passing between modules.

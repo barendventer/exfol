@@ -69,6 +69,7 @@ repository and enters the pinned Nix shell when needed:
 ./scripts/dev parse examples/booleans.exfol
 ./scripts/dev eval examples/evaluation.exfol
 ./scripts/dev verify examples/assertions.exfol
+./scripts/dev inspect examples/residuals.exfol 'accept(x)'
 ./scripts/dev check
 ./scripts/dev editor
 ```
@@ -134,14 +135,16 @@ cases cover all currently implemented value families in association positions,
 returned relations, singleton associations, extensional finite relation keys,
 and alpha-renamed identity keys. Symbolic relation keys/results, parameterized
 application, captures, and higher-order builders remain failing requirements.
-The six supported suites (core, parser, evaluator, equality, CLI integration,
-and doctests) pass. The equality suite checks both disproved and unproved
-comparisons; integration tests exercise assertions through CLI check and eval modes. The package check fails because of the acceptance suite.
+The seven supported suites (core, parser, evaluator, equality, residual results,
+CLI integration, and doctests) pass. The equality suite separates literal assertion mismatches from unprovable
+semantic comparisons; integration tests exercise assertions through CLI check
+and eval modes. Strict/permissive source forms for diagnostic equalities remain
+planned. The package check fails because of the acceptance suite.
 
 To check the currently implemented fragment separately, run:
 
 ```sh
-cabal test core-tests parser-tests evaluator-tests equality-tests integration-tests documentation --offline --test-show-details=direct
+cabal test core-tests parser-tests evaluator-tests equality-tests residual-tests integration-tests documentation --offline --test-show-details=direct
 ```
 
 The x86_64-linux editor package builds successfully with Nix, including archive
@@ -161,3 +164,17 @@ help/error handling also pass their checks.
 
 Licensing and distribution metadata are not selected yet. `cabal check` reports
 release metadata issues; this repository is a local experiment, not a release.
+
+## Mobile playground
+
+`./scripts/dev playground-build` compiles the shared Haskell parser/evaluator to
+WebAssembly, builds the CodeMirror UI, and runs the browser-engine tests.
+`./scripts/dev playground-serve` serves it at `http://127.0.0.1:4173` for local
+preview. The private Sites deployment provides HTTPS access from other devices
+without leaving this preview server running. See the [playground documentation](../sites/exfol-playground/README.md)
+for the browser adapter, reproducibility, source snapshots, and host limits.
+
+The browser toolchain is an optional flake output; native builds and the regular
+Haskell developer shell do not install it. Browser Cabal dependencies have their
+own freeze file. The `Fresh.Source` capability is platform-independent, while the
+native and browser entry points supply their own cryptographic UUID providers.

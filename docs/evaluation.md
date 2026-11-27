@@ -23,10 +23,14 @@ For use from GHCi or tests, `Exfol.Evaluator` exposes:
 - `evaluateExpression` / `evaluateExpressionWith`: evaluate a parsed expression
   with allocation disabled or with an explicit source and updated environment. They can
   interrogate subsets of the AST without defining an exit in the source file.
+- `evaluateExpressionOutcome` / `evaluateExpressionOutcomeWith`: inspect complete
+  and stopped results without guessing existence; see [residual results](residual-results.md).
 - `inspectValue`: a read-only view of values and association tables, including
   the identity background, complete finite exception rows, and structural symbolic
   rules (`TermView`). Logical result IDs preserve repeated occurrences.
-- `compareValues` and `compareResults`: explicit `ProvenEqual`, `ProvenDifferent`,
+- `equalRepresentations` / `equalResultSets`: exact stored-value comparison used
+  by bare assertions.
+- `compareValues` and `compareResults`: separate diagnostic `ProvenEqual`, `ProvenDifferent`,
   or `Undetermined reason`, rather than representation inequality presented as proof.
 - `renderValue` and `renderError`: display results and located diagnostics.
 
@@ -62,18 +66,46 @@ eager definition-construction stage, rather than deferred relation lookup.
   association may successfully return an empty relation as its output.
 
 Symbolic `else` and `unless`, composition involving both general symbolic rules
-and identity exceptions, lookup with unresolved symbolic inputs, nested symbolic
+and identity exceptions, lookup requiring unresolved input constraints, nested symbolic
 captures, parameterized call expressions inside rules, recursive execution,
 imports/exports, comprehensions, and equality beyond the fragment below remain
-unsupported. These report located errors rather than pretend that no association
-matched. General residual constraints and stopped-computation results are planned;
-this pass returns unrestricted logical variables but does not yet represent every
-undetermined computation as a residual value.
+unsupported in strict source evaluation. These report located errors rather than
+pretend that no association matched. The residual-aware inspection API retains
+stopped lookup and relation operations, but general residual constraints and
+resumption remain planned; see [the exact boundary](residual-results.md).
+
+Structural lookup accepts an argument containing unrestricted logical variables
+when a rule matches under every assignment. Local pattern parameters capture the
+supplied values without assigning the caller's variables. Known mismatches and structurally inconsistent matches remove
+rules; possible matches with unproved equalities remain residual in inspection
+and are rejected by strict evaluation. For example, `cond([true, 5, unknown])`
+returns `5` when its true branch accepts an arbitrary unused third component.
+`cond([unknown, 5, 9])` remains undetermined. This is structural specialization,
+not general constraint solving or lazy evaluation of failing argument expressions.
+Absence from an output alone does not prove irrelevance: a repeated input pattern
+can still constrain that variable and leave membership undetermined.
+See [the executable partial-evaluation demo](../examples/partial-evaluation.exfol).
 
 `examples/parameters.exfol` demonstrates the first-order fragment. The boolean
 example also runs. `examples/symbolic.exfol` and `examples/relations.exfol` remain
 parser fixtures because they use nested symbolic rules or parameterized builders
 outside this fragment.
+
+`examples/equality-relation.exfol` demonstrates a repeated-parameter `eq` relation
+returning `yes` on success. Its symbolic identity definition is already
+canonicalized to the supported identity-table representation, so this example
+does not require general symbolic relation captures or parameterized rule bodies.
+
+## Output-emptiness assertions
+
+`assert empty expr` checks that strict evaluation produces no outputs. It binds
+no name and is useful for negative lookup tests such as `assert empty eq([3, 5])`.
+Successful empty-relation values are still outputs, so `assert empty {}` fails;
+`empty no = {}` instead checks and names that empty relation. Nonempty output
+sets produce a located assertion diagnostic listing outputs. Unsupported or
+unresolved evaluation and ordinary errors remain errors, not evidence of empty
+results. Evaluation uses the existing finite traversal and strict stopping policy;
+no additional search or solver iteration is introduced.
 
 ## Equality assertions
 
@@ -105,33 +137,49 @@ select a favorable pair or require every cross-pair to be equal. Duplicates and
 ordering do not affect that comparison. Explicit `new` operands still allocate
 independently; comparison itself performs no allocation or unification.
 
-The proof boundary is:
+Bare assertions compare the stored representations exactly. Parameter names in
+rules have already been alpha-normalized, tables already remove duplicate
+associations and normalize identity exceptions, and eager composition has already
+constructed its result. These existing construction rules remain; bare assertion
+comparison does not add semantic normalization or interpret symbolic requests.
+Consequently differently spelled bound names can compare equal, but a redundant
+symbolic rule can make representations differ even when both describe the same
+relation. Bare assertions also distinguish different logical IDs without claiming
+the corresponding unknown values must differ. A mismatch reports `Equality
+assertion failed: representations differ`, with source position and operand sets.
+Bare comparison itself has no unprovable outcome; evaluation of an operand may
+still fail with an unsupported-operation diagnostic.
 
-- Scalars, nominal tags, ground tuples, nested ground relations, and canonical
-  finite/cofinite tables compare exactly, including domains and identity holes.
-- Identical normalized symbolic rule sets prove equality, including alpha-renamed
-  parameters. Differing rule syntax does not prove semantic inequality. Redundant
-  rules can therefore make a true equality unproved in this first pass.
-- A symbolic rule set is known nonempty, so comparison to `{}` is disproved.
-  Other comparisons between symbolic and table representations can be unproved.
-- The same logical ID within a shared evaluation session is reflexively equal.
-  Equality involving distinct unknowns or an unknown and a concrete value is
-  generally unproved; the solver does not choose assignments to satisfy it.
-  A definite disagreement in a fixed tuple field can still disprove equality.
+### Diagnostic partial equalities
 
-Logical comparisons are universal over assignments in that shared context, not
-comparisons of independent variable ranges or existential matching. The library
-comparison API requires logical values to come from the same evaluation session;
-IDs from separate runs or unthreaded expression-evaluation branches are unrelated.
-Source assertions establish the shared session automatically.
+The library's `compareValues` / `compareResults` are separate, conservative partial
+semantic comparisons. They return `ProvenEqual`, `ProvenDifferent`, or
+`Undetermined reason`. They compare canonical ground tables exactly and recognize
+identical normalized symbolic rule sets, but do not infer semantic inequality
+from different symbolic rule syntax. For example, a relation and the same relation
+with a redundant symbolic rule differ literally while this diagnostic comparison
+can remain unprovable. Unknowns are not assigned concrete values to make a check
+pass. Same-session reflexivity and definite disagreements in fixed tuple fields
+can still be proved.
 
-Diagnostics distinguish `Equality assertion disproved` from `Equality assertion
-unproved`, include a source position, and display the compared output sets. Both
-are errors under the provisional policy. If evaluating an operand itself uses
-unsupported functionality, its original located diagnostic is retained. Further
-semantic equality rules may expand the supported fragment without changing this
-acceptance policy. Comparisons traverse finite values, tables, and rule syntax;
-result-set comparison makes finitely many such comparisons, so it terminates.
+Logical comparisons in that diagnostic procedure are universal over assignments
+in the shared context, rather than existential matching. Both representation and
+diagnostic APIs require logical IDs from the same evaluation session; identical
+numeric IDs from independent runs do not establish a common variable. Source
+assertions establish the shared session automatically.
+
+The library's `EqualityPolicy` and `applyEqualityPolicy` supply strict
+`RequireProof` and permissive `PermitUnprovable` policies. Both reject false;
+permissive acceptance retains the unprovable status and explanation rather than
+proving equality. The returned `Either` carries the unchanged result: Left rejects,
+Right accepts. Source syntax for selecting different partial equalities and these
+policies is not implemented.
+Mandatory proof obligations such as `empty` retain their existing error policy.
+The bare `assert` declaration does not call these diagnostic procedures.
+
+All implemented comparisons traverse finite values, tables, rule syntax, or finite
+result sets, so they terminate. Additional semantic procedures must establish
+termination independently and state which interpretation they compare.
 
 ## Parameters and scope
 
@@ -154,8 +202,9 @@ These IDs have meaning within an evaluation session, not across independent runs
 environment, even when fresh UUID allocation is disabled. Use it when combining
 results from successive calls. The convenience `evaluateExpression` wrapper does
 not return that state; its results belong to an independent evaluation branch.
-Lookup on these unknowns currently stops with a diagnostic, rather than using
-logical ID inequality as evidence that values cannot match.
+Lookup on these unknowns stops with a residual through the inspection API and
+a diagnostic through strict evaluation. Logical ID inequality is not evidence
+that their possible values cannot match.
 
 Every constructed first-order rule has at least one solution; occurs-check
 failures during composition remove rules. Thus emptiness is decidable in this
@@ -230,3 +279,17 @@ Values contain no recursive definition thunks. Result sizes may still grow.
 Tests include concrete reference comparisons for table operations and symbolic
 composition, plus scope separation, correlations, occurs-check failures,
 output-only variables, and process-level examples.
+
+## Structural solver boundary
+
+The scoped constraint library now simplifies structural equalities and finite
+conjunctions/disjunctions, retaining unknown atom equalities. The evaluator uses
+it conservatively to eliminate impossible conditional matches. It can prove that
+`same([unknown, [unknown]])` has no outputs for
+`same = { [?a, ?a] => true }`, because tuple values are finite. It does not assign
+unknowns when a conditional match merely has some solution.
+
+Run `./scripts/dev eval examples/structural-solver.exfol`, or inspect that example
+with `same([unknown, 5])` to see a still-pending equality. See the
+[solver contract](constraint-solver.md) for existence/completion distinctions,
+termination, and the remaining constrained-result work.

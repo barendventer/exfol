@@ -11,7 +11,8 @@ not standalone source programs.
 ## Parser contract
 
 - Source files contain ordinary definitions, `empty` declarations/assertions,
-  equality assertions (`assert left == right`), and named module blocks. Definitions need no separator; an optional semicolon may
+  equality assertions (`assert left == right`), output-emptiness assertions
+  (`assert empty expr`), and named module blocks. Definitions need no separator; an optional semicolon may
   follow one. `==` separates assertion operands and is not an expression operator.
   Whitespace, including newlines, separates tokens; `#` starts a line
   comment. A bare lookup is an expression, not a file-level declaration.
@@ -77,7 +78,9 @@ empty impossible = { "a" => "b" } then { "c" => "d" }
 ```
 
 `empty no` names the empty relation. `empty name = expr` requires the analyzer to
-prove expr empty. It does not permit arbitrary or possibly empty results.
+prove expr returns the empty relation value. Failed lookup is not that value;
+use `assert empty expr` to check absence of outputs. Neither form accepts an
+unproved obligation.
 
 Reject these definitions:
 
@@ -91,6 +94,23 @@ An unproved assertion receives a terminating diagnostic, not acceptance as prove
 `yes` and `no` are proposed prelude relations, distinct from literal booleans.
 Declare them explicitly as above; the evaluator does not load a prelude.
 
+## Output-emptiness assertions
+
+```text
+yes = { ?value => ?value }
+eq = { [?x, ?x] => yes }
+assert empty eq([3, 5])
+assert empty ({ 1 => 2 } then { 3 => 4 })(1)
+```
+
+`assert empty expr` requires proved absence of successful outputs. It binds no
+name. A successful output of `{}`, `[]`, `false`, or a free variable makes the
+assertion fail; unresolved evaluation or ordinary errors cannot establish
+emptiness. A required operand still uses strict evaluation and never drops
+pending alternatives. Assertions work at file or module scope with an optional
+semicolon. This form tests failure, while `empty name = expr` checks and names
+an actual empty relation value.
+
 ## Equality assertions
 
 ```text
@@ -98,10 +118,13 @@ assert { 1 => 2; 1 => 2 } == { 1 => 2 }
 assert ({ 1 => 2 } then { 3 => 4 }) == {}
 ```
 
-Assertions compare complete nonempty sets of successful operand results. They do
-not bind names, add constraints, or choose a favorable substitution. Disproved
-and unproved comparisons are errors; failed lookup is not a comparable empty
-value. See [the supported proof fragment](evaluation.md#equality-assertions).
+Assertions literally compare complete nonempty sets of successful operand value
+representations. They do not bind names, interpret symbolic requests, invoke a
+semantic prover, or choose substitutions. A representation mismatch is an error;
+failed lookup is not a comparable empty value. Existing eager construction and
+alpha-normalization occur before comparison. Diagnostic partial equalities and
+strict/permissive assertions are separate planned facilities. See
+[equality support](evaluation.md#equality-assertions).
 The `assert` keyword is reserved. Assertions work inside modules and may use an
 optional trailing semicolon. Files containing only assertions can be run through
 `./scripts/dev verify FILE` without a `main` exit.

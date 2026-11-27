@@ -1,0 +1,111 @@
+{-# LANGUAGE ForeignFunctionInterface #-}
+
+-- | Small WASI command adapter. Source, query, and mode arrive in argv/files;
+-- all language behavior comes from the same modules as the native CLI.
+module Main (main) where
+
+import qualified Data.Bits as Bits
+import qualified Data.Char as Char
+import qualified Data.List as List
+import qualified Data.List.NonEmpty as NonEmpty
+import qualified Data.UUID.Types as UUID
+import qualified Data.Word as Word
+import qualified Exfol.Evaluator as Evaluator
+import qualified Exfol.Parser as Parser
+import qualified Exfol.Fresh.Source as Fresh
+import qualified Foreign.C.Types as C
+import qualified Foreign.Marshal.Array as Array
+import Foreign.Ptr (Ptr)
+import qualified System.Environment as Environment
+import qualified System.IO as IO
+
+foreign import ccall unsafe "exfol_random" hostRandom :: Ptr Word.Word8 -> IO C.CInt
+
+-- | One terminating entropy request. Set RFC 4122 UUIDv4 version/variant bits;
+-- the evaluator still verifies that no identity has been reused in the session.
+fresh :: Fresh.Source IO
+fresh = Array.allocaArray 16 $ \buffer -> do
+  status <- hostRandom buffer
+  if status /= 0 then pure (Left "Browser cryptographic entropy unavailable") else do
+    bytes <- Array.peekArray 16 buffer
+    let word = foldl (\a b -> Bits.shiftL a 8 Bits..|. fromIntegral b) 0
+        chunks [] = []
+        chunks xs = let (a, b) = splitAt 4 xs in word a : chunks b
+    pure $ case chunks bytes of
+      [a,b,c,d] -> Right (UUID.fromWords a ((b Bits..&. 0xffff0fff) Bits..|. 0x4000)
+                         ((c Bits..&. 0x3fffffff) Bits..|. 0x80000000) d)
+      _ -> Left "Invalid entropy buffer"
+
+main :: IO ()
+main = do
+  IO.hSetEncoding IO.stdout IO.utf8
+  args <- Environment.getArgs
+  case args of
+    [mode, query] -> do
+      source <- readFile "/program.exfol"
+      case Parser.parseProgram "playground.exfol" source of
+        Left problem -> emitError (Parser.renderError problem)
+        Right program -> do
+          evaluated <- Evaluator.evaluateProgramWith fresh program
+          case evaluated of
+            Left problem -> emitError (Evaluator.renderError problem)
+            Right environment -> if mode == "check"
+              then putStrLn (object [("kind", string "checked"), ("output", string "Definitions and assertions checked.")])
+              else case Parser.parseExpression "query" query of
+                Left problem -> emitError (Parser.renderError problem)
+                Right expression -> do
+                  result <- Evaluator.evaluateExpressionOutcomeWith fresh environment expression
+                  case result of
+                    Left problem -> emitError (Evaluator.renderError problem)
+                    Right (outcome, _) -> emitOutcome outcome
+    _ -> emitError "Expected inspect/check mode and a query"
+
+emitError :: String -> IO ()
+emitError message = putStrLn (object [("kind", string "error"), ("output", string message)])
+
+emitOutcome :: Evaluator.EvaluationOutcome -> IO ()
+emitOutcome outcome = putStrLn $ object
+  [("kind", string kind), ("existence", string existence), ("output", string (Evaluator.renderOutcome outcome))
+  ,("values", array (map value values)), ("residuals", array (map residual pending))]
+  where
+    (kind, values, pending) = case Evaluator.inspectOutcome outcome of
+      Evaluator.ProvedFailure -> ("failure", [], [])
+      Evaluator.CompleteResults results -> ("complete", NonEmpty.toList results, [])
+      Evaluator.IncompleteResults known work -> ("incomplete", known, NonEmpty.toList work)
+    existence = case Evaluator.outcomeExistence outcome of
+      Evaluator.CertainlyEmpty -> "certainly empty"
+      Evaluator.CertainlyNonempty -> "certainly nonempty"
+      Evaluator.ExistenceUndetermined -> "undetermined"
+
+value :: Evaluator.Value -> String
+value result = object [("display", string (Evaluator.renderValue result)), ("structure", string (show (Evaluator.inspectValue result)))]
+
+residual :: Evaluator.Residual -> String
+residual pending = let view = Evaluator.inspectResidual pending in object
+  [("computation", string (show (Evaluator.residualComputation view)))
+  ,("context", string (contextText (Evaluator.residualContext view)))
+  ,("diagnostics", array (map (string . diagnosticText) (Evaluator.residualDiagnostics view)))]
+
+contextText :: Evaluator.ResidualContextView -> String
+contextText (Evaluator.UnrestrictedVariables identifiers) =
+  "Unrestricted: " ++ List.intercalate ", " ["?v" ++ show identifier | identifier <- identifiers]
+
+diagnosticText :: Evaluator.StopDiagnostic -> String
+diagnosticText (Evaluator.StopDiagnostic location message) =
+  Evaluator.renderError (Evaluator.EvaluationError location message)
+
+-- JSON boundary only; never interpret rendered Exfol as JSON or HTML.
+object :: [(String, String)] -> String
+object fields = "{" ++ List.intercalate "," [string key ++ ":" ++ val | (key, val) <- fields] ++ "}"
+
+array :: [String] -> String
+array xs = "[" ++ List.intercalate "," xs ++ "]"
+
+string :: String -> String
+string xs = '"' : concatMap escape xs ++ "\""
+  where
+    escape '"' = "\\\""
+    escape '\\' = "\\\\"
+    escape c | Char.ord c < 32 = "\\u00" ++ [hex (Char.ord c `div` 16), hex (Char.ord c `mod` 16)]
+             | otherwise = [c]
+    hex n = "0123456789abcdef" !! n

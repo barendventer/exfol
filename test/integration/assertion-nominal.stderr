@@ -1,2 +1,2 @@
 test/integration/assertion-nominal.exfol:4:1:
-Equality assertion disproved
+Equality assertion failed

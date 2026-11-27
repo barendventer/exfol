@@ -1,0 +1,14 @@
+cabal-version: 3.0
+name: exfol-browser
+version: 0.1.0.0
+build-type: Simple
+
+-- Compile the same evaluator modules; only the host entry point differs.
+executable exfol-browser
+  main-is: Main.hs
+  hs-source-dirs: app, ../src
+  other-modules: Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Pattern, Exfol.Evaluator, Exfol.Fresh.Source
+  c-sources: cbits/random.c
+  default-language: Haskell2010
+  ghc-options: -Wall -Wcompat -O1 -rtsopts
+  build-depends: base >=4.20 && <4.21, containers >=0.6 && <0.9, parsec >=3.1 && <3.2, transformers >=0.5 && <0.7, uuid-types ==1.0.6.1

@@ -33,6 +33,8 @@ data Declaration where
   Empty :: String -> Maybe (Located Expression) -> Declaration
   Module :: String -> [Located Declaration] -> Declaration
   AssertEqual :: Located Expression -> Located Expression -> Declaration
+  -- | Require proved absence of outputs, distinct from a returned empty relation.
+  AssertEmpty :: Located Expression -> Declaration
   deriving (Eq, Show)
 
 -- | Unresolved surface forms, with named parameters rather than logical IDs.

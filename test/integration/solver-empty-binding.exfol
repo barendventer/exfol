@@ -1,0 +1,4 @@
+free = { 0 => ?x }
+unknown = free(0)
+same = { [?a, ?a] => true }
+main = same([unknown, [unknown]])

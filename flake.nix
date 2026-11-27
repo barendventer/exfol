@@ -4,8 +4,12 @@
   # Immutable revision, with verified input metadata in flake.lock.
   # Regenerate the lock file with Nix when changing this pin.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193";
+  inputs.ghc-wasm-meta = {
+    url = "github:haskell-wasm/ghc-wasm-meta/8079eb96bbc63823d99ad8acaff0765532625474";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, ghc-wasm-meta }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
@@ -67,6 +71,7 @@
           editor = env.editor;
           highlighting = env.highlightingCheck;
           syntax-extension = env.exfolSyntax;
+          browser-toolchain = ghc-wasm-meta.packages.${system}.all_9_10;
         });
 
       checks = forAllSystems (system:

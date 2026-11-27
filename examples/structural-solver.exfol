@@ -1,0 +1,15 @@
+# Variables range over finite values. No finite x can equal [x].
+free = { 0 => ?x }
+unknown = free(0)
+same = { [?a, ?a] => true }
+
+assert same([unknown, unknown]) == true
+assert empty same([unknown, [unknown]])
+
+# Eliminating an impossible branch leaves the other branch available.
+withFallback = { [?a, ?a] => 1; ?anything => 2 }
+assert withFallback([unknown, [unknown]]) == 2
+main = withFallback([unknown, [unknown]])
+
+# Inspect same([unknown, 5]) to see a satisfiable but still pending refinement.
+# Existence of an assignment does not prove membership for every assignment.

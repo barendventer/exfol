@@ -83,19 +83,26 @@
   totality or surjectivity. Keep this candidate distinct from the accepted
   `function` requirement. All mandatory checks must terminate, with unproved
   checks subject to the provisional error policy below.
-- Provide compile-time equality assertions using `assert left == right`, beyond
-  the empty-relation assertion. The first pass is implemented. Assertions verify
-  equality without adding constraints or selecting substitutions. Each operand
-  must produce at least one value; compare its complete set of alternatives,
-  ignoring ordering and duplicates. Failed lookup is not an empty relation value
-  and cannot make an assertion pass vacuously. Concrete canonical values/tables
-  have exact equality; identical normalized symbolic rules also prove equality.
-  Other symbolic comparisons may remain unproved. Checks involving shared logical
-  variables must hold for every admitted assignment in the same evaluation
-  session, not merely one satisfying substitution. Comparisons do not equate
-  different logical IDs or silently treat structural rule differences as semantic
-  inequality. Disproved and unproved assertions both produce located errors under
-  the provisional policy. See [equality support](evaluation.md#equality-assertions).
+- Bare `assert left == right` compares evaluated value representations literally,
+  without invoking a semantic equality solver or interpreting symbolic requests.
+  It compares complete result sets, ignoring duplicate representations and order.
+  Existing eager construction and alpha-normalization still precede comparison;
+  source spelling, source locations, and diagnostic provenance are not values.
+  Different stored symbolic representations fail even if they could denote the
+  same behavior. Distinct logical IDs are distinct representations, not a proof
+  that their eventual values differ. Failed lookup is not a comparable empty
+  value. Bare assertion mismatch is a representation error, not an unprovable
+  semantic assertion. This behavior is implemented.
+- Keep diagnostic partial equalities separate from representation equality. Each
+  procedure states its interpretation and returns true, false, or unprovable,
+  with diagnostic evidence/reasons where available. Provide distinct assertion
+  policies: strict accepts only true; permissive accepts true or unprovable and
+  rejects false. Accepting unprovable must not relabel it true or manufacture a
+  proof. The library implements one conservative partial equality and both
+  acceptance policies; multiple procedures and source-level policy syntax remain
+  planned.
+  Required solver procedures must terminate and must not pick substitutions to
+  make an equality true. See [equality support](evaluation.md#equality-assertions).
 - Represent free-variable occurrences by logical IDs and their joint context by
   recursive constraint formulas. Finite candidate restrictions and residual
   constraints can be nested for mixed cases; enumeration is a capability, not a
@@ -164,6 +171,11 @@
   requires static proof that expr is empty, not merely permission for possible
   emptiness. An ordinary definition yielding empty is a static error, including
   `no = {}`. Unproved assertions must produce a terminating diagnostic.
+- `assert empty expr` requires proved absence of successful outputs and declares
+  no binding. It rejects returned values, including `{}`, `false`, and symbolic
+  output-only variables. Unsupported/residual work cannot establish emptiness.
+  `empty name = expr` remains the distinct assertion-and-declaration of a returned
+  empty relation value. Both forms are implemented in the supported fragment.
 - Provide `unless f` as a primitive domain-complement test and `if f` as its
   redundant positive counterpart. Both return the unchanged input on success:
   `if f` is defined exactly on `dom(f)`; `unless f` exactly outside it.
@@ -176,12 +188,13 @@
   evaluator. Analysis must not repeatedly execute symbolic recursion requests.
 - Termination and completeness are separate requirements. Outside an explicitly
   supported decidable fragment, analysis may terminate with an unsupported or
-  unknown result. For now, an assertion that cannot be proved or disproved is an
-  error, not a warning. This includes an unproved `empty` assertion and failure to
+  unknown result. For mandatory proof obligations, an assertion that cannot be proved or disproved
+  is an error, not a warning. This includes an unproved `empty` assertion and failure to
   establish an ordinary binding's required nonemptiness. Distinguish an unproved
   assertion from a disproved assertion in diagnostics; neither is accepted.
-  This acceptance policy is provisional and may be revised to allow warnings or
-  another explicit treatment of undetermined checks. It must never report an
+  This default acceptance policy is provisional. Explicit permissive assertions
+  for diagnostic partial equalities are a separate policy; bare representation
+  assertions do not have an unprovable comparison outcome. Never report an
   unproved property as established. Residual symbolic results may preserve the
   unresolved expression and constraints without satisfying a required assertion.
 - Inspectable relations, left-biased `else`, relational `then`, and explicit
@@ -198,6 +211,13 @@
 - Provide lexical scope, namespaces, and modules with explicit exports and imports.
   Qualified names select exported bindings; importing an exported reference does
   not require passing it as a runtime parameter.
+- Seal exported joint constraint contexts. Each import and explicit re-export
+  boundary freshens logical variables as a whole context, preserving internal
+  sharing and correlations while isolating importers, including diamond dependency
+  paths. Refinements are immutable; nominal tags retain identity. Repeated imports
+  within one importing module reuse its instance. This is an accepted policy for
+  future import/export support, not implemented namespace behavior; see
+  [module boundaries](module-boundaries.md).
 - Keep fresh tags, textual strings, values, and lexical binding references distinct. Provide
   explicit binding-reference capture where needed rather than overloading
   `symbol-of` based on whether its argument is a literal or parameter. Capture is
@@ -215,6 +235,40 @@
   preserving the extensional core through explicit state or an effect protocol.
 - Keep alternative evaluators possible, including concrete, partial, and abstract
   evaluation. How much can be implemented in Exfol remains open.
+
+## Concordance proposal
+
+Concordant relations “agree on the things they say.” The proposed definition
+
+```text
+eq = { [?x, ?x] => yes }
+concordant = { [?f, ?g] => eq([?f(?x), ?g(?x)]) }
+```
+
+uses an unsupplied logical input whose joint solution space is refined by its
+uses. It does not implicitly demand universal equality. The solver may discover
+unrestricted, constrained, inconsistent, or unresolved solutions; a successful
+constrained answer is meaningful, not a failed universal proof. Inspection of the
+inferred restrictions is part of the intended demo. General context refinement
+and parameterized rule bodies remain unimplemented.
+
+This construction compares successful calls on shared inputs. It does not detect
+inputs present in just one relation's domain, so even unrestricted agreement
+relative to the common domain is weaker than relational equality. With multiple
+outputs, an equal pair from the Cartesian product is also weaker than equality
+of complete output sets. Keep genuine relation-equality procedures separate.
+Returning `yes` alone must not discard restrictions governing the result's
+existence; how those joint restrictions are exposed remains solver work.
+
+The pointwise precursor in `test/higher-order/pointwise-agreement.exfol` explicitly
+supplies the input. It returns `yes` where two single-valued lookups agree and
+fails for differing or absent outputs. It remains an active failing acceptance
+example until parameterized rule-body evaluation is implemented.
+
+`examples/equality-relation.exfol` demonstrates `eq` independently: successful
+matching returns the closed relation value `yes`. Shared variable occurrences can
+already prove agreement without instantiation; an equality requiring refinement
+still stops with a residual rather than assigning the unknown arbitrarily.
 
 ## Critical assessment: are symbolic expressions enough?
 

@@ -7,7 +7,9 @@ relation evaluator and first-order symbolic matching/composition are implemented
 `./scripts/dev eval examples/evaluation.exfol` to evaluate the named `main` exit.
 See [evaluation interfaces and support limits](docs/evaluation.md); general symbolic
 constraint solving beyond structural unification remains planned.
-Try `./scripts/dev eval examples/parameters.exfol` for parameter examples. Fresh nominal tags are supported through an
+Try `./scripts/dev eval examples/parameters.exfol` for parameter examples, or
+`./scripts/dev inspect examples/residuals.exfol 'accept(x)'` to inspect stopped work.
+See [residual results](docs/residual-results.md) for the completion/existence distinction. Fresh nominal tags are supported through an
 injectable UUID source; try `./scripts/dev eval examples/fresh.exfol`.
 
 With Nix installed, run `./scripts/dev editor` to open the configured VS Code
@@ -75,3 +77,7 @@ The following bullets describe the design, including planned features. The
 - Effects, polymorphic functions, and related features will be explored after that basis is established.
 - Module declarations can use `new` to introduce practically unique tag symbols, deliberately forcing inequality despite structural similarity. Qualified names resolve these values; aliases and imports preserve their identity. Declaration-time tag creation is distinct from runtime fresh-allocation requests.
 - An alternative interpretation is that types are descriptive: they follow naturally from a value's definition rather than being imposed separately.
+
+A mobile CodeMirror playground runs the same Haskell evaluator through WebAssembly.
+Build it with `./scripts/dev playground-build`, then preview with
+`./scripts/dev playground-serve`. See [the playground guide](sites/exfol-playground/README.md).

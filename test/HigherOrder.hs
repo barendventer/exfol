@@ -12,8 +12,15 @@ import qualified Exfol.Parser as Parser
 import qualified Test.Hspec as Hspec
 
 main :: IO ()
-main = Hspec.hspec $ Hspec.describe "Higher-order association requirements" $
-  mapM_ example examples
+main = Hspec.hspec $ do
+  Hspec.describe "Higher-order association requirements" $ mapM_ example examples
+  Hspec.describe "Pointwise agreement requirements" $ do
+    mapM_ pointwise
+      [ ("agreeAt([first, second, 1])", ["{ ?x => ?x }"])
+      , ("agreeAt([first, second, 2])", [])
+      , ("agreeAt([first, second, 3])", [])
+      , ("agreeAt([first, first, 2])", ["{ ?x => ?x }"])
+      ]
 
 examples :: [(String, String)]
 examples =
@@ -37,6 +44,7 @@ examples =
   , ("compose-multivalued", "compose multivalued")
   , ("map-outputs", "map outputs")
   , ("map-outputs-deduplication", "map outputs deduplication")
+  , ("pointwise-agreement", "pointwise agreement returns yes as a relation value")
   ]
 
 example :: (String, String) -> Hspec.Spec
@@ -55,3 +63,16 @@ example (name, description) = Hspec.it description $ do
             Left problem -> Left (Evaluator.renderError problem)
             Right values -> Right (map Evaluator.renderValue values)
       actual `Hspec.shouldBe` Right expected
+
+-- Query without a source binding so failed agreement is observed as no outputs,
+-- rather than misrepresented as an empty relation value or accepted definition.
+pointwise :: (String, [String]) -> Hspec.Spec
+pointwise (query, expected) = Hspec.it query $ do
+  source <- readFile "test/higher-order/pointwise-agreement.exfol"
+  let evaluated = do
+        program <- either (Left . Parser.renderError) Right (Parser.parseProgram "pointwise.exfol" source)
+        environment <- either (Left . Evaluator.renderError) Right (Evaluator.evaluateProgram program)
+        expression <- either (Left . Parser.renderError) Right (Parser.parseExpression "query.exfol" query)
+        values <- either (Left . Evaluator.renderError) Right (Evaluator.evaluateExpression environment expression)
+        pure (map Evaluator.renderValue values)
+  evaluated `Hspec.shouldBe` Right expected

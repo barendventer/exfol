@@ -1,0 +1,8 @@
+yes = { ?value => ?value }
+eq = { [?x, ?x] => yes }
+assert empty eq([3, 5])
+empty no
+assert empty no(1)
+assert empty ({ 1 => 2 } then { 3 => 4 })(1)
+M { f = { 1 => false }; assert empty f(2) }
+main = "emptiness assertions passed"

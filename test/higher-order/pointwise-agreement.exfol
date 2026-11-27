@@ -1,0 +1,9 @@
+# Planned higher-order demo. yes is a returned relation value, not literal true.
+yes = { ?value => ?value }
+eq = { [?x, ?x] => yes }
+agreeAt = { [?f, ?g, ?x] => eq([?f(?x), ?g(?x)]) }
+
+first = { 1 => 10; 2 => 20 }
+second = { 1 => 10; 2 => 99 }
+# Agreement at 1 says nothing about agreement at 2.
+main = agreeAt([first, second, 1])

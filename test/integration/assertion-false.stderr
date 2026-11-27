@@ -1,4 +1,4 @@
 test/integration/assertion-false.exfol:2:1:
-Equality assertion disproved
+Equality assertion failed
 left outputs:
 right outputs:

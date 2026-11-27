@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#102825"><meta name="description" content="Edit Exfol programs and inspect their relations, symbolic values, and residual computations.">
+<title>Exfol · Playground</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="./" aria-label="Exfol playground home"><span class="mark" aria-hidden="true">{<i>↦</i>}</span>exfol<span class="lab">PLAYGROUND</span></a><span class="engine" id="engine">Loading Haskell engine…</span></header>
+<main>
+<section class="intro"><div><p class="eyebrow">RELATIONS YOU CAN INSPECT</p><h1>Follow the associations.</h1><p>Edit a definition. Ask a question. See what follows—and where evaluation stops.</p></div><span class="milestone">Experiment / residual results</span></section>
+<div class="workspace">
+<section class="panel source-panel" aria-label="Exfol source editor">
+<div class="panel-top"><div><span class="file-dot" aria-hidden="true"></span><strong>playground.exfol</strong></div><div class="tools"><button id="download" class="quiet" title="Download source">Download</button><button id="reset" class="quiet">Reset</button></div></div>
+<div class="example-picker"><label for="example">EXAMPLE</label><select id="example" aria-label="Choose an example"></select></div>
+<p id="description" class="description"></p>
+<div id="editor" aria-label="Source code"></div>
+<div class="insert-bar" aria-label="Insert Exfol syntax"><span>INSERT</span><button data-insert=" => ">=&gt;</button><button data-insert="?">?</button><button data-insert="{  =>  }">{ }</button><button data-insert="[ , ]">[ ]</button><button data-insert=" then ">then</button><button data-insert=" else ">else</button><button id="undo" class="quiet">Undo</button></div>
+<div class="query-area"><label for="query">INSPECT EXPRESSION</label><input id="query" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="query-help"><p id="query-help">Lookup uses <code>relation(value)</code>. Compose with <code>then</code> and <code>else</code>.</p><div id="queries" class="queries" aria-label="Suggested queries"></div></div>
+<div class="actions"><button id="check" class="secondary" disabled>Check definitions</button><button id="run" class="primary" disabled>Inspect expression</button><button id="cancel" class="secondary" hidden>Cancel</button></div>
+<p class="local-note" id="save-note">Your draft stays in this browser. Each run starts a fresh session.</p>
+</section>
+<section class="panel result-panel" aria-label="Evaluation results" aria-live="polite" aria-busy="false" id="result-panel">
+<div class="panel-top"><strong>Inspection</strong><span class="shortcut">Ctrl / ⌘ + Enter</span></div>
+<div class="result-content"><div class="result-heading"><span id="status" class="badge neutral">Ready when you are</span><span id="elapsed"></span></div><p id="summary">Inspect an expression to see its values and unresolved work.</p><p id="stale" hidden>Source or query changed. Run again to update these results.</p><div id="results"></div><details id="raw" hidden><summary>Full evaluator output</summary><pre id="output"></pre></details></div>
+<div class="reference"><h2>A few useful distinctions</h2><dl><dt>Complete</dt><dd>The evaluator knows the full result set. A symbolic variable can be a successful value.</dd><dt>Failure</dt><dd>There are no outputs. A returned empty relation is still a value.</dd><dt>Incomplete</dt><dd>Some work is unresolved. Known successful branches still establish nonemptiness.</dd></dl></div>
+</section>
+</div>
+<footer><span>Inspectable relations · terminating mandatory analysis</span><a href="licenses.txt">Open-source notices</a></footer>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>

@@ -1,0 +1,4 @@
+packages: ./exfol-browser.cabal
+index-state: 2026-10-01T00:00:00Z
+tests: False
+write-ghc-environment-files: never

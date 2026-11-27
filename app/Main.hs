@@ -19,9 +19,20 @@ main = do
       case result of
         Left problem -> IO.hPutStrLn IO.stderr (Evaluator.renderError problem) >> Exit.exitFailure
         Right _ -> pure ()
+    ["inspect", path, query] -> withProgram path $ \program -> do
+      evaluated <- Evaluator.evaluateProgramWith Fresh.randomUUID program
+      case evaluated of
+        Left problem -> IO.hPutStrLn IO.stderr (Evaluator.renderError problem) >> Exit.exitFailure
+        Right environment -> case Parser.parseExpression (path ++ ":query") query of
+          Left problem -> IO.hPutStrLn IO.stderr (Parser.renderError problem) >> Exit.exitFailure
+          Right expression -> do
+            inspected <- Evaluator.evaluateExpressionOutcomeWith Fresh.randomUUID environment expression
+            case inspected of
+              Left problem -> IO.hPutStrLn IO.stderr (Evaluator.renderError problem) >> Exit.exitFailure
+              Right (outcome, _) -> putStrLn (Evaluator.renderOutcome outcome)
     ["eval", path] -> evaluate path "main"
     ["eval", path, name] -> evaluate path name
-    _ -> IO.hPutStrLn IO.stderr "Usage: exfol parse FILE | exfol check FILE | exfol eval FILE [EXIT_NAME]" >> Exit.exitFailure
+    _ -> IO.hPutStrLn IO.stderr "Usage: exfol parse FILE | exfol check FILE | exfol inspect FILE EXPRESSION | exfol eval FILE [EXIT_NAME]" >> Exit.exitFailure
 
 withProgram :: FilePath -> (Syntax.Program -> IO ()) -> IO ()
 withProgram path action = do

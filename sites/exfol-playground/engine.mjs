@@ -1,0 +1,46 @@
+import { WASI, File, OpenFile, PreopenDirectory } from '@bjorn3/browser_wasi_shim';
+
+/** One independent session per request. A fresh WASI instance prevents accidental
+ * sharing of logical IDs or mutable runtime state between editor evaluations. */
+export function execute(module, { source, query = '', mode = 'inspect' }) {
+  if (typeof source !== 'string' || source.length > 32768) throw new Error('Source limit: 32,768 characters.');
+  if (typeof query !== 'string' || query.length > 4096) throw new Error('Query limit: 4,096 characters.');
+  if (!['inspect', 'check'].includes(mode)) throw new Error('Unknown evaluation mode.');
+  const stdout = new File([]), stderr = new File([]);
+  const wasi = new WASI(['exfol-browser', mode, query, '+RTS', '-M96m', '-RTS'], ['LANG=C.UTF-8'], [
+    new OpenFile(new File([])), new OpenFile(stdout), new OpenFile(stderr),
+    new PreopenDirectory('/', new Map([['program.exfol', new File(new TextEncoder().encode(source))]])),
+  ], {debug: false});
+  // The adapter's 0.4.2 argv sizing counts UTF-16 units. WASI requires UTF-8
+  // bytes; override sizing so Unicode queries cannot overwrite adjacent argv.
+  const args = wasi.args;
+  wasi.wasiImport.args_sizes_get = (argc, size) => {
+    const memory = new DataView(wasi.inst.exports.memory.buffer);
+    memory.setUint32(argc, args.length, true);
+    memory.setUint32(size, args.reduce((n, arg) => n + new TextEncoder().encode(arg).length + 1, 0), true);
+    return 0;
+  };
+  wasi.wasiImport.args_get = (argv, buffer) => {
+    const memory = new DataView(wasi.inst.exports.memory.buffer);
+    const bytes = new Uint8Array(wasi.inst.exports.memory.buffer);
+    for (const arg of args) {
+      const encoded = new TextEncoder().encode(arg);
+      memory.setUint32(argv, buffer, true); argv += 4;
+      bytes.set(encoded, buffer); bytes[buffer + encoded.length] = 0; buffer += encoded.length + 1;
+    }
+    return 0;
+  };
+  // Never permit the shim's Math.random fallback for nominal fresh identities.
+  wasi.wasiImport.random_get = (pointer, size) => {
+    if (!globalThis.crypto?.getRandomValues) return 29; // WASI EIO
+    const bytes = new Uint8Array(wasi.inst.exports.memory.buffer, pointer, size);
+    for (let offset = 0; offset < size; offset += 65536) crypto.getRandomValues(bytes.subarray(offset, offset + 65536));
+    return 0;
+  };
+  const instance = new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi.wasiImport });
+  const status = wasi.start(instance);
+  const output = new TextDecoder().decode(stdout.data);
+  if (status !== 0) throw new Error(new TextDecoder().decode(stderr.data) || `Runtime exited with status ${status}.`);
+  if (output.length > 1048576) throw new Error('Output exceeded the playground display limit.');
+  return JSON.parse(output);
+}

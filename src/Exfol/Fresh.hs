@@ -5,11 +5,8 @@ module Exfol.Fresh (Source, randomUUID, fromList, rotating, unavailable) where
 import qualified Control.Monad.Trans.State.Strict as State
 import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUIDv4
+import Exfol.Fresh.Source (Source, unavailable)
 import qualified System.IO.Error as IOError
-
--- | An effect supplying one UUID or a human-readable allocation failure.
--- Supply implementations must themselves terminate; the evaluator never retries.
-type Source m = m (Either String UUID.UUID)
 
 -- | Production UUIDv4 allocation. IO failures become evaluator diagnostics.
 randomUUID :: Source IO
@@ -37,7 +34,3 @@ rotating = do
   case candidates of
     [] -> pure (Left "UUID supply exhausted")
     candidate:rest -> State.put (rest ++ [candidate]) >> pure (Right candidate)
-
--- | Default for pure APIs that intentionally do not allocate fresh identities.
-unavailable :: Applicative m => Source m
-unavailable = pure (Left "No UUID source supplied; use evaluateProgramWith or evaluateExpressionWith")

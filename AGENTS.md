@@ -37,11 +37,18 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
   descriptive examples. Preserve exhaustive reference checks and report their
   failing inputs rather than combining them into an opaque Boolean.
 - Explain unfamiliar techniques using the author's Haskell/F#/C# background.
+- Keep residual existence separate from completion. A successful output-only
+  variable is not stopped work; a pending lookup is neither proved success nor
+  proved failure. Inspectable residuals must retain scope and resolved effects,
+  with diagnostics outside their semantic representation. See docs/residual-results.md.
 - Preserve correlations in joint constraints. Constraint normal form is deferred.
 - Do not derive structural equality and present it as extensional or alpha equality.
-  Assertions use explicit proof results; differing symbolic rule representations
-  can be unproved, never silently unequal. Preserve complete alternative-set
-  comparison and the distinction between failed lookup and returned empty values.
+  Bare assertions compare representations, not semantic interpretations.
+  Diagnostic partial equalities use explicit true/false/unprovable results;
+  differing rule representations do not alone establish semantic inequality.
+  Preserve complete alternative-set comparison and the distinction between failed
+  lookup and returned empty values. Strict/permissive diagnostic assertion forms
+  are separate from bare assert; permissive acceptance never turns unprovable true.
 - Keep CLI integration tests at the process boundary, using `.exfol` fixtures and
   expected output. Cover failure exit codes and diagnostics as well as success.
 - Keep diagnostic provenance outside semantic relation/constraint data.
@@ -62,9 +69,22 @@ Use the pinned Nix environment through `./scripts/dev`:
 - `./scripts/dev parse examples/booleans.exfol`
 - `./scripts/dev eval examples/evaluation.exfol`
 - `./scripts/dev verify examples/assertions.exfol`
+- `./scripts/dev inspect examples/residuals.exfol 'accept(x)'`
 - `./scripts/dev editor`
 
 Do not fall back silently to a globally installed toolchain. If Nix or another
 required tool is unavailable, state what could and could not be checked. Never
 claim tests passed merely because source checking succeeded. Keep the checked-in
 `flake.lock` synchronized with dependency pins; regenerate hashes with Nix.
+
+## Browser playground
+
+- `./scripts/dev playground-build` builds/tests the actual Haskell evaluator as
+  WebAssembly and the mobile editor. `./scripts/dev playground-serve` previews it.
+- Keep language semantics in the shared Haskell modules. The CodeMirror layer is
+  lexical assistance, not a substitute parser, solver, or language server.
+- Browser host limits/cancellation are not proofs of lookup failure. Keep each
+  run's session-local variable IDs separate. Fresh tags require cryptographic
+  entropy; never use the WASI shim's weak fallback.
+- Regenerate the Site's `engine/` snapshot through the build script; do not edit
+  copied evaluator files. See sites/exfol-playground/README.md for publication.

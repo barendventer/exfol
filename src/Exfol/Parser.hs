@@ -76,10 +76,12 @@ declarations :: Parser [Syntax.Located Syntax.Declaration]
 declarations = Parse.many (located declaration <* Parse.optional (symbol ";"))
 
 declaration :: Parser Syntax.Declaration
-declaration = equalityAssertion <|> emptyDeclaration <|> namedDeclaration
+declaration = assertion <|> emptyDeclaration <|> namedDeclaration
   where
-    equalityAssertion = do
+    assertion = do
       keyword "assert"
+      (keyword "empty" *> (Syntax.AssertEmpty <$> expression)) <|> equalityAssertion
+    equalityAssertion = do
       left <- expression
       _ <- symbol "=="
       Syntax.AssertEqual left <$> expression

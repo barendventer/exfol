@@ -194,21 +194,24 @@ accepted decision.
 
 ## Evaluators as relations and alternative execution semantics
 
-### Provisional policy for undetermined assertions
+### Assertion policies and diagnostic partial equalities
 
-An assertion that analysis can neither prove nor disprove currently produces an
-error, rather than a warning. This applies to general equality assertions,
-`empty` assertions, and ordinary bindings' required nonemptiness checks. Report
-the unresolved expression or constraints and distinguish this outcome from a
-proved contradiction. A residual symbolic result preserves meaning but does not
-discharge the check.
+Bare `assert` compares stored representations without interpreting symbolic
+expressions. Different representations fail; comparison does not return
+unprovable. This is distinct from partial semantic equality, whose outcomes are
+true, false, and unprovable.
 
-This policy is open to revision: should undetermined checks instead produce
-warnings, or require an explicit programmer-selected policy? Any alternative
-must preserve the distinction between proved, disproved, and undetermined
-properties. Equality assertions now implement a terminating fragment; residual
-evaluation and broader symbolic comparisons remain planned;
-see the [current evaluator boundary](evaluation.md).
+Diagnostic equality assertions will offer strict acceptance (true only) and
+permissive acceptance (true or unprovable, never false). Accepting an unprovable
+result must preserve its status rather than claim equality was established.
+Source syntax and the selection of partial equality procedures remain open.
+The library currently offers one conservative diagnostic comparison and both
+acceptance policies, preserving the original result on acceptance or rejection.
+
+Mandatory proof obligations, including `empty` and nonemptiness checks, retain
+the provisional default of errors when unproved. These are not changed by bare
+representation comparison or optional policies for diagnostic equalities. See
+[the current evaluator boundary](evaluation.md).
 
 ### Evaluator relations
 

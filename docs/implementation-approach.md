@@ -40,6 +40,12 @@ built successfully, while full developer-shell validation remains outstanding. S
   avoid obscuring meaning merely to shorten identifiers. Broad unqualified imports
   should not be the default. Standard class operators such as `(<|>)` may be
   imported unqualified from their defining abstraction when that improves clarity.
+- The scoped constraint library uses a rank-2 builder and existential bundles,
+  analogous to `ST`, to prevent variable handles escaping their scope. Nominal
+  roles prevent coercions between scopes. Whole-context import explicitly
+  freshens binders, preserving correlations; this is separate from solving.
+  Future imports and explicit re-exports must use sealed, independent logical
+  contexts under the [module policy](module-boundaries.md), preserving nominal tags.
 - Use small named functions with signatures and explicit data flow. Introduce
   advanced abstractions only when a concrete need justifies them; explain their
   purpose and an ordinary alternative when teaching new techniques.
