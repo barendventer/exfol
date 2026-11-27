@@ -601,6 +601,13 @@ are documented explicitly.
 - Separate canonical-definition equality from broader semantic equivalence;
   do not promise a decision procedure for arbitrary relation equivalence.
 - Preserve `else` ordering and its domain exclusions during normalization.
+- Implement the accepted [comparison stability protocol](normalization-contract.md):
+  preserve equal/not-equal answers across compatible improvements for the same
+  semantics and context; refine unproven without treating different residual
+  forms as inequality. Keep comparison, normalization, and assertion acceptance
+  separate. Add cross-version decisive-result regression cases and explicit
+  strict/permissive policy checks. Canonical encoding/hash stability is a separate
+  versioning concern, not implied by comparison stability.
 - Consider content hashes of canonical definitions for sharing and storage, with
   human-readable names stored separately. Hashing is optional infrastructure,
   not a prerequisite for symbolic identity or a proof of behavioral equivalence.
@@ -766,6 +773,14 @@ or runtime generation only after the initial semantics and examples work. Any su
 implementation must preserve the programmer's extensional table abstraction and
 inspection/iteration operations. This is deferred work, not a change to the
 first-pass requirement to execute `then` and `else` at compile time.
+
+## Discussion backlog: use-case driven only
+
+Programmer-defined rewrite rules are not a scheduled feature or implementation
+milestone. Revisit their design only after a concrete motivating use case appears.
+The discussion must distinguish transformations, justified equality rules, and
+new semantic axioms, and address soundness as well as termination. See
+[the backlog discussion](open-questions.md#discussion-backlog-programmer-defined-rewrite-rules).
 
 ## Starting references
 

@@ -183,6 +183,10 @@ Right accepts. Source syntax for selecting different partial equalities and thes
 policies is not implemented.
 Mandatory proof obligations such as `empty` retain their existing error policy.
 The bare `assert` declaration does not call these diagnostic procedures.
+The future blessed normalizer's comparisons have an accepted
+[stability and consumer contract](normalization-contract.md): compatible improvements
+preserve decisive results and may resolve unproven ones. A general symbolic
+normalizer and cross-version comparison harness are not implemented.
 
 All implemented comparisons traverse finite values, tables, rule syntax, or finite
 result sets, so they terminate. Additional semantic procedures must establish

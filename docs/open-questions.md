@@ -196,6 +196,23 @@ whenever a conversion promises losslessness. Canonical flattening can be a
 separate operation that preserves only complete paths. This is a proposal, not an
 accepted decision.
 
+## Discussion backlog: programmer-defined rewrite rules
+
+Revisit only if a motivating use case appears. This is a discussion backlog item,
+not an accepted feature or a commitment to add a rewrite-rule language.
+
+Questions for that discussion include whether users need an optional expression
+transformer, a checked equality lemma, or an extension of an interpretation's
+axioms. These have different trust and compatibility consequences. Any rule used
+by conservative comparison needs a soundness justification; mandatory application
+also needs an enforced terminating strategy. Fuel can bound optional execution,
+but cannot make an invalid rewrite correct, and exhaustion proves no inequality.
+Do not add arbitrary rewrite execution to the blessed normalizer by default.
+
+The accepted [normalization/comparison contract](normalization-contract.md) applies
+to compatible implementation improvements under fixed semantics. Changing the
+semantic equations is a separate decision, not a precision improvement.
+
 ## Evaluators as relations and alternative execution semantics
 
 ### Assertion policies and diagnostic partial equalities
@@ -211,6 +228,8 @@ result must preserve its status rather than claim equality was established.
 Source syntax and the selection of partial equality procedures remain open.
 The library currently offers one conservative diagnostic comparison and both
 acceptance policies, preserving the original result on acceptance or rejection.
+The future blessed normalizer and downstream consumers must obey the accepted
+[comparison stability protocol](normalization-contract.md).
 
 Mandatory proof obligations, including `empty` and nonemptiness checks, retain
 the provisional default of errors when unproved. These are not changed by bare

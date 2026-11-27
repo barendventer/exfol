@@ -114,6 +114,15 @@
   planned.
   Required solver procedures must terminate and must not pick substitutions to
   make an equality true. See [equality support](evaluation.md#equality-assertions).
+- The future blessed symbolic normalizer and interpreted comparison must obey
+  [the comparison stability protocol](normalization-contract.md). For unchanged
+  operands, semantics, and joint context, equal and not-equal results remain
+  decisive across compatible improvements; only unproven may be refined to a
+  decisive result. Differing normal forms alone do not prove inequality.
+  Permissive assertion acceptance preserves unresolved status and cannot supply
+  proof. This does not change bare representation assertions or guarantee stable
+  normalized bytes/content hashes. Programmer-defined rewrite rules are a
+  discussion backlog item pending a motivating use case, not a planned feature.
 - Represent free-variable occurrences by logical IDs and their joint context by
   recursive constraint formulas. Finite candidate restrictions and residual
   constraints can be nested for mixed cases; enumeration is a capability, not a
