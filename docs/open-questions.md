@@ -213,6 +213,69 @@ The accepted [normalization/comparison contract](normalization-contract.md) appl
 to compatible implementation improvements under fixed semantics. Changing the
 semantic equations is a separate decision, not a precision improvement.
 
+## Open recursion and the mandatory termination boundary
+
+Open recursion remains a candidate, not an implemented or required feature.
+It appears promising for expressing self-referencing object interfaces, method
+selection, and state transitions through relations. Whether those benefits require
+open recursion, or existing higher-order relations and explicit recursion schemes
+will suffice, remains an experimental question. Reserving `this` does not decide
+its semantics or authorize recursive execution during definition construction.
+
+The concern is that invoking a supplied self relation could become a back door
+for executing recursive computations in the mandatory analyzer. Calls through
+parameters, captures, or higher-order self-application can have the same problem
+without a direct reference spelled `this`. Any future design must enforce its
+expansion boundary at application, rather than merely scan names for recursion.
+
+Tracking previously selected association branches is a possible conservative
+stopping heuristic, not a termination decision procedure. A terminating traversal
+may select the same branch repeatedly on successively smaller arguments. An
+unbounded computation may change arguments on every step without repeating its
+complete state. For cycle detection, distinguish the same association from the
+same complete computation on the active call path: target, arguments, relevant
+captures, joint constraints, and evaluator state. Symbolic comparison additionally
+needs scope-aware treatment of variable renaming. Reuse elsewhere in the
+computation is not itself a cycle, especially across alternative branches.
+
+A repeated-branch heuristic may stop early if it returns faithful residual work.
+It must not infer divergence, failed lookup, emptiness, or inequality. Even a
+recognized cycle requires a stated evaluator interpretation; absence of a cycle
+never permits unbounded further expansion.
+
+A candidate safe implementation would:
+
+- Construct a symbolic self/application request by default, rather than eagerly
+  follow an unrestricted recursive call.
+- Permit expansion only under a checked terminating scheme or a finite work
+  allowance. The allowance must also bound growth-producing expansion, not merely
+  the number of distinct branches visited.
+- On stopping, retain the target, arguments, lexical scope, joint constraints,
+  resolved effects, and continuation needed to describe the remaining work. The
+  exact symbolic constructor and continuation representation remain undecided.
+- Visit bounded work once and return unchanged residuals without automatic retry.
+  Cycle detection can stop earlier but is not the termination guarantee. Optional
+  evaluators may choose other policies outside mandatory analysis.
+
+Termination alone is not practical feasibility. A relation adding two Word32
+values has 2^64 possible input pairs. Exhaustive finite enumeration and a visited
+state set can therefore be impractical despite a finite bound. Word32 is an
+illustrative future value domain, not an implemented primitive. A structural
+bit-addition scheme could justify a bound based on processing 32 bit positions;
+that requires checking the scheme rather than inspecting all input pairs.
+Compact representation of the complete relation is a separate problem from
+bounded evaluation of a particular call. This concern motivates the existing
+expansion/space discussion without changing the current eager-construction policy.
+
+If implemented, tests must distinguish repeated branches with progress, exact
+active-path cycles, changing-state unbounded computations stopped by an allowance,
+and higher-order/captured recursion paths. They must check residual scope,
+continuations, effects, and stopping behavior on large finite domains without
+materializing those domains. Stopped normalization remains subject to the
+[comparison stability contract](normalization-contract.md): unresolved expansion
+cannot become evidence of inequality. None of these candidate mechanisms is
+implemented by recording this discussion.
+
 ## Evaluators as relations and alternative execution semantics
 
 ### Assertion policies and diagnostic partial equalities

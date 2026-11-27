@@ -50,6 +50,12 @@
 - Reserve `this` for possible self-reference syntax, not as a payload-access key.
   Its binding and evaluation semantics remain unspecified; reserving the keyword
   does not implement open recursion or permit recursive definition execution.
+  Open recursion is a promising candidate for relation-based object interfaces,
+  but may prove unnecessary and is not a committed feature. If introduced, calls
+  through self, parameters, and captures must preserve the mandatory termination
+  boundary. Repeated-branch detection alone cannot justify unbounded execution;
+  retain faithful symbolic work when checked or bounded expansion stops. See
+  [the open-recursion concern](open-questions.md#open-recursion-and-the-mandatory-termination-boundary).
 - Keep the repertoire of built-in value categories closed to programmer-defined
   extensions. This does not make the set of values finite: integers, strings,
   tuples, and relations still have arbitrarily many instances. Programmer-defined

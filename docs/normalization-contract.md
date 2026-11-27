@@ -104,5 +104,11 @@ not just closed literals. Every added mandatory simplification or comparison rul
 needs a soundness justification and a termination argument. These are planned
 checks, not claims about an implemented cross-version test harness.
 
+If open recursion is introduced, branch repetition or an exhausted expansion
+allowance must leave faithful symbolic work, not establish divergence or
+inequality. Cycle detection alone does not ensure termination when states keep
+changing. Checked or bounded expansion is a candidate safeguard; see
+[the open-recursion discussion](open-questions.md#open-recursion-and-the-mandatory-termination-boundary).
+
 Programmer-defined rewrite rules are not part of this milestone. Their discussion
 is [backlogged pending a motivating use case](open-questions.md#discussion-backlog-programmer-defined-rewrite-rules).

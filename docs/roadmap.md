@@ -717,7 +717,12 @@ whether it preserves intermediate lookup success.
 - Keep `then` exclusively relational composition, with no implicit lifting of
   primitive values. Design any piping syntax separately. `this` is reserved for
   possible self-reference; define its lexical binding and symbolic execution
-  semantics before adding any expression form.
+  semantics before adding any expression form. Open recursion remains a candidate,
+  not a committed milestone: investigate whether object-style relation interfaces
+  need it. If pursued, enforce checked or bounded expansion even through captures
+  and higher-order application; branch-repeat detection is only an early-stop
+  heuristic. Include the large-finite-domain feasibility concern and faithful
+  residual continuations from [the discussion](open-questions.md#open-recursion-and-the-mandatory-termination-boundary).
 - Use relations over the fixed built-in value categories for programmer-defined
   data families. Preserve finite inductive constructor encodings as well as
   candidate codata observation encodings; do not equate relation representation
