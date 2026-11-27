@@ -161,12 +161,15 @@
 - Support `new` in module declarations to introduce nominal tag identity alongside
   structural values, for example `Maybe { some = new; ... }`. Each distinct
   declaration introduces a symbol unequal to all other fresh tag symbols,
-  including those in other modules, for all practical purposes. Imports and aliases
-  preserve the existing identity rather than allocate another. Structural
+  including those in other modules, for all practical purposes. Ordinary imports
+  and aliases preserve identity. An explicit generative import creates fresh
+  identities for the instantiated module's own declarations while preserving
+  dependency-owned tags. Structural
   normalization/content deduplication must not merge distinct fresh declarations.
   The qualified name `Maybe.some` resolves the tag value directly; no `symbol-of`
   operation is required. Allocation lifetime, persistent identity across builds,
-  and module instantiation mechanics remain to be specified. This declaration-time
+  and the mechanics of ordinary versus generative module instantiation remain to
+  be specified. This declaration-time
   facility is distinct from symbolic requests for runtime fresh allocation.
 - In the first implementation, `then` and `else` immediately construct their
   resulting relations at compile time. Relations are extensional, inspectable
@@ -221,8 +224,15 @@
 - Seal exported joint constraint contexts. Each import and explicit re-export
   boundary freshens logical variables as a whole context, preserving internal
   sharing and correlations while isolating importers, including diamond dependency
-  paths. Refinements are immutable; nominal tags retain identity. Repeated imports
-  within one importing module reuse its instance. This is an accepted policy for
+  paths. Each explicit import instance is independent; references and aliases of
+  that instance share its context. Refinements specialize all dependent exports
+  and calls within the instance. Ordinary imports preserve nominal tags; explicit
+  generative imports freshen local declaration tags consistently throughout the
+  instance and preserve dependency tags. Generative import syntax is undecided.
+  The importer supplies any desired bridge between separated nominal families;
+  conversion is not guaranteed. Strings provide structural labels, and shared
+  protocol tags can come from explicit dependencies; colon-prefixed literal
+  symbols remain deferred. This is an accepted policy for
   future import/export support, not implemented namespace behavior; see
   [module boundaries](module-boundaries.md).
 - Keep fresh tags, textual strings, values, and lexical binding references distinct. Provide

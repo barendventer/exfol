@@ -502,14 +502,25 @@ different parameter spellings cannot affect their canonical identity.
 
 - Support fresh module tags via declarations such as `Maybe { some = new; ... }`.
   Preserve practical uniqueness across modules and against other fresh declarations, and
-  retain identity through aliases/imports. Prevent structural deduplication of
+  retain identity through aliases and ordinary imports. Prevent structural deduplication of
   distinct fresh declarations. Specify persistence and allocation lifetime before
   implementing separate compilation or module instantiation.
 - Define lexical name resolution, shadowing, qualified names, exports, and imports.
   Implement the [sealed-context module policy](module-boundaries.md): fresh
   logical contexts at import and explicit re-export boundaries, including diamond
   dependency paths; preserved sharing within an instance; immutable refinements;
-  repeated-import instance reuse; unchanged nominal tag identity.
+  independent explicit import instances; shared references/aliases; ordinary
+  imports preserving nominal tag identity. Retain dependencies from exported
+  relations to free variables so instance refinements specialize calls too.
+- Add a distinct generative import form, with syntax to be designed. Allocate
+  fresh identities for local `new` declarations once per instance, consistently
+  across private values, captures, and exports. Preserve dependency-owned tags
+  unless those dependencies are explicitly instantiated generatively. Specify
+  declaration ownership and stable instance identity under rechecking and caching.
+  Test ordinary-import compatibility, generative separation, shared protocol-tag
+  dependencies, and explicit constructor-aware bridges. Do not add literal labels
+  or a second freshness primitive without a demonstrated need; see the
+  [architectural guidelines](module-boundaries.md#architectural-guidelines).
 - Distinguish fresh tags, strings, relation values, and explicit binding references.
   Imported exported references retain their meaning without mandatory runtime
   parameter passing between modules.

@@ -45,7 +45,10 @@ built successfully, while full developer-shell validation remains outstanding. S
   roles prevent coercions between scopes. Whole-context import explicitly
   freshens binders, preserving correlations; this is separate from solving.
   Future imports and explicit re-exports must use sealed, independent logical
-  contexts under the [module policy](module-boundaries.md), preserving nominal tags.
+  contexts under the [module policy](module-boundaries.md). Ordinary imports
+  preserve nominal tags; explicit generative instances replace local declaration
+  identities consistently while preserving dependency-owned tags. Keep instance
+  creation separate from cache loading or rechecking.
 - Use small named functions with signatures and explicit data flow. Introduce
   advanced abstractions only when a concrete need justifies them; explain their
   purpose and an ordinary alternative when teaching new techniques.
