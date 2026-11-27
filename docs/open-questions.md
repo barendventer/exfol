@@ -51,8 +51,9 @@ Open questions:
   association, and which further symbolic patterns are supported?
 - `if f` constructs identity restricted to the domain of f in the supported
   evaluator fragment. Which richer symbolic domains can remain decidable?
-- Can identity also serve as a unit type? Being a unit for composition alone
-  does not establish the usual unit-type property of having one inhabitant.
+- `[]` is the preferred unit value, with `{ [] => [] }` describing its singleton
+  domain. Global identity remains the unit of relational composition, a separate
+  property. How should descriptive domains be exposed to generic data builders?
 
 ## Parameter binding
 
@@ -73,9 +74,12 @@ conjunction of requirements, and disjunction of alternative association matches
 refine their solutions while retaining correlations between variable occurrences.
 Output-only variables remain symbolic; caller instantiation is not mandatory in
 general. Inconsistent constraints remove a rule-local branch. For independently
-checked parameter/let bindings, an empty solution space requires an explicit
-`empty` declaration. Equality to an empty relation value is not an empty solution
-space. Parameter/let syntax and the constrained-result interface remain open.
+checked parameter/let bindings, an empty solution space is a static error.
+`assert empty` checks absence without declaring a name; `empty` names an empty
+relation value. Equality to that value is not an empty solution space.
+Parameter/let declaration syntax remains open. First-order source bindings and
+inspection already retain constrained results; broader capture and resumption
+interfaces remain planned.
 
 Solver features will grow with the value language, with termination required for
 each extension. Inductive structures are an experiment: supporting finite

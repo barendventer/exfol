@@ -19,12 +19,17 @@ For use from GHCi or tests, `Exfol.Evaluator` exposes:
 
 - `evaluateProgram`: pure eager evaluation with fresh allocation disabled.
 - `evaluateProgramWith`: eager evaluation with an injected UUID source.
-- `lookupName`: inspect any evaluated binding by its qualified name components.
+- `lookupName`: read a binding's complete value set by its qualified name
+  components; it rejects restrictions that the value-only interface cannot retain.
+  Use expression-outcome inspection for a constrained binding.
 - `evaluateExpression` / `evaluateExpressionWith`: evaluate a parsed expression
   with allocation disabled or with an explicit source and updated environment. They can
   interrogate subsets of the AST without defining an exit in the source file.
 - `evaluateExpressionOutcome` / `evaluateExpressionOutcomeWith`: inspect complete
   and stopped results without guessing existence; see [residual results](residual-results.md).
+- `resumeResidual`: refine and retry saved resolved work once, without effects.
+- `outcomeDiagnostics` and `renderOutcomeWithDiagnostics`: optional eliminated-branch
+  explanations, separate from result semantics; CLI `explain` exposes them.
 - `inspectValue`: a read-only view of values and association tables, including
   the identity background, complete finite exception rows, and structural symbolic
   rules (`TermView`). Logical result IDs preserve repeated occurrences.
@@ -59,20 +64,22 @@ eager definition-construction stage, rather than deferred relation lookup.
 - Fresh nominal tags through `new`, with UUID identity independent of spelling.
   Module-qualified references and aliases preserve the allocated value.
 - Sequential lexical definitions, nested module namespaces, qualified references,
-  and shadowing. Forward/recursive definitions and duplicate declarations fail.
+  and shadowing. Bindings retain successful constrained alternatives, and later
+  required uses refine shared variables and aliases. Expression-local parameters
+  are fresh per expression. Forward/recursive definitions and duplicates fail.
 - `empty name` and `empty name = expr`. The latter requires the result to be an
   empty relation value, not a failed lookup or a nonempty value. An ordinary
   definition consisting only of an empty relation value is rejected. A relation
   association may successfully return an empty relation as its output.
 
-Symbolic `else` and `unless`, composition involving both general symbolic rules
-and identity exceptions, lookup requiring unresolved input constraints, nested symbolic
-captures, parameterized call expressions inside rules, recursive execution,
-imports/exports, comprehensions, and equality beyond the fragment below remain
-unsupported in strict source evaluation. These report located errors rather than
-pretend that no association matched. The residual-aware inspection API retains
-stopped lookup and relation operations, while branch-local structural constraints are supported and general
-resumption remains planned; see [the exact boundary](residual-results.md).
+First-order symbolic `else` and `unless`, including mixed symbolic/table
+composition, construct guarded associations eagerly. Undecided absence tests
+remain stopped work. Required guarded definitions need a nonemptiness proof;
+a finite witness search can stop unknown. See [domain exclusions](domain-exclusions.md).
+Nested symbolic captures, parameterized rule-body calls, recursive execution,
+imports/exports, comprehensions, and broader equality remain outside strict
+source support. Residuals can be explicitly refined and resumed through
+`resumeResidual`; see [the API and limits](resumption.md).
 
 Structural lookup accepts unrestricted logical inputs. Universally matching rules
 return unconditional values; conditional matches produce constrained values through
@@ -80,8 +87,10 @@ the inspection API. The solver retains restrictions on the caller, including whe
 the output is constant, and rejects inconsistent finite equations. Tuple products
 conjoin contexts; subsequent lookup and eager relation operations preserve them.
 For example, `cond([unknown, 5, 9])` produces 5 under `unknown = true` and 9 under
-`unknown = false`. The strict value-only interface rejects these constrained results
-rather than lose their context. See [the result contract](residual-results.md) and
+`unknown = false`. Source definitions retain these contexts and subsequent required definitions can
+refine the named inputs. Strict value-only queries still reject conditions they
+cannot retain; assertions do not constrain inputs to make a check succeed. See
+[binding inference](binding-inference.md). See [the result contract](residual-results.md) and
 [the executable demo](../examples/constrained-results.exfol).
 
 `examples/parameters.exfol` demonstrates the first-order fragment. The boolean
@@ -181,6 +190,10 @@ termination independently and state which interpretation they compare.
 
 ## Parameters and scope
 
+Outside associations, repeated parameter spellings share an expression-local
+variable; each new source expression introduces fresh ones. A result retained by
+a binding keeps its escaping variable identity across subsequent uses.
+
 Each association binds all its parameter occurrences locally. Rule construction
 normalizes names by first occurrence, without storing a redundant binder set.
 Composition freshens the second rule before unifying intermediate terms. Matching
@@ -208,8 +221,9 @@ inequality is not evidence that their possible values cannot match.
 Every constructed first-order rule has at least one solution; occurs-check
 failures during composition remove rules. Thus emptiness is decidable in this
 fragment. Required checks are errors if unproved, following the provisional
-policy in [requirements](requirements.md). Structural branch constraints are supported in inspection; residual exclusions
-and richer formulas remain later extensions.
+policy in [requirements](requirements.md). Structural equalities and finite-domain
+disequalities are supported in inspection and source bindings. Guarded symbolic
+domains retain undecided exclusions; richer quantified solving remains incremental.
 
 ## Fresh allocation and deterministic testing
 
@@ -252,11 +266,15 @@ still rejects some symbolic relation keys/results. `higher-order-tests` records
 the required successful behavior as real failing tests, rather than enshrining
 these limitations as language rules. See [validation status](development.md#validation-status).
 
+The public `Exfol.Evaluator` module delegates to package-private layers described
+in [the evaluator module map](evaluator-architecture.md). The table kernel owns
+canonical construction; the runtime owns allocation, effect reuse, and checkpoints.
 The evaluator uses private tables and first-order rules instead of producing
 unchecked `Core.Association` values. Ground captures are resolved lexically before
 rule construction. Symbolic captures and symbolic relation values used as keys
 are rejected: their equality requires more than structural comparison. The
-general Core representation and recursive constraint solver remain separate work.
+general Core representation remains a skeleton; the separate scoped constraint
+library implements the structural solver described below.
 
 A table stores either an empty background or one identity association, plus finite
 input exceptions listing complete output sets. An exception with no outputs
@@ -291,3 +309,15 @@ Run `./scripts/dev eval examples/structural-solver.exfol`, or inspect that examp
 with `same([unknown, 5])` to see a constrained result. See the
 [solver contract](constraint-solver.md) for existence/completion distinctions,
 termination, and the remaining constrained-result work.
+
+## Finite domain exclusions
+
+Symbolic-input lookup on finite/cofinite tables now preserves negative restrictions.
+For example, `(unless { 1 => false })(unknown)` returns the unchanged unknown with
+`unknown != 1`, and a later equality to 1 removes that branch. A finite table
+combined with global identity using `else` retains its explicit outputs and a
+complementary background branch. The relation itself is still constructed eagerly.
+First-order rule complements and overlays use guarded associations and retain
+unresolved absence tests. See [the contract](domain-exclusions.md),
+[finite demo](../examples/domain-exclusions.exfol), and
+[symbolic demo](../examples/symbolic-domains.exfol).

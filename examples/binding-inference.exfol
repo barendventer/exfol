@@ -1,0 +1,27 @@
+# A named output variable is shared by its aliases and subsequent uses.
+free = { 0 => ?output }
+unknown = free(0)
+alias = unknown
+choices = { 1 => "one"; 2 => "two" }
+selected = choices(alias)
+# At this point selected is "one" under unknown = 1, or "two" under unknown = 2.
+# A later required use eliminates the first alternative and refines earlier names.
+onlyTwo = { 2 => true }
+accepted = onlyTwo(unknown)
+assert unknown == 2
+assert alias == 2
+assert selected == "two"
+assert accepted == true
+
+# Direct call parameters are local. This call does not change unknown.
+localResult = onlyTwo(?fresh)
+assert localResult == true
+assert unknown == 2
+
+# Absence is checked directly; the empty relation is still a returned value.
+assert empty onlyTwo(1)
+empty noValue
+empty no
+assert no == {}
+
+main = [unknown, alias, selected, accepted, localResult]

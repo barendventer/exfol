@@ -66,8 +66,8 @@ main = Hspec.hspec $ Hspec.describe "Evaluator" $ do
     run "x = 1 M { x = 2 y = x } main = M.y" "main" `Hspec.shouldBe` Right ["2"]
   Hspec.it "unbound and recursive definitions terminate with errors" $
     rejects "main = main" "Unbound name"
-  Hspec.it "unsupported constraints do not silently become lookup failure" $
-    rejects "f = { ?x => 1 } main = unless f" "Unsupported"
+  Hspec.it "a universal symbolic domain complement requires an empty declaration" $
+    rejects "f = { ?x => 1 } main = unless f" "Empty relation definition"
   Hspec.it "pure evaluation requires an explicit source for new" $ rejects "tag = new" "No UUID source supplied"
   Hspec.it "substitutes a repeated parameter in output tuples" $
     run "duplicate = { ?x => [?x, ?x] } main = duplicate(5)" "main" `Hspec.shouldBe` Right ["[5, 5]"]
@@ -93,10 +93,10 @@ main = Hspec.hspec $ Hspec.describe "Evaluator" $ do
     run "tag = 4 M { tag = 5 f = { ?x => [tag, ?x] } } main = M.f(2)" "main" `Hspec.shouldBe` Right ["[5, 2]"]
   Hspec.it "rejects an unproved empty assertion on a symbolic relation" $
     rejects "empty main = { ?x => 1 }" "requires an empty relation"
-  Hspec.it "does not treat an undecidable symbolic input as failed matching" $
-    rejects "f = { 1 => ?x } g = { 2 => true } main = g(f(1))" "symbolic input"
-  Hspec.it "keeps symbolic overlay explicitly unsupported until exclusions exist" $
-    rejects "main = { ?x => 1 } else { 2 => 3 }" "residual domain exclusions"
+  Hspec.it "retains the assignment inferred by a required symbolic call" $
+    run "f = { 1 => ?x } g = { 2 => true } main = g(f(1))" "main" `Hspec.shouldBe` Right ["true"]
+  Hspec.it "constructs symbolic overlay and removes a fully shadowed fallback" $
+    run "main = { ?x => 1 } else { 2 => 3 }" "main" `Hspec.shouldBe` Right ["{ ?p0 => 1 }"]
   Hspec.it "threads output-variable identity through expression environments" $ do
     let session = do
           program <- either (Left . Parser.renderError) Right (Parser.parseProgram "session" "f = { 1 => ?x } initial = f(1)")

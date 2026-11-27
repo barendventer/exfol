@@ -18,7 +18,7 @@ common warnings
 library
   import: warnings
   hs-source-dirs: src
-  other-modules: Exfol.Pattern
+  other-modules: Exfol.Evaluator.Table, Exfol.Evaluator.Types, Exfol.Evaluator.Value, Exfol.Evaluator.Result, Exfol.Evaluator.Runtime, Exfol.Evaluator.Context, Exfol.Evaluator.Resume, Exfol.Evaluator.Guard, Exfol.Evaluator.Operation, Exfol.Evaluator.Expression, Exfol.Evaluator.Bindings, Exfol.Pattern
   exposed-modules: Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Evaluator, Exfol.Fresh, Exfol.Fresh.Source
   build-depends: base >=4.17 && <5, containers >=0.6 && <0.9, parsec >=3.1 && <3.2, transformers >=0.5 && <0.7, uuid >=1.3 && <1.4, uuid-types >=1.0 && <1.1
 
@@ -33,7 +33,7 @@ test-suite parser-tests
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Parser.hs
-  build-depends: hspec >=2.11 && <3, base >=4.17 && <5, exfol
+  build-depends: directory >=1.3 && <1.4, hspec >=2.11 && <3, base >=4.17 && <5, exfol
 
 test-suite core-tests
   import: warnings
@@ -108,3 +108,34 @@ test-suite constrained-tests
   hs-source-dirs: test
   main-is: Constrained.hs
   build-depends: transformers >=0.5 && <0.7, uuid >=1.3 && <1.4, hspec >=2.11 && <3, base >=4.17 && <5, exfol
+
+test-suite exclusion-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Exclusions.hs
+  build-depends: hspec >=2.11 && <3, base >=4.17 && <5, exfol
+
+-- Source binding contexts and backward refinement through named results.
+test-suite binding-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Bindings.hs
+  build-depends: transformers >=0.5 && <0.7, uuid >=1.3 && <1.4, hspec >=2.11 && <3, base >=4.17 && <5, exfol
+
+-- Public-boundary contracts protecting behavior-preserving evaluator extraction.
+test-suite refactor-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Refactor.hs
+  build-depends: transformers >=0.5 && <0.7, uuid >=1.3 && <1.4, hspec >=2.11 && <3, base >=4.17 && <5, exfol
+
+-- End-to-end resolved-work resumption and symbolic domain exclusions.
+test-suite resumption-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Resumption.hs
+  build-depends: hspec >=2.11 && <3, base >=4.17 && <5, exfol

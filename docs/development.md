@@ -129,14 +129,15 @@ suite alone inside the pinned shell with:
 cabal test higher-order-tests --offline --test-show-details=direct
 ```
 
-Current x86_64-linux Nix test results: all 20 acceptance programs parse; five
-acceptance examples pass and 15 fail on missing evaluator support. The passing
+Current x86_64-linux Nix test results: all 21 acceptance programs parse; five
+of the 25 acceptance tests pass and 20 fail on missing evaluator support. The passing
 cases cover all currently implemented value families in association positions,
 returned relations, singleton associations, extensional finite relation keys,
 and alpha-renamed identity keys. Symbolic relation keys/results, parameterized
 application, captures, and higher-order builders remain failing requirements.
-The seven supported suites (core, parser, evaluator, equality, residual results,
-CLI integration, and doctests) pass. The equality suite separates literal assertion mismatches from unprovable
+The fourteen supported suites (core, parser, evaluator, equality, residual results,
+CLI integration, constraint scopes, structural solving, constrained results,
+exclusions, binding inference, refactor contracts, resumption, and doctests) pass. The equality suite separates literal assertion mismatches from unprovable
 semantic comparisons; integration tests exercise assertions through CLI check
 and eval modes. Strict/permissive source forms for diagnostic equalities remain
 planned. The package check fails because of the acceptance suite.
@@ -144,7 +145,7 @@ planned. The package check fails because of the acceptance suite.
 To check the currently implemented fragment separately, run:
 
 ```sh
-cabal test core-tests parser-tests evaluator-tests equality-tests residual-tests integration-tests documentation --offline --test-show-details=direct
+cabal test core-tests parser-tests evaluator-tests equality-tests residual-tests integration-tests constraint-tests solver-tests constrained-tests exclusion-tests binding-tests refactor-tests resumption-tests documentation --offline --test-show-details=direct
 ```
 
 The x86_64-linux editor package builds successfully with Nix, including archive
@@ -178,3 +179,7 @@ The browser toolchain is an optional flake output; native builds and the regular
 Haskell developer shell do not install it. Browser Cabal dependencies have their
 own freeze file. The `Fresh.Source` capability is platform-independent, while the
 native and browser entry points supply their own cryptographic UUID providers.
+
+Use `./scripts/dev explain examples/symbolic-domains.exfol 'outside([1,1])'`
+for optional branch-elimination records. Explicit saved-work resumption is a
+library API; see [the contract](resumption.md).

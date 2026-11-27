@@ -1,0 +1,21 @@
+# Definedness is independent of the returned value, including false and {}.
+yes = { ?value => ?value }
+primary = { 1 => false; 2 => {} }
+fallback = primary else yes
+free = { 0 => ?x }
+unknown = free(0)
+eq = { [?a, ?a] => yes }
+
+assert (if primary) == { 1 => 1; 2 => 2 }
+assert fallback(1) == false
+assert fallback(2) == {}
+assert fallback(3) == 3
+assert empty (unless primary)(1)
+assert (unless primary)(3) == 3
+main = fallback(3)
+
+# Inspect (unless primary)(unknown): the same input, where unknown != 1 and != 2.
+# Inspect fallback(unknown): the explicit left results and complementary fallback.
+# Inspect [(if primary)(unknown), (unless primary)(unknown)]: no joint solution.
+# Inspect [eq([unknown, 3]), (unless primary)(unknown)]: satisfied exclusions disappear.
+# The displayed != constraints are inspection notation, not new source syntax.

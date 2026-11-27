@@ -21,9 +21,15 @@ main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
     cli ["eval", "examples/evaluation.exfol", "Results.accepted"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "\"c\"\n", "")
   Hspec.describe "golden successful outputs" $
-    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data", "assertions", "partial-evaluation", "equality-relation", "assert-empty", "structural-solver"]
+    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data", "assertions", "partial-evaluation", "equality-relation", "assert-empty", "structural-solver", "domain-exclusions", "binding-inference", "refactor-pipeline", "symbolic-domains"]
+  Hspec.describe "current source examples" $
+    mapM_ (\name -> Hspec.it name $ do
+      expected <- readFile (fixture name ".stdout")
+      cli ["eval", "examples/" ++ name ++ ".exfol"]
+        `Hspec.shouldReturn` (Exit.ExitSuccess, expected, ""))
+      ["binding-inference", "domain-exclusions", "symbolic-domains"]
   Hspec.describe "rejected programs" $
-    mapM_ rejected ["wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error", "assertion-false", "assertion-representation", "assertion-no-result", "assertion-nominal", "assert-empty-value", "assert-empty-result", "assert-empty-unproved", "solver-empty-binding"]
+    mapM_ rejected ["wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error", "assertion-false", "assertion-representation", "assertion-no-result", "assertion-nominal", "assert-empty-value", "assert-empty-result", "assert-empty-unproved", "solver-empty-binding", "strict-exclusion", "binding-conflict", "refactor-checkpoint"]
   Hspec.it "checks an assertion-only file without requiring main or printing output" $
     cli ["check", "test/integration/assertions-only.exfol"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "", "")
@@ -62,11 +68,21 @@ main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
     Hspec.it "eliminates contradictory constrained alternatives at the process boundary" $
       cli ["inspect", "examples/constrained-results.exfol", "[eq([unknown, 5]), eq([unknown, 6])]"]
         `Hspec.shouldReturn` (Exit.ExitSuccess, "failure: no outputs\n", "")
+    Hspec.it "preserves finite domain exclusions on an unknown input" $
+      cli ["inspect", "examples/domain-exclusions.exfol", "(unless primary)(unknown)"]
+        `Hspec.shouldReturn` (Exit.ExitSuccess,
+          "constrained (certainly nonempty): known []\n  value: ?v0\n  where: ?v0 != 1, ?v0 != 2\n", "")
     Hspec.it "does not turn an invalid primitive call into an unknown result" $ do
       (status, output, errors) <- cli ["inspect", "test/integration/residuals.exfol", "5(1)"]
       status `Hspec.shouldBe` Exit.ExitFailure 1
       output `Hspec.shouldBe` ""
       errors `Hspec.shouldContain` "Expected a relation"
+  Hspec.it "explains an eliminated branch without manufacturing an output" $ do
+    (status, output, errors) <- cli ["explain", "examples/symbolic-domains.exfol", "outside([1,1])"]
+    status `Hspec.shouldBe` Exit.ExitSuccess
+    errors `Hspec.shouldBe` ""
+    output `Hspec.shouldContain` "failure: no outputs"
+    output `Hspec.shouldContain` "eliminated: Excluded input"
   Hspec.it "reports a missing exit without printing a partial result" $ do
     (status, output, errors) <- cli ["eval", "examples/evaluation.exfol", "missing"]
     status `Hspec.shouldBe` Exit.ExitFailure 1

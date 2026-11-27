@@ -51,7 +51,7 @@ or an indirect equivalent, is inconsistent over finite tuple values.
 Conjunction threads each branch's substitution through successive constraints.
 Disjunction forks that state for each alternative. Contradictory branches
 vanish; successful and unresolved branches retain their own correlated roots and
-obligations. The output formula is a conjunction of remaining atom equalities.
+obligations. The output formula is a conjunction of remaining atom equalities and disequalities.
 This is a supported output form, not a promised general constraint normal form.
 Re-simplifying an unresolved atom equality leaves it unresolved.
 
@@ -95,11 +95,21 @@ compare complete correlated root sets against a finite reference interpreter.
 ## Next boundary
 
 Branch constraints now travel alongside inspected results and through subsequent
-lookups. Source-level context-carrying bindings, domain exclusions, guarded control
-flow, and general resumption remain later objectives. Merely proving an assignment
+lookups. Guarded symbolic-domain conditions and explicit residual resumption
+extend that interface; see [domain exclusions](domain-exclusions.md) and
+[resumption](resumption.md). Richer quantified solving remains incremental. Merely proving an assignment
 exists cannot turn a strict source check into a universal proof.
 
 External solvers may consume supported residual obligations after the mandatory
 pass. Exfol retains its own representation and semantics; unsupported translation,
 unknown results, and exhausted external resources must leave obligations intact.
 No external solver dependency is introduced by this milestone.
+
+## Negative constraints
+
+`different` and `outsideFiniteDomain` add scoped disequalities. Substitutions
+propagate through them, contradictions remove branches, and proved inequalities
+discharge. Remaining structural exclusions stay symbolic even when a finite
+witness establishes existence. `solutionBranches` reports each branch's proof
+status separately from its formula. See [domain exclusions](domain-exclusions.md)
+for the witness construction, termination argument, and finite/cofinite adapter.

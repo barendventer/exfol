@@ -126,29 +126,19 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
     outcome shared "5(1)" `Hspec.shouldSatisfy` either (List.isInfixOf "Expected a relation") (const False)
   Hspec.it "unbound names are errors rather than residuals" $
     outcome shared "missing(x)" `Hspec.shouldSatisfy` either (List.isInfixOf "Unbound name") (const False)
-  Hspec.it "local rule binders are not mistaken for shared session variables" $ do
+  Hspec.it "a universal symbolic domain has empty complement" $ do
     result <- success (outcome "f = { ?x => 1 }" "unless f")
-    case snd (parts result) of
-      [pending] -> E.residualContext (E.inspectResidual pending) `Hspec.shouldBe` E.UnrestrictedVariables []
-      other -> Hspec.expectationFailure (show other)
-  Hspec.it "symbolic overlay is a stopped construction, not an accepted relation" $ do
+    map E.renderValue (fst (parts result)) `Hspec.shouldBe` ["{}"]
+    snd (parts result) `Hspec.shouldSatisfy` null
+  Hspec.it "symbolic overlay removes a fallback shadowed everywhere" $ do
     result <- success (outcome "f = { ?x => 1 }" "f else { 2 => 3 }")
-    E.outcomeExistence result `Hspec.shouldBe` E.ExistenceUndetermined
-    case snd (parts result) of
-      [pending] -> case E.residualComputation (E.inspectResidual pending) of
-        E.BinaryComputation Syntax.Else _ _ -> pure ()
-        other -> Hspec.expectationFailure (show other)
-      other -> Hspec.expectationFailure (show other)
-  Hspec.it "stopped guards propagate through relation construction operators" $ do
+    map E.renderValue (fst (parts result)) `Hspec.shouldBe` ["{ ?p0 => 1 }"]
+  Hspec.it "a proved empty symbolic guard composes to empty" $ do
     result <- success (outcome "f = { ?x => 1 }" "(unless f) then { 2 => 3 }")
-    case snd (parts result) of
-      [pending] -> case E.residualComputation (E.inspectResidual pending) of
-        E.BinaryComputation Syntax.Then (E.UnaryComputation Syntax.Unless _) _ -> pure ()
-        other -> Hspec.expectationFailure (show other)
-      other -> Hspec.expectationFailure (show other)
-  Hspec.it "source strict bindings still reject unresolved computations" $
-    environment (shared ++ " main = accept(x)") `Hspec.shouldSatisfy`
-      either (List.isInfixOf "symbolic input") (const False)
+    map E.renderValue (fst (parts result)) `Hspec.shouldBe` ["{}"]
+  Hspec.it "required source bindings reject stopped computations" $
+    environment (shared ++ " main = x(1)") `Hspec.shouldSatisfy`
+      either (List.isInfixOf "symbolic target") (const False)
   Hspec.it "bare assertion does not accept an unresolved lookup as a value" $
     environment (shared ++ " assert accept(x) == true") `Hspec.shouldSatisfy`
       either (List.isInfixOf "symbolic input") (const False)

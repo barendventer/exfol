@@ -94,6 +94,54 @@ need separate definitions or analysis support. General higher-order builders and
 nested captures are not implemented yet. Exfol does not automatically provide an
 initial-algebra theorem or a complete recognizer for arbitrary symbolic encodings.
 
+## Subtracting sum branches: comparison with Haskell's Void
+
+In Haskell, instantiating a payload parameter with `Void` can rule out a
+constructor's fully defined inhabitants. For example, in `Either Void b`, the
+`Left` branch has no total payload; total values come from `Right`. This uses
+`Void` as an uninhabited type, not as a special runtime value passed to `Left`.
+Haskell's bottoms and laziness qualify the analogy: `Left undefined` can still
+be constructed without evaluating its payload. See the standard library's
+[Data.Void documentation](https://hackage-content.haskell.org/package/base-4.20.0.0/docs/Data-Void.html).
+
+Exfol's corresponding operation is to restrict a relation's solution space.
+A branch whose joint constraints have no satisfying assignment contributes no
+associations. Other branches survive. A separate empty ground value or a name
+for an absent lookup result is not needed for this branch elimination. An
+executable example using tagged tuples is:
+
+```text
+alternatives = { 0 => ["left", 1]; 0 => ["right", 2] }
+rightOnly = { ["right", ?payload] => ?payload }
+assert alternatives then rightOnly == { 0 => 2 }
+assert empty rightOnly(["left", 1])
+```
+
+Here the left alternative disappears during composition because it cannot match
+the next relation. Strings keep the example small; nominal constructor tags use
+`new`. These tuples illustrate branch restriction, not implemented data sugar.
+The same principle applies when a supported solver proves that a branch's
+payload constraints are inconsistent. Unproved inconsistency cannot remove it.
+
+For a generic sum-family builder, an explicit domain parameter may still be
+useful. It could accept relations describing allowed left and right payloads;
+passing the empty relation for the left domain would admit no left payloads.
+That relation is ordinary first-class data with no domain members, so this does
+not require passing a nonexistent value. Such a builder must actually check
+payload membership: merely storing `{}` as a payload does not forbid anything,
+since `{}` is a valid value. General parameterized builders and the necessary
+higher-order capture/application remain planned, so this is an encoding direction,
+not a claim of implemented `Either Void b`-style generic specialization.
+
+Keep three things distinct: eliminating an impossible branch inside a relation,
+checking absence with `assert empty`, and requiring an ordinary binding to have
+a result. The last is a static error if its entire solution space is empty.
+`assert empty` verifies absence; it does not impose a restriction that forces a
+branch to disappear. An ignored parameter is different again: it should remain
+unrestricted and cannot by itself prove a constructor impossible. A possible
+future ignored-parameter protocol for forbidding branch contributions needs its
+own semantics; it is not necessary for the existing constraint-based elimination.
+
 ## Codata sugar needs an interpretation of observations
 
 A prospective codata declaration can allocate fresh observation selectors and

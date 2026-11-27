@@ -1,0 +1,214 @@
+{-# LANGUAGE GADTs #-}
+
+-- | Terminating scoped constraint conversion and branch refinement.
+-- Solved contexts preserve complete joint alternatives; witnesses never replace
+-- roots. This layer specializes data but never executes or retries source work.
+module Exfol.Evaluator.Context
+  ( noRefinements, solveRule, excludeKeys, attachContext
+  , withOperands, projectLocals, dischargeAmbient, makeResult ) where
+
+import Exfol.Evaluator.Types
+import Exfol.Evaluator.Runtime (Evaluation)
+import qualified Exfol.Evaluator.Runtime as Runtime
+import qualified Exfol.Evaluator.Value as Values
+import qualified Exfol.Evaluator.Result as Results
+import qualified Exfol.Constraint as Constraint
+import qualified Exfol.Pattern as Pattern
+import qualified Data.Map.Strict as Map
+
+noRefinements :: Refinements
+noRefinements = Refinements Map.empty []
+
+-- Build one scoped joint equation. Local binders and caller variables are
+-- distinct; roots preserve caller identity positionally and retain the output.
+solveRule :: Monad m => Pattern.Rule Value -> Value -> Evaluation m (Maybe [([Value], Refinements)])
+solveRule rule input = do
+  result <- solveContext callerIds context
+  case result of
+    Just [] -> Runtime.recordElimination (LookupComputation (ValueOperand (RelationValue (Values.fromRules [rule]))) (ValueOperand input))
+      "Structural equations are inconsistent (including repeated-parameter or occurs-check conflicts)"
+    _ -> pure ()
+  pure result
+  where
+    (left,right) = Pattern.sides rule
+    callerIds = Results.workVariables (ValueOperand input)
+    context = Constraint.build $ do
+      callerVariables <- traverse (const Constraint.fresh) callerIds
+      let locals = Values.unique (Pattern.variableIds left ++ Pattern.variableIds right)
+      localVariables <- traverse (const Constraint.fresh) locals
+      let caller = Map.fromList (zip callerIds callerVariables)
+          local = Map.fromList (zip locals localVariables)
+          valueTerm = scopedValue caller
+          patternTerm term = case term of
+            Pattern.Variable n -> Constraint.parameter (local Map.! n)
+            Pattern.Product xs -> Constraint.tuple (map patternTerm xs)
+            Pattern.Atom value -> valueTerm value
+      pure ([Constraint.tuple (map Constraint.parameter callerVariables), Constraint.tuple [patternTerm right]],
+        Constraint.equal (patternTerm left) (valueTerm input))
+
+-- Exclude the finite exception keys from an identity background. This is the
+-- exact domain condition, not a request to rerun an overlay or choose a witness.
+excludeKeys :: Monad m => [Value] -> Value -> Evaluation m [Alternative]
+excludeKeys keys input = do
+  let ids = Results.workVariables (ValueOperand input)
+      bundle = Constraint.build $ do
+        variables <- traverse (const Constraint.fresh) ids
+        let term = scopedValue (Map.fromList (zip ids variables))
+        pure ([Constraint.tuple (map Constraint.parameter variables), Constraint.tuple [term input]],
+          Constraint.outsideFiniteDomain (map term keys) (term input))
+  solved <- solveContext ids bundle
+  case solved of
+    Just branches -> pure [makeResult value context | ([value],context) <- branches]
+    Nothing -> pure [pendingContext (Context [] [(input,key) | key <- keys]) (ValueOperand input) []]
+
+-- Atoms are closed. Tuples and session variables must stay structural so the
+-- unifier can preserve sharing and apply its finite occurs check.
+scopedValue :: Map.Map Int (Constraint.Variable s) -> Value -> Constraint.Term s Value
+scopedValue variables value = case value of
+  Logical n -> Constraint.parameter (variables Map.! n)
+  Tuple xs -> Constraint.tuple (map (scopedValue variables) xs)
+  _ -> Constraint.atom value
+
+-- Decode solved contexts, retaining original caller IDs wherever possible.
+-- Unresolved local/output parameters receive fresh session IDs exactly once.
+-- Unknown atom obligations remain stopped work rather than being dropped.
+solveContext :: Monad m => [Int] -> Constraint.Bundle Value -> Evaluation m (Maybe [([Value], Refinements)])
+solveContext callerIds context =
+  let branches = Constraint.solutionBranches (Constraint.simplifyWith compareAtoms context)
+  in if all ((== Constraint.Satisfiable) . fst) branches
+       then Just <$> traverse (decode . Constraint.inspect . snd) branches else pure Nothing
+  where
+    compareAtoms a b = case Values.compareValues a b of
+      ProvenEqual -> Constraint.EqualAtoms
+      ProvenDifferent -> Constraint.DifferentAtoms
+      Undetermined _ -> Constraint.UnknownAtoms
+    decode (Constraint.BundleView [Constraint.TupleView callers, Constraint.TupleView values] (Constraint.ConjunctionView constraints)) = do
+      exclusions <- case traverse disequality constraints of
+        Just pairs -> pure pairs
+        Nothing -> Runtime.constraintFailure "Proved context contains unsupported residual obligations"
+      let existing = Map.fromListWith min [(n, original) | (original,Constraint.ParameterView n) <- zip callerIds callers]
+          ids = Values.unique (concatMap variables (callers ++ values ++ concat [[x,y] | (x,y) <- exclusions]))
+          missing = filter (`Map.notMember` existing) ids
+      allocated <- Runtime.allocateVariables (length missing)
+      let names = Map.union existing (Map.fromList (zip missing allocated))
+          value term = case term of
+            Constraint.ParameterView n -> Logical (names Map.! n)
+            Constraint.AtomView atom -> atom
+            Constraint.TupleView xs -> Tuple (map value xs)
+          bindings = Map.fromList [(original, specialized) | (original,term) <- zip callerIds callers,
+            let specialized = value term, specialized /= Logical original]
+      pure (map value values, Refinements bindings (Values.unique [(value x,value y) | (x,y) <- exclusions]))
+    decode _ = Runtime.constraintFailure "Invalid private solved-context root layout"
+    disequality (Constraint.DisequalityView x y) = Just (x,y)
+    disequality _ = Nothing
+    variables term = case term of
+      Constraint.ParameterView n -> [n]
+      Constraint.AtomView _ -> []
+      Constraint.TupleView xs -> concatMap variables xs
+
+makeResult :: Value -> Refinements -> Alternative
+makeResult value context@(Refinements bindings exclusions)
+  | Map.null bindings && null exclusions = Ready value
+  | otherwise = Constrained value context
+
+asContext :: Refinements -> Context
+asContext (Refinements bindings exclusions) = Context (Map.toAscList bindings) exclusions
+
+contextOf :: Alternative -> Context
+contextOf (Constrained _ context) = asContext context
+contextOf (Pending (RefinedComputation bindings exclusions _) _) = Context bindings exclusions
+contextOf _ = Context [] []
+
+pendingContext :: Context -> ComputationView -> [StopDiagnostic] -> Alternative
+pendingContext (Context [] []) work diagnostics = Pending work diagnostics
+pendingContext (Context bindings exclusions) work diagnostics = Pending (RefinedComputation bindings exclusions work) diagnostics
+
+-- Solved substitutions are acyclic and fully propagated by the unifier.
+refineValue :: Refinements -> Value -> Value
+refineValue context@(Refinements bindings _) value = case value of
+  Logical n -> maybe value (refineValue context) (Map.lookup n bindings)
+  Tuple xs -> Tuple (map (refineValue context) xs)
+  _ -> value
+
+refineWork :: Refinements -> ComputationView -> ComputationView
+refineWork context work = case work of
+  RefinedComputation _ _ child -> refineWork context child
+  ValueOperand value -> ValueOperand (refineValue context value)
+  OutsideComputation target input output -> OutsideComputation (refineWork context target) (refineWork context input) (refineWork context output)
+  LookupComputation target input -> LookupComputation (refineWork context target) (refineWork context input)
+  TupleComputation xs -> TupleComputation (map (refineWork context) xs)
+  UnaryComputation op child -> UnaryComputation op (refineWork context child)
+  BinaryComputation op left right -> BinaryComputation op (refineWork context left) (refineWork context right)
+
+-- Conjoin contexts from a finite operand product before consuming its values.
+-- Branches never update the environment or another alternative's constraints.
+mergeContexts :: Monad m => [Context] -> Evaluation m (Either Context [Refinements])
+mergeContexts contexts
+  | null equations && null exclusions = pure (Right [noRefinements])
+  | otherwise = do
+      result <- solveContext ids bundle
+      case result of
+        Just branches -> do
+          if null branches then Runtime.recordElimination
+            (RefinedComputation (concat [bindings | Context bindings _ <- contexts]) exclusions (ValueOperand (Tuple [])))
+            "Joint refinements have no compatible assignment" else pure ()
+          pure (Right [context | (_,context) <- branches])
+        Nothing -> pure (Left (Context (concat [bindings | Context bindings _ <- contexts]) exclusions))
+  where
+    equations = [(Logical n,value) | Context bindings _ <- contexts, (n,value) <- bindings]
+    exclusions = concat [pairs | Context _ pairs <- contexts]
+    ids = Results.workVariables (TupleComputation [ValueOperand value | (a,b) <- equations ++ exclusions, value <- [a,b]])
+    bundle = Constraint.build $ do
+      variables <- traverse (const Constraint.fresh) ids
+      let names = Map.fromList (zip ids variables)
+          term = scopedValue names
+      pure ([Constraint.tuple (map Constraint.parameter variables), Constraint.tuple []],
+        Constraint.allOf ([Constraint.equal (term a) (term b) | (a,b) <- equations]
+          ++ [Constraint.different (term a) (term b) | (a,b) <- exclusions]))
+
+attachContext :: Monad m => Refinements -> Alternative -> Evaluation m [Alternative]
+attachContext incoming branch = do
+  merged <- mergeContexts [asContext incoming,contextOf branch]
+  pure $ case merged of
+    Left context -> [pendingContext context (Results.alternativeWork branch) (Results.alternativeDiagnostics branch)]
+    Right contexts -> [case branch of
+      Ready value -> makeResult (refineValue context value) context
+      Constrained value _ -> makeResult (refineValue context value) context
+      Pending work diagnostics -> pendingContext (asContext context) (refineWork context work) diagnostics
+      | context <- contexts]
+
+withOperands :: Monad m => [Alternative] -> ([Alternative] -> Evaluation m [Alternative]) -> Evaluation m [Alternative]
+withOperands operands action = do
+  merged <- mergeContexts (map contextOf operands)
+  case merged of
+    Left context -> do
+      -- Force the existing operation to construct stopped work, preserving its
+      -- operation/operands. No lookup or table operation runs in this path.
+      let blocked = case operands of
+            first:rest -> Pending (Results.alternativeWork first) (Results.alternativeDiagnostics first) : map plain rest
+            [] -> []
+          plain (Constrained value _) = Ready value
+          plain branch = branch
+      results <- action blocked
+      pure [pendingContext context (Results.alternativeWork result) (Results.alternativeDiagnostics result) | result <- results]
+    Right contexts -> concat <$> traverse (\context -> do
+      let plain branch = case branch of
+            Ready value -> Ready (refineValue context value)
+            Constrained value _ -> Ready (refineValue context value)
+            Pending work diagnostics -> Pending (refineWork context work) diagnostics
+      results <- action (map plain operands)
+      concat <$> traverse (attachContext context) results) contexts
+
+-- Expression-local input names do not escape as bindings. Solved substitutions
+-- already specialize roots, so their defining equations can be existentially
+-- hidden. Retain disequalities (and stopped work) rather than guess a projection.
+projectLocals :: [Int] -> Alternative -> Alternative
+projectLocals locals (Constrained value (Refinements bindings exclusions)) =
+  makeResult value (Refinements (foldr Map.delete bindings locals) exclusions)
+projectLocals _ branch = branch
+
+dischargeAmbient :: [Refinements] -> Alternative -> Alternative
+dischargeAmbient contexts branch@(Constrained value context@(Refinements _ exclusions))
+  | context `elem` contexts && (null exclusions || not (Values.hasLogical value)) = Ready value
+  | otherwise = branch
+dischargeAmbient _ branch = branch

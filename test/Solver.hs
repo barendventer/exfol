@@ -119,5 +119,6 @@ enumerate (C.BundleView roots formula) =
       C.TupleView _ -> error "reference generator uses atom roots"
     holds assignment node = case node of
       C.EqualityView x y -> value assignment x == value assignment y
+      C.DisequalityView x y -> value assignment x /= value assignment y
       C.ConjunctionView xs -> all (holds assignment) xs
       C.DisjunctionView xs -> any (holds assignment) xs

@@ -13,6 +13,21 @@
     ]
   },
   {
+    "id": "binding-inference",
+    "title": "Binding inference",
+    "description": "Later required uses refine earlier names and aliases. Absence checks remain distinct from returned empty relations.",
+    "source": "# A named output variable is shared by its aliases and subsequent uses.\nfree = { 0 => ?output }\nunknown = free(0)\nalias = unknown\nchoices = { 1 => \"one\"; 2 => \"two\" }\nselected = choices(alias)\n# At this point selected is \"one\" under unknown = 1, or \"two\" under unknown = 2.\n# A later required use eliminates the first alternative and refines earlier names.\nonlyTwo = { 2 => true }\naccepted = onlyTwo(unknown)\nassert unknown == 2\nassert alias == 2\nassert selected == \"two\"\nassert accepted == true\n\n# Direct call parameters are local. This call does not change unknown.\nlocalResult = onlyTwo(?fresh)\nassert localResult == true\nassert unknown == 2\n\n# Absence is checked directly; the empty relation is still a returned value.\nassert empty onlyTwo(1)\nempty noValue\nempty no\nassert no == {}\n\nmain = [unknown, alias, selected, accepted, localResult]\n",
+    "queries": [
+      "main",
+      "unknown",
+      "alias",
+      "selected",
+      "onlyTwo(1)",
+      "no",
+      "onlyTwo(?local)"
+    ]
+  },
+  {
     "id": "constrained-results",
     "title": "Constrained results",
     "description": "Infer restrictions, use them in later lookups, and preserve correlations across alternatives. Inspection never mutates the original unknown.",
@@ -24,6 +39,19 @@
       "[choices(unknown), choices(unknown), unknown]",
       "consume(choices(unknown))",
       "unknown"
+    ]
+  },
+  {
+    "id": "domain-exclusions",
+    "title": "Domain exclusions",
+    "description": "Unless preserves unknown inputs outside a finite domain. Overlay exposes explicit left results and complementary fallback conditions.",
+    "source": "# Definedness is independent of the returned value, including false and {}.\nyes = { ?value => ?value }\nprimary = { 1 => false; 2 => {} }\nfallback = primary else yes\nfree = { 0 => ?x }\nunknown = free(0)\neq = { [?a, ?a] => yes }\n\nassert (if primary) == { 1 => 1; 2 => 2 }\nassert fallback(1) == false\nassert fallback(2) == {}\nassert fallback(3) == 3\nassert empty (unless primary)(1)\nassert (unless primary)(3) == 3\nmain = fallback(3)\n\n# Inspect (unless primary)(unknown): the same input, where unknown != 1 and != 2.\n# Inspect fallback(unknown): the explicit left results and complementary fallback.\n# Inspect [(if primary)(unknown), (unless primary)(unknown)]: no joint solution.\n# Inspect [eq([unknown, 3]), (unless primary)(unknown)]: satisfied exclusions disappear.\n# The displayed != constraints are inspection notation, not new source syntax.\n",
+    "queries": [
+      "(unless primary)(unknown)",
+      "fallback(unknown)",
+      "[(if primary)(unknown), (unless primary)(unknown)]",
+      "[eq([unknown, 3]), (unless primary)(unknown)]",
+      "(unless primary)([unknown])"
     ]
   },
   {
@@ -89,7 +117,7 @@
   {
     "id": "overlay",
     "title": "Overlay & failure",
-    "description": "Else keeps the left relation\u2019s behavior wherever it is defined; then performs relational composition.",
+    "description": "Else keeps the left relation’s behavior wherever it is defined; then performs relational composition.",
     "source": "first = { 1 => \"left\" }\nsecond = { 1 => \"shadowed\"; 2 => \"fallback\" }\ncombined = first else second\n",
     "queries": [
       "combined",
@@ -130,6 +158,19 @@
       "negative(2)",
       "no",
       "{}"
+    ]
+  },
+  {
+    "id": "symbolic-domains",
+    "title": "Symbolic domains and fallback",
+    "description": "Repeated parameters define a symbolic domain. Overlay retains its complement; undecided absence remains stopped work.",
+    "source": "# Domain guards inspect success, including an empty relation as an output.\nprimary = {[?x, ?x] => {}}\nfallback = {?input => \"different\"}\ncombined = primary else fallback\noutside = unless primary\nassert combined([1, 1]) == {}\nassert combined([1, 2]) == \"different\"\nassert empty outside([1, 1])\nassert outside([1, 2]) == [1, 2]\n\n# Construction eagerly specializes the exclusion and removes impossible rows.\nonlyOne = outside then {1 => \"one\"}\nassert onlyOne == {1 => \"one\"}\nempty impossible = primary then (unless {{} => true})\nmain = [combined([1, 2]), onlyOne(1)]\n\nfree = {0 => ?x}\nunknown = free(0)\n",
+    "queries": [
+      "combined([1,1])",
+      "combined([1,2])",
+      "outside([1,1])",
+      "outside(unknown)",
+      "combined(unknown)"
     ]
   }
 ]

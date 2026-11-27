@@ -53,10 +53,20 @@ built successfully, while full developer-shell validation remains outstanding. S
   advanced abstractions only when a concrete need justifies them; explain their
   purpose and an ordinary alternative when teaching new techniques.
 - Keep the finite-table reference semantics clear and separate from symbolic
-  constraint machinery. The evaluator wraps a distinct private `Table` type in
-  `TableRelation`; table-only lookup, combination, and unary operations accept
-  and return `Table`, so symbolic rules cannot reach them through their signatures.
-  Preserve eager compile-time composition and overlay.
+  constraint machinery. `Exfol.Evaluator.Table` owns the abstract `Table a` type;
+  smart constructors preserve canonical rows, and consumers only receive a
+  read-only view. `TableRelation` wraps a `Table Value`; table operations cannot
+  receive symbolic rules through their signatures. Preserve eager compile-time
+  composition and overlay.
+- Keep evaluator ownership explicit: `Runtime` alone updates logical allocation,
+  nominal-effect caches, and saved checkpoints; `Context` combines joint
+  constraints; `Expression` traverses finite syntax; `Operation` operates on resolved values;
+  `Guard` constructs finite scoped exclusions; `Resume` visits saved work once;
+  `Bindings` handles declarations
+  and final checks. `Types`, `Value`, and `Result` supply package-private
+  representations and pure observation. See [the module map](evaluator-architecture.md).
+  Internal constructors are not public library exports. Public-boundary contract
+  tests protect effects, scope, correlations, and checking across extractions.
 - Make termination arguments visible beside solver/normalization algorithms:
   finite worklists, structural descent, or another stated decreasing measure.
   Haskell's type system does not by itself prove the analyzer terminates.

@@ -19,7 +19,7 @@ test('unknown target retains residual and scope',()=>{const r=inspect(source,'x(
 test('mixed branches preserve unconditional and constrained success',()=>{const r=inspect(source,'accept(choices(0))');assert.equal(r.kind,'constrained');assert.equal(r.existence,'certainly nonempty');assert.equal(r.values[0].display,'true');assert.equal(r.constrained.length,1);assert.equal(r.residuals.length,0);});
 test('empty relation is a successful value',()=>{const r=inspect('','{}');assert.equal(r.kind,'complete');assert.equal(r.values[0].display,'{}');});
 test('false is a successful value',()=>{const r=inspect('','false');assert.equal(r.kind,'complete');assert.equal(r.values[0].display,'false');});
-test('strict bindings reject residual computations',()=>{const r=inspect(source+'\nbad = accept(x)','true');assert.equal(r.kind,'error');assert.match(r.output,/Unsupported/);});
+test('required source bindings reject stopped computations',()=>{const r=inspect(source+'\nbad = x(1)','true');assert.equal(r.kind,'error');assert.match(r.output,/Unsupported/);});
 test('literal assertions compare representations',()=>{const r=inspect('assert true == false','true');assert.equal(r.kind,'error');assert.match(r.output,/representations differ/);});
 test('parse errors preserve source locations',()=>{const r=inspect('broken = {','true');assert.equal(r.kind,'error');assert.match(r.output,/playground.exfol/);});
 test('lookup rejects nonrelations',()=>{const r=inspect('','5(1)');assert.equal(r.kind,'error');assert.match(r.output,/Expected a relation/);});
@@ -125,4 +125,91 @@ test('later lookup consumes the specialized result and preserves caller conditio
 test('correlated alternatives do not form an unconstrained Cartesian product', () => {
   const result = inspect('free = {0 => ?x} x = free(0) f = {1 => 10; 2 => 20}', '[f(x), f(x), x]');
   assert.deepEqual(result.constrained.map(item => item.value.display), ['[10, 10, 1]', '[20, 20, 2]']);
+});
+
+const exclusionsDemo = examples.find(example => example.id === 'domain-exclusions').source;
+test('unless preserves all inputs outside a finite domain without selecting one', () => {
+  const result = inspect(exclusionsDemo, '(unless primary)(unknown)');
+  assert.equal(result.kind, 'constrained');
+  assert.equal(result.constrained[0].value.display, '?v0');
+  assert.equal(result.constrained[0].constraints, '?v0 != 1, ?v0 != 2');
+});
+test('overlay retains returned false and empty values and complementary fallback', () => {
+  const result = inspect(exclusionsDemo, 'fallback(unknown)');
+  const actual = result.constrained.map(item => [item.value.display, item.constraints]);
+  const expected = [['false','?v0 = 1'],['{}','?v0 = 2'],['?v0','?v0 != 1, ?v0 != 2']];
+  assert.deepEqual(actual.sort(), expected.sort());
+});
+test('positive and complementary guards cannot both match the same input', () => {
+  assert.equal(inspect(exclusionsDemo, '[(if primary)(unknown), (unless primary)(unknown)]').kind, 'failure');
+});
+test('a satisfying refinement discharges an exclusion without losing its equality', () => {
+  const result = inspect(exclusionsDemo, '[eq([unknown, 3]), (unless primary)(unknown)]');
+  assert.equal(result.constrained[0].value.display, '[{ ?x => ?x }, 3]');
+  assert.equal(result.constrained[0].constraints, '?v0 = 3');
+});
+
+const inferred = examples.find(example => example.id === 'binding-inference').source;
+test('named bindings propagate later constraints back through aliases',()=>{
+  const result=inspect(inferred,'main'); assert.notEqual(result.kind,'error',result.output);
+  const displays=[...result.values,...result.constrained.map(item=>item.value)].map(value=>value.display);
+  assert.deepEqual([...new Set(displays)],['[2, 2, "two", true, true]']);
+});
+test('failed calls produce no outputs while empty returns a value',()=>{
+  assert.equal(inspect(inferred,'onlyTwo(1)').kind,'failure');
+  const result=inspect(inferred,'no');
+  assert.deepEqual([...result.values,...result.constrained.map(item=>item.value)].map(value=>value.display),['{}']);
+});
+test('incompatible required uses are a source error',()=>{
+  const result=inspect('f = {0 => ?x} x = f(0) one = {1 => true} two = {2 => true} a = one(x) b = two(x)','x');
+  assert.equal(result.kind,'error'); assert.match(result.output,/incompatible binding constraints/);
+});
+test('fresh call-local arguments can satisfy strict assertions',()=>{
+  assert.equal(execute(module,{source:'one = {1 => true} assert one(?local) == true',mode:'check'}).kind,'checked');
+});
+test('absence checks reject returned empty relation values',()=>{
+  const result=inspect('assert empty {}','true');
+  assert.equal(result.kind,'error'); assert.match(result.output,/Emptiness assertion failed/);
+});
+
+const refactorSource = 'free = {0 => ?v} x = free(0) alias = x choices = {1 => 10; 2 => 20} selected = choices(alias) ';
+const resultDisplays = result => {
+  assert.notEqual(result.kind, 'error', result.output);
+  return [...result.values, ...result.constrained.map(item => item.value)].map(value => value.display);
+};
+test('module refinement stays correlated across extracted evaluator layers', () => {
+  const result = inspect(refactorSource + 'one = {1 => true} outside = (unless one)(x)', '[x, selected, outside]');
+  assert.deepEqual(resultDisplays(result), ['[2, 20, 2]']);
+});
+test('final checks reject assertions invalidated by later required uses', () => {
+  const result = execute(module, {source:refactorSource + 'both = {0 => 10; 0 => 20} assert selected == both(0) two = {2 => true} ok = two(x)',mode:'check'});
+  assert.equal(result.kind, 'error');
+  assert.match(result.output, /Equality assertion failed after binding refinement/);
+});
+test('structural effect occurrences are distinct but reused across contexts', () => {
+  const result = inspect(refactorSource + 'payload = [new, new]', 'payload');
+  const pairs = resultDisplays(result).map(display => [...display.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g)].map(match => match[0]));
+  assert.equal(pairs.length, 2);
+  for (const pair of pairs) { assert.equal(pair.length, 2); assert.notEqual(pair[0],pair[1]); }
+  assert.deepEqual(pairs[0],pairs[1]);
+});
+
+test('symbolic overlay keeps domain precedence', () => {
+  const source = examples.find(example => example.id === 'symbolic-domains').source;
+  assert.equal(inspect(source,'combined([1,1])').values[0].display,'{}');
+  assert.equal(inspect(source,'combined([1,2])').values[0].display,'"different"');
+});
+test('symbolic exclusion retains unresolved absence and complete scope', () => {
+  const source = examples.find(example => example.id === 'symbolic-domains').source;
+  const result = inspect(source,'outside(unknown)');
+  assert.equal(result.kind,'incomplete');
+  assert.match(result.residuals[0].computation,/OutsideComputation/);
+  assert.match(result.residuals[0].context,/v0/);
+});
+test('eliminated guard records do not manufacture results', () => {
+  const source = examples.find(example => example.id === 'symbolic-domains').source;
+  const result = inspect(source,'outside([1,1])');
+  assert.equal(result.kind,'failure');
+  assert.deepEqual(result.values,[]);
+  assert.ok(result.eliminated.length > 0);
 });

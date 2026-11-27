@@ -16,8 +16,9 @@ A finite/cofinite evaluator implements eager relation operations
 and named exits, with injectable UUID allocation for `new`. First-order symbolic
 matching, eager composition, reversal, positive guards, and output-only results
 are implemented through a separate scope-safe rule kernel. Residual inspection
-preserves stopped computations and solved branch restrictions; symbolic exclusions,
-general resumption, and richer constraint solving remain planned. See
+preserves stopped computations and solved branch restrictions. Guarded symbolic
+domains, explicit one-pass resumption, and nonsemantic elimination explanations
+complete the first-order residual milestone; richer solving remains incremental. See
 [evaluation support](evaluation.md). See the parser contract in
 [syntax and examples](syntax-and-examples.md).
 
@@ -47,8 +48,11 @@ order is:
    outputs without defining a name. Bare assertions compare stored representations;
    semantic partial equalities and their strict/permissive source assertion forms
    are separate follow-up work. See milestone 3a.
-2. **Residual constraints and resumable solving.** Implement the smaller objectives
-   below, preserving scope and meaning before adding solver power.
+2. **Residual constraints and resumable solving — first-order pass complete.**
+   Scoped contexts, binding inference, guarded symbolic domains, explicit
+   resumption, and elimination explanations are implemented. Unknown membership
+   and witness searches remain residual, not a completeness promise. See the
+   smaller objectives and [resumption contract](resumption.md) below.
 3. **Higher-order closure.** Support relation-valued association inputs/outputs,
    parameterized application, and lexical captures; satisfy the active acceptance
    tests without excluding admitted value families.
@@ -69,7 +73,18 @@ order is:
 Inductive data support is important to Exfol's usefulness and is an immediate
 experimental objective, not merely a speculative extension. These priorities may
 share implementation work. Equality assertions are available without waiting for
-completion of the general symbolic solver; residual constraints are next.
+completion of a general symbolic solver. Higher-order closure is the next priority.
+
+## Evaluator maintenance foundation (implemented)
+
+Before extending solver behavior, the evaluator was separated behind the unchanged
+public `Exfol.Evaluator` API. The private table kernel enforces canonical construction;
+allocation/effect/checkpoint updates have one runtime owner; expression traversal,
+joint constraint refinement, and source binding validation occupy separate layers.
+Public-boundary contract tests protect variable freshness, correlated alternatives,
+effect timing, residual snapshots, and final checks. Existing exhaustive table and
+solver tests remain in place. See [the module map](evaluator-architecture.md).
+This is a behavior-preserving refactor, not completion of pending solver features.
 
 ## Priority 2: smaller objectives
 
@@ -97,7 +112,7 @@ outcomes without choosing branches or accepting unproved required checks.
 Implemented: opaque completed/incomplete outcomes, separate existence status,
 resolved-operand residual descriptions with shared-session contexts,
 nonsemantic diagnostics, library inspection/comparison APIs, and CLI inspection.
-Strict source bindings remain strict. See [the contract and limits](residual-results.md).
+Source bindings retain proved-satisfiable contexts; stopped work is still rejected. See [the contract and limits](residual-results.md).
 
 ### 2b. Introduce scope-safe shared constraint contexts (foundation implemented)
 
@@ -121,11 +136,10 @@ variables, correlated alternatives, alpha renaming, and cyclic substitutions.
 The evaluator's allocation supply now uses this scoped machinery instead of an
 independently maintained next-ID counter.
 
-Execution remains deliberately narrower than the representation: evaluator
-lexical environments still contain unrestricted values; inspection now retains
-branch-local refinements under 2c/2d without mutating those environments. Lexical
-symbolic captures remain unsupported until higher-order closure.
-These are not claims of completed general context-aware evaluation.
+Evaluator lexical environments retain successful conditional alternatives and a
+shared disjunction of module contexts under 2d.1. Inspection refines immutable
+copies rather than updating those environments. Lexical symbolic captures remain
+unsupported until higher-order closure; explicit residual resumption is provided under 2f.
 
 Transfer policy: a constraint bundle is a sealed scope. Import its complete joint
 formula and roots into a destination builder to freshen variables; import once
@@ -173,11 +187,10 @@ and unsupported operations retain their joint context in stopped work. See the
 [constrained-results demo](../examples/constrained-results.exfol) and
 [result contract](residual-results.md).
 
-Source bindings/assertions and value-only APIs still reject constrained results
-because their existing representation cannot retain the context. This provisional
-strict boundary does not confuse existence of a solution with universal success.
-General context-carrying source bindings and retrying already stopped work remain
-pending; general resumption belongs to 2f.
+Source bindings now preserve proved-satisfiable constrained results under 2d.1.
+Assertions do not impose constraints to make themselves true, and value-only APIs
+still reject restrictions they cannot retain. Retrying already stopped work is explicit under 2f; ordinary expression
+traversal never retries it automatically.
 
 - Match relation rules against constrained inputs, combining each branch's
   constraints with the caller's context. Preserve correlations and output-only
@@ -191,7 +204,64 @@ pending; general resumption belongs to 2f.
 Completion: symbolic lookup produces concrete answers, proved failure, or a
 faithful residual, with regression tests for repeated variables and alternatives.
 
-### 2e. Represent domain exclusions and symbolic control flow
+### 2d.1. Infer binding constraints across a module (first pass implemented)
+
+This is a core use of the solver: usages describe what a binding can be, providing
+inference without separately declared value-classifying types. It must work within
+one module before imports/exports are implemented; it does not depend on the
+optional external-solver or interactive-resumption APIs in 2f.
+
+- Replace the value-only source environment with bindings that retain their values
+  and complete joint contexts. Aliases and repeated uses share logical identity;
+  rule-local parameters still freshen per application. Keep alternative branches
+  correlated rather than conjoining mutually exclusive choices.
+- Propagate requirements from later uses back through the shared binding context.
+  A fresh variable introduced in a call remains local unless retained in its
+  result; named results containing free variables share those variables across
+  subsequent uses. This does not require making every call module-global.
+  Retain all satisfying assignments symbolically instead of selecting one witness.
+  A constrained result is acceptable when the required existence check is proved;
+  being constrained alone must no longer trigger the current strict diagnostic.
+- Check required bindings against the accumulated module context. If no compatible
+  assignment exists, report a static failure. `assert empty` checks absence
+  without introducing a binding; `empty` checks a returned empty relation.
+  Eliminating one alternative does not invalidate surviving alternatives.
+  Returned empty-relation values remain distinct from an empty solution space.
+- Keep unproved required checks distinct from proved inconsistency: retain residual
+  obligations for inspection and apply the provisional error policy for required
+  checks. Do not turn failure to find a contradiction into proof of satisfiability.
+- Specify a terminating constraint-collection/propagation pass over the finite
+  module, including dependency handling and final check points. Preserve the ban
+  on recursive definition execution; do not iterate unchanged residuals forever.
+  Seal the resulting contexts at future module boundaries under the existing
+  [module policy](module-boundaries.md).
+
+Completion: source-to-CLI tests accept a constrained binding, refine it through
+later uses and aliases, retain correlated alternatives, and reject incompatible
+requirements on the same variable. Equivalent independent-use orderings produce
+the same solution space. Diagnostics identify conflicting uses without affecting
+semantics.
+
+Implemented first-order pass: eager bindings retain alternatives and shared
+contexts; later required definitions refine earlier names and aliases. Call-local
+parameters are fresh per expression; escaped output variables remain shared.
+`assert empty expr` checks absence without contributing a failed requirement to
+the module. `empty` names a returned empty relation. Checks retain the provisional
+error policy for stopped work.
+Assertions check at their source position and accepted equalities are rechecked
+against final contexts using saved operands; ordinary bindings are rechecked for
+unacknowledged emptiness. No source effects are replayed. See
+[the binding contract](binding-inference.md) and
+[example](../examples/binding-inference.exfol). General symbolic-rule captures
+and imports/exports remain unfinished. Explicit saved-work resumption is
+implemented under 2f; retaining stopped computations in source bindings is separate.
+
+Possible later experiment: explicitly forbid branch contributions using a parameter
+that must be ignored downstream. Establish its meaning and a terminating check
+before adding syntax; impossible assignments and unrestricted, irrelevant inputs
+must remain distinct. This is not part of the current binding implementation.
+
+### 2e. Represent domain exclusions and symbolic control flow (implemented first-order pass)
 
 - Give `OutsideDomain` exact semantics over already constructed relations. Retain
   unresolved exclusions as constraints; support decidable finite cases first.
@@ -205,7 +275,23 @@ faithful residual, with regression tests for repeated variables and alternatives
 Completion: finite reference tests agree with eager tables; unresolved guards and
 overlays preserve both possibilities with complementary constraints.
 
-### 2f. Add explicit refinement and resumption APIs
+Implemented finite/cofinite slice: scoped disequalities and finite-domain
+exclusion, substitution through negative constraints, and satisfiability witnesses
+that do not replace symbolic roots. Unknown-input lookup on identity-exception
+tables retains explicit rows and a complementary identity background. Thus finite
+`unless` and overlay with global identity expose their restrictions rather than
+stop. Positive/negative constraints propagate jointly through result composition.
+See [the domain-exclusion contract](domain-exclusions.md) and
+[demo](../examples/domain-exclusions.exfol). First-order symbolic overlay and
+complement additionally construct guarded associations, preserving complementary
+conditions and whole binder scopes through composition and converse. Concrete
+membership is decided where supported; quantified/output-only or unresolved
+inputs can retain an explicit absence computation. Finite witness checks establish
+relation nonemptiness without changing stored binders, and unknown checks remain
+errors for required bindings. See [the symbolic demo](../examples/symbolic-domains.exfol).
+This is a terminating partial solver, not complete quantified negation.
+
+### 2f. Add explicit refinement and resumption APIs (implemented first pass)
 
 - Accept a residual and compatible refinements, invoke the selected solver, and
   return the remaining context/results. Preserve variable scope across steps.
@@ -220,7 +306,16 @@ Completion: a test starts with an unresolved lookup or guard, supplies additiona
 information, and resumes to a concrete result or proved failure. Staged and
 one-step solving agree on the cases supported by both.
 
-### 2g. Integrate provenance and end-to-end examples
+Implemented: `resumeResidual` accepts session-scoped equations expressed as parsed
+expressions, rechecks them with the core, and visits saved work once. Resolved
+effects are values and cannot replay. Staged/joint refinement, inconsistent
+assignments, unchanged fixed points, domain guards, and scope errors are tested.
+Optional solvers may propose hypotheses through this API; no external proof or
+unsatisfiability flag is trusted. Completed-constrained-outcome refinement and
+source bindings retaining stopped work are separate extensions. See
+[the API and optional solver boundary](resumption.md).
+
+### 2g. Integrate provenance and end-to-end examples (implemented first pass)
 
 - Explain where solving stopped and which refinements eliminated branches.
   Diagnostic metadata and partial-match acknowledgements cannot affect behavior.
@@ -232,6 +327,14 @@ one-step solving agree on the cases supported by both.
 
 Completion: the supported cases are demonstrated end to end, remaining unsupported
 cases have precise diagnostics, and each mandatory pass has a termination argument.
+
+Implemented: `outcomeDiagnostics` reports failed lookup, structural/occurs-check
+conflicts, incompatible joint equations, and rejected domain guards, separately
+from semantic alternatives. `stripOutcomeDiagnostics` preserves existence and
+representation equality; regression tests verify this. `explain` displays the
+records, and source/CLI examples plus finite reference checks cover construction,
+lookup, refinement, and elimination. Minimal unsatisfiable cores and complete
+source dependency chains remain diagnostic improvements, not solver semantics.
 
 ## 1. Specify the finite relational core
 
@@ -349,7 +452,7 @@ preserves those relations; overlay examples obey input-domain precedence.
   fragment, and complement initially relative to an explicit finite universe.
   Test successful returns of literal false and symbolic requests separately from
   lookup failure. Global complement works for finite tables and finite modifications of identity;
-  general symbolic complement awaits decidable exclusion rules.
+  first-order symbolic complement retains undecided exclusions as stopped work.
 - Implement `unless` as domain complement and provide redundant `if` as the
   positive domain guard, equivalent to double `unless`. Cover guard-preserving
   input behavior, ordinary fallback, and complementary guarded branches for
@@ -366,8 +469,9 @@ preserves those relations; overlay examples obey input-domain precedence.
   unit-domain singleton `{ {} => {} }`, whose domain is only `{}`; see the
   [guard explanation](syntax-and-examples.md#positive-and-negative-domain-guards).
 - Apply the checked-binding rule to independently named parameter solution spaces
-  and let bindings, with explicit `empty` for a verified empty solution space.
-  Select their syntax separately. Unsatisfiable rule-local branches disappear;
+  and let bindings. No valid assignment is a static error; `assert empty` checks
+  absence without naming it, while `empty` names an empty relation value.
+  Parameter/let declaration syntax remains undecided. Unsatisfiable rule-local branches disappear;
   surviving branches keep the enclosing relation nonempty. Test equality to the
   empty relation as a valid value, separately from absence of any satisfying value.
 - Demonstrate functionality, overlapping cases, shadowed alternatives, and empty
@@ -437,6 +541,12 @@ See [support and limits](evaluation.md#equality-assertions).
 - Keep equality of logical variable representations distinct from comparisons of
   their possible assignments. Extend semantic comparisons with joint residual
   constraints as those are implemented, preserving correlations.
+- When higher-order closure admits symbolic relations inside tables, extend
+  diagnostic table equality recursively or retain an unprovable result. The
+  current exact table comparison relies on the restricted table-construction
+  fragment: differing nested symbolic rule representations must never become
+  proof of semantic inequality. Add nested key/output and cofinite regression
+  cases as those values become constructible.
 - Test representation differences between behaviorally equivalent symbolic
   relations, and test strict/permissive handling independently of bare assertions.
 - Every mandatory procedure must terminate. Diagnostic metadata cannot change
@@ -521,6 +631,13 @@ different parameter spellings cannot affect their canonical identity.
   dependencies, and explicit constructor-aware bridges. Do not add literal labels
   or a second freshness primitive without a demonstrated need; see the
   [architectural guidelines](module-boundaries.md#architectural-guidelines).
+- Support separate and incremental compilation using sealed dependency interfaces,
+  without whole-program constraint collection. Importer refinements affect only
+  its instances, never the compiled exporter. Specify interface serialization,
+  dependency fingerprints, cache reuse/invalidation, and preservation of logical
+  scope and nominal identities. Test clean/incremental equivalence, unchanged
+  module reuse, relevant interface-change invalidation, and independent importer
+  refinements. See the [compilation policy](module-boundaries.md#separate-and-incremental-compilation-required-not-implemented).
 - Distinguish fresh tags, strings, relation values, and explicit binding references.
   Imported exported references retain their meaning without mandatory runtime
   parameter passing between modules.
@@ -537,6 +654,42 @@ different parameter spellings cannot affect their canonical identity.
 Completion criterion: examples cover renamed parameters, shadowed names, imported
 targets, and escaping symbolic expressions; all retain lexical meaning and the
 analyzer terminates. Syntax design can begin earlier, alongside the boolean core.
+
+## 4b. Reusable inspection expressions (required later work)
+
+Inspection must provide an expression a programmer can use to define the inspected
+value. This is required for Exfol's inspectability goal but does not displace the
+immediate solver, higher-order closure, or data priorities. Current displays such
+as `identity with exceptions` and `?v0 (unrestricted)` are diagnostics, not accepted
+source syntax or completed support for this requirement.
+
+- Add explicit, scoped parameter-constraint syntax to association definitions.
+  Express identity exclusions as constrained associations rather than requiring
+  programmers to understand the evaluator's table/background storage layout.
+  Choose syntax separately; each mandatory constraint operation must terminate.
+- Render values as parsable expressions, with explicit supporting bindings when
+  needed. Reconstruct the same relation behavior and joint solution space,
+  preserving alternatives, alpha-equivalent binders, aliases, and nominal tags.
+  Specify how existing fresh tags are referenced or restored without allocating
+  different identities. Do not promise a self-contained expression where an
+  explicit identity-preserving context is still needed.
+- Retain constraints on symbolic outputs with their complete binding scope.
+  Printing only a specialized output must not erase its success conditions.
+  Distinguish no outputs from returning `{}` or `[]`. Finite descriptions of
+  symbolic associations must not enumerate an infinite concrete domain.
+- Keep source locations, eliminated-branch explanations, and stopping diagnostics
+  outside the reusable expression. A stopped computation is not a successful
+  value; any future expression describing that work must preserve its stopped
+  status and must not implicitly execute symbolic recursion.
+- Test inspection-to-parse-to-definition round trips for ground values, finite
+  and cofinite relations, constrained parameters, sharing, and nominal references.
+  State the supported equality/normalization used for each round-trip check;
+  this does not require deciding arbitrary semantic equivalence.
+
+Completion: value inspection supplies reusable source with its required context,
+and round-trip tests establish preservation within the implemented fragment.
+General association traversal/transformation remains a related interface goal;
+source rendering alone does not implement that API.
 
 ## 5. Explore nested relations and curry/uncurry
 
@@ -580,8 +733,9 @@ whether it preserves intermediate lookup success.
 - Explore parameterization across multiple associations only with explicit scope
   and justified distribution laws. Do not interpret binding implicitly as union
   over every possible value.
-- Investigate restricted identities as descriptive domains, the proposed unit-type
-  role of identity, polymorphic definitions, and effects.
+- Investigate restricted identities as descriptive domains, including the
+  singleton domain of the preferred unit value `[]`, polymorphic definitions,
+  and effects. Global identity's composition-unit role is a separate notion.
 - Extend constraint solving with new data types, including experiments with
   inductive constructor structures and constraints over arbitrary depths. Record
   supported fragments and limits as experimental results. Finite structural

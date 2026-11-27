@@ -1,0 +1,14 @@
+free = { 0 => ?v }
+x = free(0)
+alias = x
+choices = { 1 => 10; 2 => 20 }
+selected = choices(alias)
+one = { 1 => true }
+outside = (unless one)(x)
+Tags { value = new; alias = value; assert value == alias }
+discard = { ?v => true }
+assert discard(new) == true
+assert x == 2
+assert selected == 20
+assert outside == 2
+main = [x, alias, selected, outside]

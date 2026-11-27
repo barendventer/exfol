@@ -6,6 +6,7 @@ import qualified Data.List as List
 import qualified Exfol.Parser as Parser
 import qualified Exfol.Syntax as Syntax
 import qualified Test.Hspec as Hspec
+import qualified System.Directory as Directory
 
 parse :: String -> Either String Syntax.Expression
 parse source = case Parser.parseExpression "test.exfol" source of
@@ -49,6 +50,10 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
       ]
   Hspec.it "reserves this in declarations without defining self-reference" $
     Parser.parseProgram "reserved.exfol" "this = 5" `Hspec.shouldSatisfy` Either.isLeft
+  Hspec.it "allows absurd as an ordinary identifier" $
+    Parser.parseProgram "identifier" "absurd = 1" `Hspec.shouldSatisfy` Either.isRight
+  Hspec.it "rejects the removed absent-result declaration syntax" $
+    Parser.parseProgram "declaration" "absurd missing = f(3)" `Hspec.shouldSatisfy` Either.isLeft
   Hspec.it "parses equality assertions with full relation expressions" $
     case Parser.parseProgram "assertion" "assert f then g else h == converse r;" of
       Right (Syntax.Program [Syntax.Located _ (Syntax.AssertEqual left right)]) -> do
@@ -88,8 +93,9 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
     case Parser.parseExpression "span.exfol" "\n  ?x" of
       Right term -> Syntax.start (Syntax.location term) `Hspec.shouldBe` Syntax.Position 2 3
       Left problem -> Hspec.expectationFailure (Parser.renderError problem)
-  Hspec.describe "example files" $
-    mapM_ fixture ["examples/booleans.exfol", "examples/relations.exfol", "examples/symbolic.exfol", "examples/evaluation.exfol", "examples/fresh.exfol", "examples/parameters.exfol", "examples/data.exfol", "examples/assertions.exfol", "examples/residuals.exfol", "examples/partial-evaluation.exfol", "examples/equality-relation.exfol"]
+  Hspec.describe "example files" $ do
+    paths <- Hspec.runIO (Directory.listDirectory "examples")
+    mapM_ (fixture . ("examples/" ++)) (List.sort (filter (List.isSuffixOf ".exfol") paths))
   Hspec.describe "higher-order acceptance files" $
     mapM_ fixture
       [ "test/higher-order/all-value-positions.exfol"

@@ -7,7 +7,7 @@ build-type: Simple
 executable exfol-browser
   main-is: Main.hs
   hs-source-dirs: app, ../src
-  other-modules: Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Pattern, Exfol.Evaluator, Exfol.Fresh.Source
+  other-modules: Exfol.Evaluator.Table, Exfol.Evaluator.Types, Exfol.Evaluator.Value, Exfol.Evaluator.Result, Exfol.Evaluator.Runtime, Exfol.Evaluator.Context, Exfol.Evaluator.Resume, Exfol.Evaluator.Guard, Exfol.Evaluator.Operation, Exfol.Evaluator.Expression, Exfol.Evaluator.Bindings, Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Pattern, Exfol.Evaluator, Exfol.Fresh.Source
   c-sources: cbits/random.c
   default-language: Haskell2010
   ghc-options: -Wall -Wcompat -O1 -rtsopts

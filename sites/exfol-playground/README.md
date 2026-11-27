@@ -17,7 +17,10 @@ language server. It does not establish scope, membership, or validity. Evaluatio
 uses `Exfol.Parser` and `Exfol.Evaluator`. The structural solver rejects impossible finite tuple equalities and retains
 solved restrictions with inspected results. Subsequent lookups and tuple products
 preserve their joint contexts. General resumption remains unimplemented, exactly
-as in the native evaluator. The Constrained results example demonstrates propagation
+as in the native evaluator. Source bindings retain proved-satisfiable contexts;
+later required uses refine earlier names and aliases. The Binding inference example
+also demonstrates call-local parameters and checks for absence of outputs.
+The Constrained results example demonstrates propagation
 and correlated alternatives without mutating the original unknown.
 
 ## Build from the Exfol repository
@@ -42,7 +45,9 @@ need the existing `dist/exfol.wasm` from an engine build.
 ## Rebuild from the independently saved Site source
 
 The Sites source repository includes `engine/` with the exact Haskell source,
-adapter, and pinned toolchain lock used by the build. From this directory:
+adapter, and pinned toolchain lock used by the build. The snapshot includes the
+private `Exfol.Evaluator.*` module tree; the native and browser packages compile
+the same layers rather than maintaining parallel implementations. From this directory:
 
 ```sh
 nix shell path:./engine --command bash -c 'cd engine/browser && wasm32-wasi-cabal update && wasm32-wasi-cabal build exe:exfol-browser && cp "$(wasm32-wasi-cabal list-bin exe:exfol-browser)" ../../dist/exfol.wasm'
@@ -87,3 +92,8 @@ Unicode, host limits, session isolation, and fresh-tag uniqueness.
 Toolchain reference: [GHC wasm binary distributions](https://github.com/haskell-wasm/ghc-wasm-meta)
 and [the GHC wasm backend](https://downloads.haskell.org/ghc/latest/docs/users_guide/wasm.html).
 Third-party browser notices are bundled at `dist/licenses.txt`.
+
+The symbolic-domain example exercises guarded first-order overlay and complement.
+The adapter returns nonsemantic `eliminated` records alongside values and residuals.
+Explicit residual refinement/resumption is currently a native library API; the
+browser does not preserve sessions between requests or offer assignment controls.

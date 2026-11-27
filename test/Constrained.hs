@@ -26,7 +26,7 @@ conditional :: E.EvaluationOutcome -> [(String,[(Int,String)])]
 conditional result = case E.inspectOutcome result of
   E.ConstrainedResults _ values _ ->
     [(E.renderValue value,[(n,E.renderValue restriction) | (n,restriction) <- bindings])
-      | item <- NonEmpty.toList values, let E.ConstrainedView value bindings = E.inspectConstrained item]
+      | item <- NonEmpty.toList values, let E.ConstrainedView value bindings _ = E.inspectConstrained item]
   _ -> []
 
 main :: IO ()
@@ -86,7 +86,7 @@ main = H.hspec $ H.describe "Constrained lookup and composition" $ do
     E.outcomeExistence result `H.shouldBe` E.ExistenceUndetermined
     case E.inspectOutcome result of
       E.IncompleteResults [] residuals -> case E.residualContext (E.inspectResidual (NonEmpty.head residuals)) of
-        E.RefinedVariables _ bindings -> [(n,E.renderValue value) | (n,value) <- bindings] `H.shouldBe` [(0,"5")]
+        E.RefinedVariables _ bindings _ -> [(n,E.renderValue value) | (n,value) <- bindings] `H.shouldBe` [(0,"5")]
         other -> H.expectationFailure (show other)
       other -> H.expectationFailure (show other)
   H.it "does not mutate the lexical environment when refining an inspection" $ do
@@ -98,9 +98,10 @@ main = H.hspec $ H.describe "Constrained lookup and composition" $ do
   H.it "diagnostic stripping preserves constrained representations" $ do
     result <- run "" "[eq([x, 5]), y(0)]"
     E.equalOutcomeRepresentations result (E.stripOutcomeDiagnostics result) `H.shouldBe` True
-  H.it "strict bindings cannot discard constraints on a constant output" $ do
+  H.it "bindings retain constraints on a constant output and refine the caller" $ do
     program <- checked (Parser.parseProgram "strict" (source ++ "main = eq([x, 5])"))
-    E.evaluateProgram program `H.shouldSatisfy` either (const True) (const False)
+    env <- checked (E.evaluateProgram program)
+    fmap (map E.renderValue) (E.lookupName env ["x"]) `H.shouldBe` Right ["5"]
 
   H.it "resolved fresh operands execute once while their result gains a context" $ do
     program <- checked (Parser.parseProgram "effects" source)

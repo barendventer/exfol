@@ -20,6 +20,17 @@
   question for the experiment, not an established usability guarantee.
   Diagnostic entries shown alongside a relation remain nonsemantic metadata,
   never associations participating in lookup, equality, or composition.
+- Inspection of a value must expose an Exfol expression that can be used to
+  define that value, rather than only an implementation-specific diagnostic
+  description. This is a required later feature, not a current rendering
+  guarantee. Use explicit scoped parameter constraints to express restricted
+  associations, including identity with exclusions; concrete syntax is undecided.
+  Preserve relation behavior, complete alternatives, variable sharing and joint
+  constraints, and nominal tag identity when reconstructing the value. Any needed
+  enclosing bindings/references must be explicit; reconstruction must not silently
+  rerun `new`. Keep diagnostics separate from the reusable expression. Finite
+  symbolic descriptions must not require enumerating infinite domains. See
+  [the inspection-expression milestone](roadmap.md#4b-reusable-inspection-expressions-required-later-work).
 - Relation updates have immutable value semantics. State transitions can return
   new relations; the language does not require observable in-place mutation.
   An implementation may reuse storage only when it proves the update cannot be
@@ -134,17 +145,27 @@
   from its constructed associations without executing recursive definitions.
 - Unsatisfiable rule-local constraints remove that branch, not other surviving
   branches. An independently checked parameter/let binding with no satisfying
-  value is a static error unless explicitly marked `empty`. Use the same checked
-  binding principle as relation declarations; parameter/let syntax remains open.
+  value is a static error. Use `assert empty expr` to check absence without a
+  binding; `empty` declares a returned empty relation. Parameter/let declaration
+  syntax remains open.
   Equating a parameter to the empty relation is satisfiable and is distinct from
   an empty solution space.
-- Inspection now retains solved first-order caller restrictions alongside result
-  values. Tuple products and subsequent operations conjoin contexts and preserve
-  correlations without mutating source bindings. Existence of a satisfying
-  assignment is distinct from universal success. The current strict value-only
-  binding/assertion APIs reject constrained outputs because they cannot retain
-  their contexts; context-carrying source bindings remain future work. See
-  [result semantics](residual-results.md).
+- Inspection retains solved first-order caller restrictions alongside result
+  values. Source bindings also retain proved-satisfiable contexts and shared
+  logical identities. Later required uses refine earlier bindings and aliases;
+  incompatible accumulated requirements cause a static failure. Keep correlated
+  alternatives and all satisfying assignments rather than choosing a witness.
+  Call-local parameters are fresh per expression; variables retained in named
+  results remain shared. Inspection itself does not update the source environment.
+  Assertions do not introduce constraints to make themselves true; value-only APIs
+  reject restrictions they cannot retain. This first pass works within a file and
+  its lexical namespaces; import/export boundaries remain planned. See
+  [binding inference](binding-inference.md) and [result semantics](residual-results.md).
+- Consider a future mechanism for explicitly forbidding branch contributions by
+  passing a parameter that must later be ignored. This is exploratory, with no
+  syntax or implemented semantics. Distinguish impossibility from irrelevance:
+  no satisfying assignments eliminates a branch, while ignoring a parameter must
+  not constrain it or leave a hidden dependency in success conditions.
 - Output-only parameters remain constrained symbolic results, including after
   reversal. Callers are not universally obliged to instantiate them; individual
   evaluator interfaces may require concrete results or reject unresolved ones.
@@ -235,6 +256,13 @@
   symbols remain deferred. This is an accepted policy for
   future import/export support, not implemented namespace behavior; see
   [module boundaries](module-boundaries.md).
+- Support separate and incremental compilation against sealed module interfaces.
+  Backward propagation refines shared bindings within a module and imported
+  instances within the importer; it must not require whole-program analysis or
+  specialize the compiled exporter. Reuse unchanged artifacts and invalidate
+  affected dependents on relevant interface changes. Preserve complete exported
+  constraints, residual obligations, correlations, and nominal identities through
+  caching. This is required future functionality, not implemented support.
 - Keep fresh tags, textual strings, values, and lexical binding references distinct. Provide
   explicit binding-reference capture where needed rather than overloading
   `symbol-of` based on whether its argument is a literal or parameter. Capture is
@@ -267,7 +295,8 @@ uses. It does not implicitly demand universal equality. The solver may discover
 unrestricted, constrained, inconsistent, or unresolved solutions; a successful
 constrained answer is meaningful, not a failed universal proof. Inspection of the
 inferred restrictions is part of the intended demo. Branch-local structural refinement is implemented in inspection; parameterized
-rule bodies and general resumption remain unimplemented.
+rule bodies remain unimplemented. Explicit inspection-residual resumption is
+available; see [the contract](resumption.md).
 
 This construction compares successful calls on shared inputs. It does not detect
 inputs present in just one relation's domain, so even unrestricted agreement

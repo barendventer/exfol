@@ -40,8 +40,8 @@ accept = { 1 => true }
 - A returned `{}` or false is a successful value, including when constrained.
 
 Private outcome/result constructors prevent fabricating proved successes. The
-public read-only `ConstrainedView` exposes the value and equations over session
-variable IDs. Each branch has its own context; tuple products conjoin those
+public read-only `ConstrainedView` exposes the value, equations over session
+variable IDs, and retained disequalities. Each branch has its own context; tuple products conjoin those
 contexts, eliminate contradictions, and preserve complete correlated alternatives.
 Repeated calls sharing a variable therefore cannot combine incompatible inputs.
 
@@ -57,7 +57,7 @@ caller. Unknown atom obligations keep the original lookup as stopped work.
 Solved caller roots are decoded together, retaining original session IDs when
 possible. Output-only and newly exposed structural parameters receive fresh IDs
 once, preserving aliases. A private refinement context is a normalized acyclic
-substitution; substitutions through values terminate and never update the lexical
+substitution plus joint disequalities; substitutions through values terminate and never update the lexical
 environment. For example, discovering `x = [z]` retains that equation and a fresh
 unrestricted `z`, rather than choosing one arbitrary element.
 
@@ -71,13 +71,13 @@ If combining solved contexts exposes an undecided atom equality, the complete
 joint equations remain attached to stopped work, including repeated left-hand
 variables. They must not be collapsed into a map that drops conflicting or
 unresolved requirements. An already stopped computation is specialized as data;
-this pass does not automatically retry it. General resumption remains 2f work.
+this pass does not automatically retry it. Explicit resumption is available through `resumeResidual`; see [its contract](resumption.md).
 
 ## What stopped work preserves
 
 A residual retains its finite operation/operand description, lexical environment
 and latest allocation state, joint context, and nonsemantic stopping diagnostics.
-`RefinedComputation` retains equations governing nested stopped work;
+`RefinedComputation` retains equations and disequalities governing nested stopped work;
 `RefinedVariables` exposes them in the residual context view. Unrestricted residuals
 use `UnrestrictedVariables`. Shared IDs retain aliases; local rule binders are not
 session variables. Diagnostic provenance never changes the represented equations.
@@ -91,17 +91,25 @@ the accepted future policy; imports/exports remain unimplemented.
 
 ## Strict source checking and representation equality
 
-The current source-binding, assertion, and value-only evaluation APIs remain
-strict. They reject stopped work and constrained results whose context they
-cannot retain, even when the joint solution space is proved nonempty. Otherwise a
-constant output could erase the restriction governing its success. They never
-accept an unknown as proof or mistake a constrained empty-relation value for
-absence of outputs. Supporting context-carrying source bindings requires a later
-binding representation; this pass exposes constrained results through inspection.
+Source bindings retain values and proved-satisfiable joint contexts. Later
+required definitions constrain the module's shared solution space and specialize
+earlier names and aliases. Inspection extends immutable copies and never changes
+the established module context. See [binding inference](binding-inference.md).
 
-Strict checking still stops before executing later operands after a rejected
-child. Residual-aware inspection instead retains stopped children and evaluates
-later operands once. Thus an inspectable whole-expression contradiction need not
+Assertions and value-only APIs remain strict. They can discharge established
+module constraints after specialization when no restrictions on the returned free
+values would be lost; otherwise they reject constrained outputs. A query-only
+conditional match cannot silently become an unconditional result. Stopped work is
+rejected by required bindings and checks, even if another branch is successful.
+`assert empty` checks proved absence of outputs without a binding; a returned
+empty relation is still a successful value. Source bindings retaining stopped computations remain future work; inspection
+residuals can be resumed explicitly.
+
+Strict value-only expression evaluation and assertion operands stop before
+executing later operands after a rejected child. Residual-aware inspection and
+source binding construction instead retain stopped children while evaluating
+later operands once; required source bindings then reject any remaining stopped
+work. Thus an inspectable whole-expression contradiction need not
 be discoverable by the current strict child-by-child interface.
 
 Bare assertions compare completed stored representations, not semantic
@@ -126,5 +134,12 @@ Decoding traverses finite roots, and value specialization follows only acyclic
 substitutions. No stopped work is automatically replayed, no symbolic recursion
 executes, and no solver fixed-point loop is introduced. Branch products may grow
 substantially despite termination. Injected providers must themselves terminate.
-Domain exclusions, symbolic guarded association tables, general constrained
-source bindings, higher-order captures, and automatic resumption remain pending.
+Guarded association domains and explicit one-pass resumption are implemented;
+higher-order captures and automatic driving remain outside this pass. Source binding inference is
+implemented for the supported first-order contexts.
+
+Finite/cofinite table exclusions are implemented through scoped disequalities.
+A remaining exclusion can be proved satisfiable without choosing a value for the
+unknown; its restriction stays attached to the result. Context combination checks
+negative conditions after positive substitutions. See [domain exclusions](domain-exclusions.md)
+for exact semantics, existence witnesses, termination, and remaining symbolic-rule limits.

@@ -37,6 +37,12 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
   descriptive examples. Preserve exhaustive reference checks and report their
   failing inputs rather than combining them into an opaque Boolean.
 - Explain unfamiliar techniques using the author's Haskell/F#/C# background.
+- Source bindings retain successful alternatives and shared module contexts.
+  Required uses refine named logical variables; inspection refines immutable
+  copies. Keep call-local parameters fresh per expression and preserve escaping
+  output identity. `assert empty` checks no outputs; `empty` names an empty relation value.
+  See docs/binding-inference.md. Effect reuse must depend on structural source
+  occurrence, never diagnostic spans; final checks do not replay effects.
 - Keep residual existence separate from completion. A successful output-only
   variable is not stopped work; a pending lookup is neither proved success nor
   proved failure. Inspectable residuals must retain scope and resolved effects,
@@ -45,6 +51,8 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
   Constrained inspection results are successful joint solution spaces, not stopped
   work or unconditional outputs. Never drop their restrictions or mutate the
   lexical environment when combining branches; strict value-only APIs reject them.
+  Retained disequalities are part of those contexts. A satisfiability witness is
+  proof machinery and must never replace the symbolic solution space.
 - Do not derive structural equality and present it as extensional or alpha equality.
   Bare assertions compare representations, not semantic interpretations.
   Diagnostic partial equalities use explicit true/false/unprovable results;

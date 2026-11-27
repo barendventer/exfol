@@ -14,13 +14,14 @@ cd "$project_root/sites/exfol-playground"
 mkdir -p dist
 cp "$browser_binary" dist/exfol.wasm
 # This is an independently saved Site source snapshot, not a forked interpreter.
-mkdir -p engine/browser/app engine/browser/cbits engine/src/Exfol/Fresh
+mkdir -p engine/browser/app engine/browser/cbits engine/src/Exfol/Fresh engine/src/Exfol/Evaluator
 cp "$project_root/browser/app/Main.hs" engine/browser/app/
 cp "$project_root/browser/cbits/random.c" engine/browser/cbits/
 cp "$project_root/browser/"{exfol-browser.cabal,cabal.project,cabal.project.freeze} engine/browser/
 for module in Constraint Core Syntax Parser Pattern Evaluator; do
   cp "$project_root/src/Exfol/$module.hs" engine/src/Exfol/
 done
+cp "$project_root/src/Exfol/Evaluator/"*.hs engine/src/Exfol/Evaluator/
 cp "$project_root/src/Exfol/Fresh/Source.hs" engine/src/Exfol/Fresh/
 cp "$project_root/flake.lock" engine/flake.lock
 cp "$project_root/browser/toolchain.nix" engine/flake.nix

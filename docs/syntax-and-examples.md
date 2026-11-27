@@ -37,6 +37,14 @@ not standalone source programs.
   quasiquotation, imports/exports, `let`, and explicit constraint syntax are not
   implemented. Symbolic builders use ordinary relation syntax, not special forms.
 
+Value inspection is required eventually to supply a reusable defining expression,
+with explicit scoped parameter constraints for restricted associations. This is
+[later work](roadmap.md#4b-reusable-inspection-expressions-required-later-work):
+current output such as `identity with exceptions`, tag displays, and rendered
+constraint annotations is not generally accepted source syntax. Constraint syntax
+and identity-preserving nominal references still need design. Diagnostic wrappers
+around inspection results are separate from the eventual reusable expression.
+
 ## Syntax forms
 
 ```text
@@ -95,6 +103,28 @@ An unproved assertion receives a terminating diagnostic, not acceptance as prove
 Declare them explicitly as above; the evaluator does not load a prelude. Future
 prelude documentation should explain why `yes` is global identity rather than a
 singleton success token; see [domain guards](#positive-and-negative-domain-guards).
+
+## Named free variables and absence of values
+
+```text
+free = { 0 => ?x }
+x = free(0)
+alias = x
+accept = { 2 => true }
+ok = accept(alias)
+assert x == 2
+assert ok == true
+local = accept(?fresh)           # fresh for this expression; no module name
+assert empty accept(3)          # checks no outputs, without introducing a name
+empty no                        # instead names one value: the empty relation
+```
+
+Repeated parameter spellings outside associations share an expression-local
+variable; separate expressions allocate fresh ones. An escaped result retained by
+a name keeps its logical identity across later uses. Association binders still
+have their own scope. Failed lookup is not a value that can be named; use
+`assert empty` to check its absence of outputs. See
+[the binding contract and limitations](binding-inference.md).
 
 ## Output-emptiness assertions
 
@@ -303,8 +333,8 @@ U then (unless P)             # expected { "c" => "c" }
 
 This composition denotes identity on `dom(U) \\ dom(P)`. Test that `"c"` succeeds,
 `"a"` fails, and values outside U fail. The evaluator supports global complement for finite tables and finite
-modifications of identity. General symbolic complement still requires a decidable
-exclusion fragment. Do not implement negation by an unbounded search for failure.
+modifications of identity. First-order symbolic complements construct guarded
+associations, retaining undecided absence as stopped work; see [domain exclusions](domain-exclusions.md). Do not implement negation by an unbounded search for failure.
 
 Also test the separation between acceptance and literal truth:
 
@@ -375,8 +405,9 @@ Matching against `choices` yields the joint constraint (mathematical notation):
 It must not admit `"a" => 2`. Conjunction combines simultaneous requirements;
 disjunction combines alternative matching associations. Inconsistent constraints
 remove only their branch. An ordinary independently checked parameter or let
-binding with no solutions is a static error; an explicit `empty` binding asserts
-that absence. Parameter/let declaration syntax has not been selected.
+binding with no solutions is a static error. `assert empty expr` checks absence
+without a binding; an `empty` declaration instead names a returned empty relation.
+Parameter/let declaration syntax has not been selected.
 
 Test these separately: a variable constrained to equal `{}` has a satisfying value;
 a variable constrained to equal both `1` and `2` has none. A relation with one

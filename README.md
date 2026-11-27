@@ -6,11 +6,15 @@ tests, and current validation limitations. A source-located parser, `.exfol` syn
 relation evaluator and first-order symbolic matching/composition are implemented. Run
 `./scripts/dev eval examples/evaluation.exfol` to evaluate the named `main` exit.
 See [evaluation interfaces and support limits](docs/evaluation.md); general symbolic
-constraint solving beyond structural unification remains planned.
+constraint solving remains incremental. Guarded first-order domains and explicit
+saved-work resumption are available; see [the contract](docs/resumption.md).
 Try `./scripts/dev eval examples/parameters.exfol` for parameter examples, or
 `./scripts/dev inspect examples/residuals.exfol 'accept(x)'` to inspect stopped work.
 See [residual results](docs/residual-results.md) for the completion/existence distinction. Fresh nominal tags are supported through an
 injectable UUID source; try `./scripts/dev eval examples/fresh.exfol`.
+Run `./scripts/dev eval examples/binding-inference.exfol` to see later uses refine
+earlier named variables and aliases. See [binding inference](docs/binding-inference.md)
+for call-local parameters, constraints, absence checks, and current limitations.
 
 With Nix installed, run `./scripts/dev editor` to open the configured VS Code
 environment, `./scripts/dev build` to build, or `./scripts/dev test` to run tests
@@ -56,7 +60,7 @@ The following bullets describe the design, including planned features. The
 - The empty function is a two-sided annihilator for `then`: `no then f = no` and `f then no = no`. An entirely empty composition must still be explicitly labelled `empty` under the static-analysis rule.
 - Exfol must be able to express the identity relation `identity`, associating every value with itself. Its first-pass symbolic definition is given below. It is a two-sided identity for `then`: `identity then f = f` and `f then identity = f`.
 - The accepted first-pass representation for identity is a single symbolic association `{ ?x => ?x }`, with `?x` bound locally to the association. Matching and substitution give it meaning; alpha-equivalence makes parameter names irrelevant to definition equality. Concrete-instance enumeration is separate from inspecting the symbolic definition.
-- The identity relation could potentially also serve as the unit type; the meaning and implications of this role remain to be explored.
+- The empty tuple `[]` is the preferred unit value; `{ [] => [] }` describes its singleton domain. Global identity is the unit of relational composition, which is a separate notion.
 - Composing two functions with `then` yields a function: its lookup is `g(f(x))` when both lookups succeed, and is otherwise undefined.
 - There is no primitive recursion. Recursive computation must produce symbolic expressions through an explicit recursion scheme; the runtime may or may not evaluate those expressions.
 - A recursive relation can return a symbolic self-application through a builder such as `selfExpr([p, ...])`, with self-binding details still to be determined. This is a successful one-step result: symbolic expressions are values that can be matched on, consumed, and transformed without evaluating the computation they describe.
@@ -65,7 +69,7 @@ The following bullets describe the design, including planned features. The
 - Functions are extensional maps, so their definitions and properties can be inspected and discussed instead of treating them as black boxes.
 - Composing functions should produce an understandable definition, and safe lookup should always be available.
 - Static analysis should be possible without a type system that classifies values.
-- Parameters are symbolic logical variables refined by constraints, preserving shared occurrences and correlations. Unsatisfiable branches disappear; an independently checked binding with no satisfying value requires an explicit `empty` declaration. Equality to the empty relation is a valid constraint, distinct from having no satisfying value. Solver extensions, including experiments with inductive structures, must preserve termination.
+- Parameters are symbolic logical variables refined by constraints, preserving shared occurrences and correlations. Unsatisfiable branches disappear; an independently checked binding with no satisfying value is a static error (`assert empty` checks absence without a binding, while `empty` names a returned empty relation). Equality to the empty relation is a valid constraint, distinct from having no satisfying value. Solver extensions, including experiments with inductive structures, must preserve termination.
 - Associations eliminated by constraints are absent from the final relation's behavior. Optional diagnostic records may explain eliminated branches and provide witnesses or counterexamples where available, but are not associations and cannot affect relational operations.
 - Static analysis must terminate on every input. Definitions do not execute recursion; they can only represent it symbolically. The analyzer does not run symbolic recursion to completion. Termination does not by itself promise complete answers to every semantic question; handling unsupported or unknown cases remains a design question.
 - Definitions that yield an empty function must be explicitly labelled `empty`. A composition that would yield an empty function is a static error unless explicitly labelled `empty`.

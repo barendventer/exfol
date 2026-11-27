@@ -1,0 +1,9 @@
+free = { 0 => ?v }
+x = free(0)
+choices = { 1 => 10; 2 => 20 }
+selected = choices(x)
+both = { 0 => 10; 0 => 20 }
+assert selected == both(0)
+two = { 2 => true }
+accepted = two(x)
+main = selected

@@ -13,6 +13,31 @@ Constraints have immutable value semantics. An importer refines its own instance
 by constructing a new constrained result. It cannot mutate the exporting module's
 context or affect another importer through shared solver state.
 
+## Separate and incremental compilation (required, not implemented)
+
+The module boundary also bounds backward constraint propagation. Within a module,
+later uses may refine a named result's shared free variables. A fresh variable
+introduced only for one call remains local unless it escapes in a retained result;
+it does not by itself require a module-wide binding. Across an import boundary,
+uses refine the importing module's instance, never the compiled dependency.
+
+Compile a module against sealed dependency interfaces without inspecting its
+importers or requiring whole-program constraint collection. An interface must
+retain exported values, their complete joint context and residual obligations,
+and nominal identities needed to preserve meaning. Required checks in the
+exporting module must satisfy their checking policy at that boundary; a later
+importer cannot repair an unproved required check or an inconsistent definition.
+Sealing a legitimate residual value does not assert that every assignment works.
+
+Support incremental compilation by tracking source and dependency-interface
+changes. Reuse unchanged compiled modules; invalidate affected dependents when
+their consumed interface changes. Cache artifacts must preserve logical scopes,
+cross-export correlations, and established nominal identities rather than share
+mutable solver state or regenerate tags merely on cache load. Interface format,
+fingerprints, and allocation persistence remain implementation design work.
+Whole-program optimization may be optional, but must not be necessary for correct
+compilation or checking.
+
 Every import boundary instantiates the complete exported context with fresh
 logical variables. Explicit re-exports also refresh their logical context rather
 than expose the dependency's variable identities. Preserve sharing and correlations
@@ -112,3 +137,6 @@ recognizer identities within an instance, unchanged dependency tags, deliberate
 bridges, and allocation stability under repeated reference and cache reuse. Raw evaluator values
 and displayed variable IDs remain session-local; they are not an alternative
 cross-session transfer API.
+Compilation tests must also compare clean and incremental builds, confirm reuse
+of unchanged modules and invalidation after relevant interface changes, and show
+that importer refinements never trigger reanalysis of the exporting module.
