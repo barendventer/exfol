@@ -381,5 +381,7 @@ unresolved absence tests. See [the contract](domain-exclusions.md),
 [symbolic demo](../examples/symbolic-domains.exfol).
 
 [Parameterized composition and overlay](parameterized-combinations.md) are implemented,
-including nested capture and reconstructible construction snapshots. General
-parameterized application and output mapping remain future work.
+including nested capture and reconstructible construction snapshots. Parameterized
+application and output mapping work within the documented call-free target
+boundary; nested call-bearing targets stay residual. Supplied known nonrelation
+operands refute template branches, while unknown operands remain symbolic.

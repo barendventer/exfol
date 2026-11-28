@@ -61,8 +61,9 @@ order is:
    higher-order Show/Read requirement. See milestone 4b.
 4. **Higher-order closure — in progress.** Closed relation transport and literal
    keys, scoped captures and parameterized composition/overlay are implemented.
-   Complete parameterized application and output mapping; satisfy the active acceptance
-   tests without excluding admitted value families. Preserve reconstructible
+   Bounded parameterized application and output mapping pass all current acceptance
+   tests. Next implement propagated primitive-domain constraints (4d.4), without
+   excluding admitted value families. Preserve reconstructible
    representations throughout so higher-order results meet the same round-trip laws.
    See the objectives under milestone 2 below.
 5. **Functional relations.** Implement the `function` requirement and first-match
@@ -416,16 +417,35 @@ and completion criteria:
   logical variables still unify. Test symbolic/guarded keys, nesting, nominal
   identity, converse/composition and reconstructed-key lookup. See
   [the equality and scope decision](relation-value-equality.md).
-- **4d. Parameterized operations — composition/overlay slice implemented.**
+- **4d. Parameterized operations — bounded first pass implemented.**
   - **4d.1. Relation constructors:** supplied operands work with `then` and `else`,
     including multivalued/cofinite/guarded operands, nested captures and resumable
     output-only operands. Results are constructed eagerly when operands are known.
     See [the scope and termination argument](parameterized-combinations.md).
-  - **4d.2. Application:** execute supported parameterized calls under an explicit
-    termination-preserving boundary. Self-application requires particular care;
-    missing recursive source names do not establish termination.
-  - **4d.3. Output mapping:** combine application with nested captures and verify
+  - **4d.2. Application:** supplied call-free relations execute inside templates;
+    call-bearing targets remain faithfully reconstructible residuals, including
+    direct and growing self-application.
+  - **4d.3. Output mapping:** nested captures support output mapping, including
     deduplication, failed branches and multivalued results.
+  - **4d.4. Positive primitive-domain constraints — next.** Store and propagate
+    an unresolved operand's relation membership, rather than only refuting known
+    nonrelations. Use finite allowed built-in value-kind sets; relation complement
+    is all nonrelation kinds. Source syntax is to be settled before implementation.
+    Preserve joint branch contexts, aliases, captures, import freshening and both
+    round-trip laws. Explicit declarations and inferred primitive requirements
+    must use the same representation. Membership alone does not complete a lookup
+    or determine a relation's associations. Keep future function/injectivity
+    requirements as relation properties; converse exchanges the two.
+    Regression cases: successful unknown relation constraints; equality/alias
+    propagation; later ground assignments refuted; disjoint kind intersections;
+    alternative branches retaining different restrictions; nested captured
+    operands; inspection/resumption and canonical source reconstruction. Include
+    the distinction between a failed call and a returned empty relation.
+    Termination: finite kind-set intersection and checks on resolved outer value
+    constructors, integrated with the existing finite scoped substitution pass.
+    No search over all relations or retry-to-fixed-point evaluation is allowed.
+    Function/injectivity checking needs a separate conservative termination argument
+    when implemented; a value-kind check alone cannot establish either property.
   Every slice retains faithful reconstructible residuals for unsupported work;
   do not introduce unrestricted recursive execution.
 - **4e. Lexical capture construction — first pass implemented.** `constant`,
@@ -434,13 +454,13 @@ and completion criteria:
   and lexical `let` supporting bindings preserve source reconstruction, including
   correlations across later calls. General nested input matching and parameterized
   operations remain separate work. See [captures](captures.md).
-- **4f. Combined demonstrations — planned.** Satisfy multivalued composition,
-  output-map deduplication and pointwise agreement acceptance cases. Each earlier
+- **4f. Combined acceptance cases — implemented.** Multivalued composition,
+  output-map deduplication and pointwise agreement pass their acceptance cases. Each earlier
   slice includes its own round-trip tests and termination argument; serialization
   is not postponed until this final integration step.
 
-The current implementation passes 15 of the 25 higher-order acceptance tests;
-10 remain active failures for parameterized operations and builders.
+The current implementation passes all 25 higher-order acceptance tests within the
+bounded execution slice. This does not enable unrestricted higher-order execution.
 
 Binder-safety milestone for the general Core representation: the current raw `Association` permits incorrect binder
 sets. Before implementing producers or transformations (substitution, composition,

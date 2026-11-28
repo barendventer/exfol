@@ -26,6 +26,12 @@ assert missing == {}
 
 # Nested builders capture an operand and specialize it on the second call.
 curried = {?first => {?second => ?first then ?second}}
+# A tuple cannot be a relation operand: specialization deletes the inner rule.
+empty impossible = curried([])
+assert impossible == {}
+assert empty impossible(first)
+assert empty compose([[], first])
+
 finish = curried(first)
 assert finish(second) == combined
 

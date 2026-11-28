@@ -184,7 +184,7 @@ renderResidualSource (Residual work _ _) =
       RefinedComputation bindings exclusions child ->
         "(" ++ renderWork child ++ " where " ++ List.intercalate ", "
           ([equation n x | (n,x) <- bindings]
-            ++ ["(" ++ operand a ++ ") != (" ++ operand b ++ ")" | (a,b) <- exclusions]) ++ ")"
+            ++ ["outside(({ [?p0, ?p0] => [] }), ([" ++ operand a ++ ", " ++ operand b ++ "]))" | (a,b) <- exclusions]) ++ ")"
       OutsideComputation target argumentWork output ->
         "(" ++ renderWork output ++ " where outside((" ++ renderWork target
           ++ "), (" ++ renderWork argumentWork ++ ")))"

@@ -3,7 +3,7 @@
 Attached `where` clauses are implemented for associations and declarations.
 The first-order source renderer handles finite/cofinite/guarded relations and
 joint solution spaces, including lexical captures and their shared contexts.
-Parameterized rule-body application remains the next generalization. The examples
+Bounded parameterized application and output mapping are covered too. The examples
 below are runnable syntax.
 
 ```text
@@ -151,8 +151,9 @@ hidden existential equations. Finite probes are regression evidence, not a proof
 of arbitrary extensional equality.
 
 First-order and capture coverage passes, including hidden variables shared across
-alternatives and later calls. Parameterized application remains unsupported and
-must extend these tests. This is not completion of the full higher-order milestone.
+alternatives and later calls. Bounded parameterized application and output mapping
+also have round-trip coverage, including refused direct and growing self-application.
+This is not unrestricted higher-order execution.
 
 See [reusable stopped computations](residual-source.md): a refusal must expose
 ordinary reconstructible source with saved operands, scope, constraints and

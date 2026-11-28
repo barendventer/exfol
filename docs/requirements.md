@@ -2,6 +2,26 @@
 
 ## Accepted direction
 
+- Primitive domains must propagate positive constraints on unresolved operands.
+  In particular, a relation-taking primitive must retain “this variable is a
+  relation” without choosing its associations. Constraints are branch-local,
+  follow aliases and captured identities, survive module-context freshening and
+  faithful source reconstruction, and refute incompatible later assignments.
+  A proven operand kind does not prove the pending operation completed.
+- Represent built-in value-kind restrictions as finite allowed sets. A logical
+  variable is not itself a value kind: it ranges over admitted values. The
+  complement of the relation kind is the set of built-in nonrelation kinds;
+  no independent negative-relation solver mechanism is required. Intersection
+  refines conjunctions; an empty allowed set refutes the branch. Alternative
+  contexts retain their correlations rather than unioning independent variables.
+  Canonical source must preserve the exact allowed set; extending the language's
+  value categories must not silently widen saved constraints.
+- Future `function` and `injective` constraints refine relation membership with
+  right-uniqueness and left-uniqueness respectively. Converse exchanges these
+  requirements. Neither property is a new built-in value kind, and rejecting
+  functionality does not imply that a value is nonrelational. Undecided property
+  obligations remain constraints; they never authorize an unproved success.
+
 - Source-level equality assertions are the first completed immediate priority,
   in a terminating supported fragment, so expected results can be expressed in
   Exfol integration programs. Broader symbolic equality remains incremental work;

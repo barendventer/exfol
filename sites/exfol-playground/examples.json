@@ -257,7 +257,7 @@
     "id": "combination-builders",
     "title": "Composition and overlay builders",
     "description": "Pass relations to parameterized then/else constructors. Explore multivalued composition, precedence, empty values and curried captures.",
-    "source": "# These builders accept relations as values and construct new relations.\ncompose = {[?first, ?second] => ?first then ?second}\noverlay = {[?first, ?second] => ?first else ?second}\n\nnot = {true => false; false => true}\ntwice = compose([not, not])\nassert twice(true) == true\n\n# All matching paths survive; duplicate output associations collapse.\nfirst = {0 => 1; 0 => 2}\nsecond = {1 => 3; 2 => 3; 2 => 4}\ncombined = compose([first, second])\nassert combined(0) == {0 => 3; 0 => 4}(0)\n\n# The left relation wins on its domain, even when it returns an empty value.\npreferred = {1 => {}; 2 => false}\nfallback = {1 => 9; 2 => 9; 3 => 9}\nchosen = overlay([preferred, fallback])\nassert chosen(1) == {}\nassert chosen(2) == false\nassert chosen(3) == 9\n\n# A composition with no matching path returns the empty relation as a value.\nempty missing = compose([{0 => 1}, {2 => 3}])\nassert missing == {}\n\n# Nested builders capture an operand and specialize it on the second call.\ncurried = {?first => {?second => ?first then ?second}}\nfinish = curried(first)\nassert finish(second) == combined\n\nmain = [twice(true), combined(0), chosen(1), chosen(3)]\n",
+    "source": "# These builders accept relations as values and construct new relations.\ncompose = {[?first, ?second] => ?first then ?second}\noverlay = {[?first, ?second] => ?first else ?second}\n\nnot = {true => false; false => true}\ntwice = compose([not, not])\nassert twice(true) == true\n\n# All matching paths survive; duplicate output associations collapse.\nfirst = {0 => 1; 0 => 2}\nsecond = {1 => 3; 2 => 3; 2 => 4}\ncombined = compose([first, second])\nassert combined(0) == {0 => 3; 0 => 4}(0)\n\n# The left relation wins on its domain, even when it returns an empty value.\npreferred = {1 => {}; 2 => false}\nfallback = {1 => 9; 2 => 9; 3 => 9}\nchosen = overlay([preferred, fallback])\nassert chosen(1) == {}\nassert chosen(2) == false\nassert chosen(3) == 9\n\n# A composition with no matching path returns the empty relation as a value.\nempty missing = compose([{0 => 1}, {2 => 3}])\nassert missing == {}\n\n# Nested builders capture an operand and specialize it on the second call.\ncurried = {?first => {?second => ?first then ?second}}\n# A tuple cannot be a relation operand: specialization deletes the inner rule.\nempty impossible = curried([])\nassert impossible == {}\nassert empty impossible(first)\nassert empty compose([[], first])\n\nfinish = curried(first)\nassert finish(second) == combined\n\nmain = [twice(true), combined(0), chosen(1), chosen(3)]\n",
     "queries": [
       "main",
       "compose",
@@ -265,7 +265,8 @@
       "finish(second)",
       "chosen(1)",
       "missing",
-      "compose([free,{1=>2}])"
+      "compose([free,{1=>2}])",
+      "curried([])"
     ]
   }
 ]

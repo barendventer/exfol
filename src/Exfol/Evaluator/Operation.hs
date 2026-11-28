@@ -2,7 +2,7 @@
 
 -- | Operations on already resolved operands. Shared by source evaluation and
 -- explicit residual resumption; this module never evaluates names or effects.
-module Exfol.Evaluator.Operation (validateRelation, apply, unaryAlternative, binaryAlternative, outside) where
+module Exfol.Evaluator.Operation (evaluateTemplate, refutedRelation, validateRelation, apply, unaryAlternative, binaryAlternative, outside) where
 
 import Exfol.Evaluator.Types
 import Exfol.Evaluator.Runtime (Evaluation)
@@ -16,6 +16,15 @@ import qualified Exfol.Pattern as Pattern
 import qualified Exfol.Syntax as Syntax
 import qualified Data.Map.Strict as Map
 import qualified Data.Maybe as Maybe
+
+-- | A resolved nonrelation operand refutes a relation primitive's domain.
+-- Pending and logical operands have not established a category mismatch.
+refutedRelation :: Alternative -> Bool
+refutedRelation (Ready (RelationValue _)) = False
+refutedRelation (Ready (Logical _)) = False
+refutedRelation (Ready _) = True
+refutedRelation (Constrained value _) = refutedRelation (Ready value)
+refutedRelation (Pending _ _) = False
 
 validateRelation :: Monad m => Syntax.Located a -> Alternative -> Evaluation m ()
 validateRelation _ (Ready (RelationValue _)) = pure ()
@@ -53,11 +62,12 @@ lookupUnrestricted node relation input =
          _ -> pure [unresolved relation]
        Just rules -> do
          let classified = [(rule, matchUnrestricted rule input) | rule <- rules]
-         known <- traverse (\(rule,term) -> do
+         known <- fmap concat $ traverse (\(_,term) -> do
            (specialized,output) <- Runtime.tryInstantiateOutput term
            case output of
-             Right value -> pure (Ready value)
-             Left (Guards.IncompleteConstruction _) -> pure (unresolved (Values.fromRules [Pattern.rule (fst (Pattern.sides rule)) specialized]))
+             Right value -> pure [Ready value]
+             Left (Guards.IncompleteConstruction _) -> evaluateTemplate node specialized
+             Left (Guards.RefutedConstruction _) -> pure []
              Left (Guards.InvalidConstruction reason) -> Runtime.failure node reason)
            [(rule,term) | (rule, Matches term) <- classified]
          conditional <- traverse (\rule -> do
@@ -66,14 +76,17 @@ lookupUnrestricted node relation input =
              Nothing -> pure [unresolved (Values.fromRules [rule])]
              Just branches -> concat <$> traverse (\(output,context) -> case output of
                Right value -> pure [Contexts.makeResult value context]
-               Left specialized -> Contexts.attachContext context
-                 (unresolved (Values.fromRules [Pattern.rule (fst (Pattern.sides rule)) specialized]))) branches)
+               Left specialized -> do
+                 results <- evaluateTemplate node specialized
+                 concat <$> traverse (Contexts.attachContext context) results) branches)
            [rule | (rule,MayMatch) <- classified]
          pure (known ++ concat conditional)
 unaryAlternative :: Monad m => Syntax.Located a -> Syntax.Unary -> Alternative -> Evaluation m Alternative
 unaryAlternative node operator operand =
   let work = UnaryComputation operator (Results.alternativeWork operand)
   in case operand of
+    Ready (RelationValue relation) | Guards.callBearing relation && operator /= Syntax.Converse ->
+      pure (stopped node work "Undetermined domain of a call-bearing relation")
     Ready (RelationValue relation) -> case (operator, relation) of
       (Syntax.If, Rules rules) -> pure (Ready (RelationValue (Values.fromRules [Pattern.rule x x | rule <- rules, let (x, _) = Pattern.sides rule])))
       (Syntax.Converse, Rules rules) -> pure (Ready (RelationValue (Values.fromRules [Pattern.rule y x | rule <- rules, let (x, y) = Pattern.sides rule])))
@@ -140,6 +153,7 @@ matchUnrestricted rule actual = case matchTerm Map.empty input actual of
       Pattern.UnknownAtoms -> Just (bindings, True)
     matchTerm :: Map.Map Int Value -> Pattern.Term Value -> Value -> Maybe (Map.Map Int Value, Bool)
     matchTerm bindings patternTerm value = case patternTerm of
+      Pattern.Invoke _ _ -> Just (bindings,True)
       Pattern.Combine _ _ _ -> Just (bindings,True)
       Pattern.Nested _ -> Just (bindings,True)
       Pattern.Capture _ -> Just (bindings,True)
@@ -173,10 +187,19 @@ lookupGuarded node relation input = concat <$> traverse lookupRule (Guards.rules
             result <- foldGuards (Ready resultValue) (zip exclusions arguments)
             concat <$> traverse (Contexts.attachContext context) result
           Left (Pattern.Product (resultTerm:arguments)) -> do
-            let specialized = Guards.construct [GuardedRule left resultTerm (zip exclusions arguments)]
-                saved = LookupComputation (ValueOperand (RelationValue specialized)) (ValueOperand input)
-            Contexts.attachContext context (stopped node saved "Undetermined parameterized combination")
+            results <- evaluateTemplate node resultTerm
+            argumentChoices <- traverse (evaluateTemplate node) arguments
+            concat <$> traverse (\(result,guardArguments) -> do
+              guardedResults <- foldTemplateGuards result (zip exclusions guardArguments)
+              concat <$> traverse (Contexts.attachContext context) guardedResults)
+              [(result,args) | result <- results,args <- sequence argumentChoices]
           _ -> Runtime.failure node "Invalid private packed guard result") branches
+    foldTemplateGuards result [] = pure [result]
+    foldTemplateGuards result ((excluded,argument):rest) = do
+      branches <- Contexts.withOperands [Ready (RelationValue excluded),argument,result] $ \operands -> case operands of
+        [target,value,output] -> outside node target value output
+        _ -> Runtime.failure node "Invalid private template guard arity"
+      concat <$> traverse (\branch -> foldTemplateGuards branch rest) branches
     foldGuards result [] = pure [result]
     foldGuards result ((excluded,argument):rest) = do
       branches <- Contexts.withOperands [Ready (RelationValue excluded),Ready argument,result] $ \operands -> case operands of
@@ -184,12 +207,66 @@ lookupGuarded node relation input = concat <$> traverse lookupRule (Guards.rules
         _ -> Runtime.failure node "Invalid private guard arity"
       concat <$> traverse (\branch -> foldGuards branch rest) branches
 
+-- | One finite application-template layer. Each body call targets a relation
+-- with no call templates of its own; otherwise the resolved call stays pending.
+-- This syntactic stratification prevents self-application without a retry loop
+-- or a fuel counter that could make repeated source reconstruction drift.
+evaluateTemplate :: Monad m => Syntax.Located a -> Pattern.Term Value -> Evaluation m [Alternative]
+evaluateTemplate node term
+  | Values.impossibleTerm term = pure []
+  | otherwise = case term of
+      Pattern.Invoke a b -> operands [a,b] $ \values -> case values of
+        [target,input] -> do
+          case (target,input) of
+            (Ready value,_) | not (relationOperand value) -> pure []
+            (Ready value@(RelationValue relation),Ready argument) | Guards.callBearing relation -> do
+              -- Keep the boundary in ordinary source: replaying a bare callee call
+              -- would grant another template layer and let growing self-application
+              -- change on every round trip. This association wrapper stays stable.
+              let delayed = RelationValue (Values.fromRules [Pattern.rule (Pattern.Product [])
+                    (Pattern.Invoke (Values.groundTerm value) (Values.groundTerm argument))])
+              pure [stopped node (LookupComputation (ValueOperand delayed) (ValueOperand (Tuple [])))
+                "Nested call templates require an explicitly selected evaluator"]
+            _ -> apply node target input
+        _ -> Runtime.failure node "Invalid private call arity"
+      Pattern.Combine op a b -> operands [a,b] $ \values -> do
+        case values of
+          [Ready left,Ready right] | not (relationOperand left && relationOperand right) -> pure []
+          [left,right] -> fmap pure (binaryAlternative node op left right)
+          _ -> Runtime.failure node "Invalid private combination arity"
+      Pattern.Product xs -> operands xs $ \values -> pure [case traverse ready values of
+        Just items -> Ready (Tuple items)
+        Nothing -> pending (TupleComputation (map Results.alternativeWork values)) values]
+      _ -> do
+        (specialized,constructed) <- Runtime.tryInstantiateOutput term
+        case constructed of
+          Right value -> pure [Ready value]
+          Left (Guards.RefutedConstruction _) -> pure []
+          Left (Guards.InvalidConstruction reason) -> Runtime.failure node reason
+          Left (Guards.IncompleteConstruction reason) -> pure
+            [stopped node (LookupComputation (ValueOperand (RelationValue (Values.fromRules
+              [Pattern.rule (Pattern.Atom (Tuple [])) specialized]))) (ValueOperand (Tuple []))) reason]
+  where
+    operands children action = do
+      choices <- traverse (evaluateTemplate node) children
+      concat <$> traverse (\items -> Contexts.withOperands items action) (sequence choices)
+    relationOperand (RelationValue _) = True
+    relationOperand (Logical _) = True
+    relationOperand _ = False
+    ready (Ready value) = Just value
+    ready _ = Nothing
+
 -- | Exact absence guard over resolved operands. A positive conditional match
 -- cannot establish universal domain membership; retain the entire absence test
 -- until the remaining input information makes it decidable.
 outside :: Monad m => Syntax.Located a -> Alternative -> Alternative -> Alternative -> Evaluation m [Alternative]
 outside node target input output = case (target,input,output) of
   (Ready (RelationValue relation),Ready value,Ready result) -> resolved relation value result
+  (Ready (RelationValue relation),Ready value,_) -> do
+    guards <- resolved relation value (Tuple [])
+    concat <$> traverse (\guard -> Contexts.withOperands [guard,output] $ \operands -> case operands of
+      [Ready _,result] -> pure [result]
+      _ -> pure [pending work operands]) guards
   _ -> pure [pending work [target,input,output]]
   where
     work = OutsideComputation (Results.alternativeWork target) (Results.alternativeWork input) (Results.alternativeWork output)

@@ -1,0 +1,5 @@
+apply = {[?f,?x] => ?f(?x)}
+assert empty apply([[],0])
+assert empty apply([{},0])
+assert apply([{0=>{}},0]) == {}
+main = apply([{0=>1;0=>2},0])

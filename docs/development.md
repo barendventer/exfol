@@ -117,32 +117,22 @@ require a graphical session. Editor launch has not been validated on this host.
 
 ## Validation status
 
-`higher-order-tests` is an executable acceptance suite with deliberate failures
-for functionality still missing from the evaluator. It reads complete programs
-and expected results from `test/higher-order/`; failures are not marked pending or
-converted into expected unsupported errors. All fixtures are also parsed by
-`parser-tests`. Consequently `./scripts/dev test` and Nix package checks are
-expected to fail until these requirements are implemented. Run the acceptance
+`higher-order-tests` is an executable acceptance suite for relation values,
+composition, captures and bounded parameterized application. All 25 cases pass.
+Fixtures are also parsed by `parser-tests`; new unsupported requirements must
+remain ordinary failures rather than pending or expected errors. Run the acceptance
 suite alone inside the pinned shell with:
 
 ```sh
 cabal test higher-order-tests --offline --test-show-details=direct
 ```
 
-Current x86_64-linux Nix test results: all 21 acceptance programs parse; fifteen
-of the 25 acceptance tests pass and ten fail on missing evaluator support. The passing
-cases cover all currently implemented value families in association positions,
-returned relations, singleton associations, extensional finite relation keys,
-and alpha-renamed identity keys. Closed symbolic relation keys and transport are supported. Parameterized
-application and output-mapping builders remain failing requirements. Parameterized
-composition and overlay constructors are implemented. Captures have
-a separate regression suite, including shared contexts and source reconstruction.
-The seventeen supported suites (core, parser, evaluator, equality, residual results,
-CLI integration, constraint scopes, structural solving, constrained results,
-exclusions, binding inference, refactor contracts, resumption, reusable inspection, captures, parameterized combinations, and doctests) pass. The equality suite separates literal assertion mismatches from unprovable
-semantic comparisons; integration tests exercise assertions through CLI check
-and eval modes. Strict/permissive source forms for diagnostic equalities remain
-planned. The package check fails because of `higher-order-tests`.
+Current x86_64-linux Nix test results: all 18 native suites pass, including all
+25 higher-order acceptance cases, 70 doctests and process-boundary CLI tests.
+The supported slice includes literal relation keys, captures, composition/overlay
+builders and bounded parameterized application/output mapping. Calls into
+call-bearing targets remain residual. Strict/permissive source forms for
+diagnostic equalities remain planned.
 
 `round-trip-tests` passes its active CLI integration cases for reusable inspection,
 including finite/cofinite/guarded relations, nominal restoration, explicit and
@@ -155,8 +145,7 @@ grow. Run it separately with:
 cabal test round-trip-tests --offline --test-show-details=direct
 ```
 
-It is part of the normal aggregate test run. Only `higher-order-tests` currently
-contains deliberate failures; do not confuse those with supported-suite regressions.
+It is part of the normal aggregate test run. All current higher-order acceptance cases are included in the passing baseline.
 
 To check the currently implemented fragment separately, run:
 

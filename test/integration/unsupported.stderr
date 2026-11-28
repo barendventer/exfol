@@ -1,2 +1,1 @@
-test/integration/unsupported.exfol:1:
-Unsupported: parameterized expressions beyond structural patterns
+Nested call templates require an explicitly selected evaluator

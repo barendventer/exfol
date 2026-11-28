@@ -129,9 +129,8 @@ passing the empty relation for the left domain would admit no left payloads.
 That relation is ordinary first-class data with no domain members, so this does
 not require passing a nonexistent value. Such a builder must actually check
 payload membership: merely storing `{}` as a payload does not forbid anything,
-since `{}` is a valid value. General parameterized builders and the necessary
-higher-order capture/application remain planned, so this is an encoding direction,
-not a claim of implemented `Either Void b`-style generic specialization.
+since `{}` is a valid value. Capture and bounded higher-order application are implemented; this particular
+generic specialization encoding still needs its own demonstration and tests.
 
 Keep three things distinct: eliminating an impossible branch inside a relation,
 checking absence with `assert empty`, and requiring an ordinary binding to have

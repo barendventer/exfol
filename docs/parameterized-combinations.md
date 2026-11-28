@@ -11,8 +11,11 @@ overlay = {[?first, ?second] => ?first else ?second}
 See [the executable example](../examples/combination-builders.exfol).
 Applying `compose` to two known relations immediately constructs their composite.
 Applying `overlay` immediately constructs left-biased overlay. There is no implicit
-lifting or piping of ground values. A known scalar operand is an error, including
-when clause refinement exposes it. If composition has no matching path, its
+lifting or piping of ground values. A supplied known nonrelation operand refutes that computation, including
+when clause refinement exposes it. The impossible association is removed.
+For example, `curried = {?f => {?g => ?f then ?g}}` gives `curried([]) == {}`:
+the outer call returns a relation value with no surviving inner associations.
+In contrast, `compose([[], {}])` has no outputs at all. If composition has no matching path, its
 result is the empty relation value: it is distinct from a failed builder lookup.
 An ordinary definition naming that result still requires `empty` acknowledgement.
 
@@ -40,14 +43,15 @@ on each retry. Supplied caller variables and shared guard contexts are retained
 as well. Explicit resumption can refine these operands; reconstruction preserves
 the snapshot through ordinary source and explicit supporting bindings.
 
-Invalid construction and incomplete construction are distinct private outcomes.
-Neither becomes a guessed value or a proved empty relation. Guarded nonemptiness
+Refuted primitive domains, malformed scope errors and incomplete construction
+are distinct private outcomes. Unknown operands stay residual; known nonrelation
+operands cannot survive as successful computed branches. Guarded nonemptiness
 checking can use identity as an additional finite witness candidate, but never
 replaces an output variable or its solution space with that witness.
 
 ## Termination boundary
 
-This slice does not execute represented rule bodies as calls. Materialization
+Structural materialization does not execute represented rule bodies as calls. It
 visits a finite operand-template tree. Each operation uses finite existing table,
 guarded-rule and occurs-checked structural composition algorithms. A composition
 whose operands contain unresolved captures or nested/operation intermediates that
@@ -60,7 +64,35 @@ relation; candidate traversal remains finite. Output substitutions are finite an
 acyclic. No retry-to-fixed-point loop, self-application evaluator, or recursive
 execution primitive is introduced. Large finite products remain possible.
 
-Parameterized application and output mapping remain subsequent work. Their
-termination boundary must address self-application explicitly before executing
-arbitrary higher-order bodies; absence of recursive source names is insufficient
-to prove those calls terminate.
+## Bounded parameterized application
+
+Parameterized bodies can apply a supplied relation and construct output-mapping
+relations. The private `Pattern.Invoke` node preserves scope like `Combine`.
+A template call executes only if its target contains no further executable call
+templates. Calls into call-bearing relations remain residual; an ordinary
+association wrapper preserves this boundary when reconstructing source. This
+prevents both direct and growing self-application from acquiring another execution
+layer on each round trip. Opaque returned relation values are data, not calls.
+
+The evaluator traverses a finite template tree; every executed target is call-free
+and uses finite matching and construction. Finite witness enumeration can establish
+nonemptiness but never replaces the symbolic result with a witness. Domain tests
+on call-bearing relations remain undecided because an input-pattern match does not
+prove that the output computation succeeds. Broader call execution remains future
+work, requiring its own termination argument.
+
+## Operand-kind propagation (required, not yet implemented)
+
+Known nonrelation operands are refuted today. Unknown operands are still retained
+as computations without a positive relation-kind constraint. The next solver
+extension must retain that requirement in the branch's joint solution space,
+propagate it through aliases and captures, reject incompatible assignments, and
+reconstruct it as usable source. Merely knowing that an operand is some relation
+does not make its unknown composition or lookup a completed result.
+
+Use finite allowed sets of built-in value kinds. “Not a relation” is the set of
+nonrelation kinds; narrower ground-kind constraints use the same mechanism.
+Logical variables are holes over these categories, not another category.
+Function/injectivity requirements will be additional properties of relations,
+with converse exchanging them. Their negations must not be confused with
+nonrelation membership. Concrete constraint syntax remains to be settled.

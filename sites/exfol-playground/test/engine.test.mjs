@@ -377,3 +377,23 @@ test('combination templates are reusable relation values and literal keys',()=>{
   assert.equal(rebuilt.kind,'complete');
   assert.equal(inspect('',rebuilt.source).source,rebuilt.source);
 });
+
+test('specializing a curried builder with a tuple eliminates its impossible row',()=>{
+  const result=inspect('curried={?f=>{?g=>?f then ?g}}','curried([])');
+  assert.equal(result.kind,'complete');
+  assert.deepEqual(result.values.map(value=>value.display),['{}']);
+});
+test('refuted primitive calls remain distinct from returned empty relations',()=>{
+  const source='compose={[?f,?g]=>?f then ?g}';
+  const failed=inspect(source,'compose([[],{}])');
+  assert.equal(failed.kind,'failure');
+  assert.deepEqual(failed.values,[]);
+  const empty=inspect(source,'compose([{0=>1},{2=>3}])');
+  assert.equal(empty.kind,'complete');
+  assert.deepEqual(empty.values.map(value=>value.display),['{}']);
+});
+test('bounded application supports mapping outputs',()=>{
+  const result=inspect('mapOutputs={[?f,?g]=>{?x=>?g(?f(?x))}} mapped=mapOutputs([{0=>1;0=>2},{1=>true;2=>false}])','mapped(0)');
+  assert.equal(result.kind,'complete');
+  assert.deepEqual(result.values.map(value=>value.display),['false','true']);
+});

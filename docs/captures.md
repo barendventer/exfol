@@ -69,8 +69,8 @@ arguments, later refinement, cycle rejection and source reconstruction are suppo
 Open nested relation input templates and undetermined captured relation keys may
 remain residual: the solver does not yet perform arbitrary structural unification
 inside relation values. Exclusion targets constructed from formal enclosing
-parameters are not yet supported. Parameterized composition/overlay constructors are implemented. Application and
-output mapping remain the next higher-order slices. Composition involving unresolved nested
+parameters are not yet supported. Parameterized composition/overlay constructors are implemented. Bounded application and
+output mapping are implemented; call-bearing targets remain residual. Composition involving unresolved nested
 constructors preserves stopped work rather than claiming an empty relation.
 
 All new traversals descend through finite syntax or constructed values. Scope

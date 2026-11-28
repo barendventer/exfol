@@ -61,16 +61,25 @@ main = H.hspec $ do
     H.it "uses a parameterized constructor as a literal alpha-canonical key" $
       outputs (base ++ "registry={compose=>true} main=registry({[?a,?b]=>?a then ?b})")
         `H.shouldReturn` ["true"]
-    H.it "rejects a scalar operand introduced by clause refinement" $ do
+    H.it "refutes a scalar operand introduced by clause refinement" $ do
       program <- checked (Parser.parseProgram "invalid" "f={?x=>?x then ?x where ?x=5}")
       case E.evaluateProgram program of
-        Left err -> E.renderError err `H.shouldContain` "Expected a relation"
+        Left err -> E.renderError err `H.shouldContain` "Empty relation definition"
         Right _ -> H.expectationFailure "Accepted a scalar operand introduced by refinement"
-    H.it "rejects a known nonrelation operand without interpreting it as failure" $ do
+    H.it "refutes a known nonrelation operand" $ do
       program <- checked (Parser.parseProgram "invalid" (base ++ "main=compose([5,{1=>2}])"))
       case E.evaluateProgram program of
-        Left err -> E.renderError err `H.shouldContain` "Expected a relation"
+        Left err -> E.renderError err `H.shouldContain` "no result"
         Right _ -> H.expectationFailure "Accepted a nonrelation composition operand"
+    H.it "eliminates impossible specialized rows in a curried constructor" $
+      outputs "curried={?f=>{?g=>?f then ?g}} empty bad=curried([]) assert bad=={} assert empty bad({}) main=[bad]"
+        `H.shouldReturn` ["[{}]"]
+    H.it "keeps valid sibling associations after specialization" $
+      outputs "builder={?f=>{0=>5;?g=>?f then ?g}} h=builder([]) assert h=={0=>5} main=h(0)"
+        `H.shouldReturn` ["5"]
+    H.it "allows an explicit empty declaration for a refuted rule" $
+      outputs "empty f={?x=>?x then ?x where ?x=5} assert f=={} main=true"
+        `H.shouldReturn` ["true"]
   H.describe "Undetermined construction snapshots" $ do
     H.it "retains a supplied unknown operand for explicit resumption" $ do
       env <- environment (base ++ "x=free")
@@ -78,6 +87,12 @@ main = H.hspec $ do
       value <- checked (Parser.parseExpression "refine" "{0=>1}")
       result <- checked (E.resumeResidual work [(0,value)])
       E.outcomeExistence result `H.shouldBe` E.CertainlyNonempty
+    H.it "refutes an unknown operand when resumed with a ground tuple" $ do
+      env <- environment (base ++ "x=free")
+      work <- query env "compose([x,{1=>2}])" >>= residual
+      value <- checked (Parser.parseExpression "refine" "[]")
+      result <- checked (E.resumeResidual work [(0,value)])
+      E.outcomeExistence result `H.shouldBe` E.CertainlyEmpty
     H.it "exposes output-only operands instead of discarding their fresh identities" $ do
       env <- environment "builder={0=>?f then ?g}"
       work <- query env "builder(0)" >>= residual

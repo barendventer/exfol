@@ -52,9 +52,11 @@ examples =
   , Example "captured-guard" False ["main(0)(0)","main(0)(1)","main(2)(1)"]
   , Example "captured-nominal" False ["main(0)","main(1)"]
   , Example "composition-builder" False ["main([{0=>1},{1=>2}])(0)","main([{0=>1},{2=>3}])"]
-  , Example "curried-composition" False ["main({0=>1})({1=>2})(0)"]
+  , Example "curried-composition" False ["main({0=>1})({1=>2})(0)","main([])"]
   , Example "deep-combination" False ["main({0=>1})({1=>2})({0=>3;5=>9})(0)","main({0=>1})({1=>2})({0=>3;5=>9})(5)"]
   , Example "overlay-builder" False ["main([{1=>false},{1=>true;2=>true}])(1)","main([{}, {?x=>?x}])(2)"]
+  , Example "apply-builder" False ["main([{0=>1},0])","main([{0=>{}},0])","main([[],0])"]
+  , Example "map-builder" False ["main([{0=>1;0=>2},{1=>true;2=>false}])(0)","main([{0=>1},{}])(0)"]
   , Example "capture-input" False ["main(5)(5)","main(5)(9)"]
   ]
 
@@ -69,6 +71,8 @@ main = H.hspec $ do
     , ("unknown-combination", "f={[?a,?b]=>?a then ?b} x=free", "f([x,{1=>2}])")
     , ("output-combination", "f={0=>?a then ?b}", "f(0)")
     , ("guarded-combination", "f={?x=>?a then ?b where ?x!=0}", "f(1)")
+    , ("self-application", "f={?x=>?x(?x)}", "f(f)")
+    , ("growing-self-application", "g={[?f,?x]=>?f([?f,[?x]])}", "g([g,0])")
     , ("two-variables", "x=free y=free", "[x(y),x,y]")
     , ("unary", "x=free", "converse x")
     , ("binary", "x=free", "x then {1=>2}")

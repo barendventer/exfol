@@ -1,7 +1,6 @@
 -- | Executable acceptance examples for closure over relation values. Missing
 -- functionality is an ordinary failed expectation, never pending or an expected
--- Unsupported error. Keep this suite separate so its deliberate red status is
--- visible without obscuring regressions in the implemented evaluator fragment.
+-- Unsupported error. This suite checks the supported higher-order slice.
 module Main (main) where
 
 import qualified Control.Monad.Trans.State.Strict as State

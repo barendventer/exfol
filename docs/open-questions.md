@@ -229,18 +229,23 @@ permitted pair, and from a relation with just one unknown additional pair.
 Choosing a minimal relation, closing its domain, or bounding its construction
 would be additional policies rather than consequences of the observation.
 
-### Function and cofunction constraints
+### Functionality and left-uniqueness constraints
 
-`function` and the discussed dual `cofunction` gain a use as persistent constraints
-on unknown relations. The dual's spelling remains a proposal, not implemented
-syntax. For a required association `3 => 9`:
+`function` and the discussed dual `injective` gain a use as persistent constraints
+on unknown relations. Use **left-unique** for the mathematical property and
+`injective` as the provisional source spelling, not implemented syntax. An
+injective relation may still associate one input with several outputs: this
+constraint alone does not require functionality. The trigonometric term
+‘cofunction’ concerns complementary angles and is unrelated to this converse
+duality. For a required association `3 => 9`:
 
 - Functionality requires at most one output per input, forbidding `3 => y` for
   `y != 9`.
-- Cofunctionality requires at most one input per output, forbidding `x => 9` for
+- Left-uniqueness requires at most one input per output, forbidding `x => 9` for
   `x != 3`.
-- Both together describe a partial bijection, without requiring a total domain
-  or range.
+- Both together describe a bijection between the relation’s intrinsic domain
+  and range. “Partial bijection” applies only relative to larger specified sets;
+  Exfol does not attach those sets to a relation.
 
 Keep a uniqueness constraint distinct from constructing a relation by first-match
 selection. Selection can discard conflicting associations. A constraint on an
@@ -251,8 +256,8 @@ remains open.
 Converse must transport these obligations in both directions:
 
 ```text
-function(R)   iff cofunction(converse R)
-cofunction(R) iff function(converse R)
+function(R)   iff injective(converse R)
+injective(R) iff function(converse R)
 (3 => 9) in R iff (9 => 3) in converse R
 ```
 

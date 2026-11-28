@@ -57,12 +57,13 @@ solveRule rule input = case Pattern.firstOrder left of
       result <- case solved of
         Nothing -> pure Nothing
         Just branches -> do
-          constructed <- traverse (\(values,refinements) -> do
+          constructed <- fmap concat $ traverse (\(values,refinements) -> do
             (specialized,output) <- Runtime.tryInstantiateOutput (Pattern.substitute
               (Map.fromList (zip locals (map Values.groundTerm values))) right)
             case output of
-              Right value -> pure (Right (refineValue refinements value),refinements)
-              Left (Guards.IncompleteConstruction _) -> pure (Left specialized,refinements)
+              Right value -> pure [(Right (refineValue refinements value),refinements)]
+              Left (Guards.IncompleteConstruction _) -> pure [(Left (Pattern.mapAtoms (refineValue refinements) specialized),refinements)]
+              Left (Guards.RefutedConstruction _) -> pure []
               Left (Guards.InvalidConstruction reason) -> Runtime.constraintFailure reason) branches
           pure (Just constructed)
       case result of

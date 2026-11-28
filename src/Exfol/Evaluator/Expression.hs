@@ -212,26 +212,45 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
               _:outer@(_:_) -> map Pattern.capture <$> patternIn outer childPath parent
               _ -> Runtime.failure expression "An enclosing reference requires an enclosing association"
             Syntax.Tuple xs -> map Pattern.Product . sequence <$> traverse (\(i,x) -> patternIn frames (childPath ++ [i]) x) (zip [0..] xs)
+            Syntax.Apply target argument | templateDependency expression -> do
+              targets <- patternIn frames (childPath ++ [0]) target
+              arguments <- patternIn frames (childPath ++ [1]) argument
+              concat <$> traverse (\(callee,inputValue) -> do
+                let invocation = Pattern.Invoke callee inputValue
+                if Pattern.isClosed invocation then do
+                  branches <- Operations.evaluateTemplate expression invocation
+                  let constructedValue (Ready value) = Just (Values.groundTerm value)
+                      constructedValue (Constrained value context) | context == ambient = Just (Values.groundTerm value)
+                      constructedValue _ = Nothing
+                  case traverse constructedValue branches of
+                    Just values -> pure values
+                    Nothing -> pure [invocation]
+                else pure [invocation]) [(f,x) | f <- targets,x <- arguments]
             Syntax.Binary op a b -> do
               xs <- patternIn frames (childPath ++ [0]) a
               ys <- patternIn frames (childPath ++ [1]) b
-              traverse (\(x,y) -> do
-                if invalidCombination (Pattern.Combine op x y) then Runtime.failure expression "Expected a relation in a parameterized combination" else pure ()
+              fmap concat $ traverse (\(x,y) -> do
                 let combined = Pattern.Combine op x y
                 if Pattern.isClosed combined then do
                   (_,result) <- Runtime.tryInstantiateOutput combined
                   case result of
-                    Right value -> pure (Values.groundTerm value)
-                    Left (Guards.IncompleteConstruction _) -> pure combined
+                    Right value -> pure [Values.groundTerm value]
+                    Left (Guards.IncompleteConstruction _) -> pure [combined]
+                    Left (Guards.RefutedConstruction _) -> pure []
                     Left (Guards.InvalidConstruction reason) -> Runtime.failure expression reason
-                else pure combined) [(x,y) | x <- xs,y <- ys]
+                else pure [combined]) [(x,y) | x <- xs,y <- ys]
             Syntax.Relation children -> do
               relations <- traverse (uncurry (association frames childPath)) (zip [0..] children)
               let template = Pattern.Nested [Pattern.scoped a b [(RelationValue r,x) | (r,x) <- gs]
                     | relation <- relations, GuardedRule a b gs <- Guards.rules relation]
-              if Pattern.isClosed template
-                then fmap (pure . Values.groundTerm) (Runtime.instantiateOutput template)
-                else pure [template]
+              if Pattern.isClosed template then do
+                (_,constructed) <- Runtime.tryInstantiateOutput template
+                case constructed of
+                  Right value -> pure [Values.groundTerm value]
+                  Left (Guards.IncompleteConstruction _) -> pure [template]
+                  Left (Guards.RefutedConstruction _) -> pure []
+                  Left (Guards.InvalidConstruction reason) -> Runtime.failure expression reason
+              else pure [template]
             _ | null (associationParameters childPath expression) ->
                   map Values.groundTerm <$> strictEvaluate childPath expression
               | otherwise -> Runtime.failure expression "Unsupported: parameterized expressions beyond structural patterns"
@@ -264,9 +283,8 @@ buildAssociation node input output conditions = case Pattern.unifyWith compariso
       let unresolved = [(Guards.unary Syntax.Unless equality,Pattern.Product [a,b]) | (a,b) <- pending]
           specializedInput = Pattern.substitute bindings input
           specializedOutput = Pattern.substitute bindings output
-      if any invalidCombination (specializedInput : specializedOutput : map snd (guards ++ unresolved))
-        then Runtime.failure node "Expected a relation in a parameterized combination" else pure ()
-      pure [GuardedRule specializedInput specializedOutput (guards ++ unresolved)]
+      pure [GuardedRule specializedInput specializedOutput (guards ++ unresolved)
+        | not (any Values.impossibleTerm (specializedInput : specializedOutput : map snd (guards ++ unresolved)))]
   where
     comparison = Values.matchingEquality
     isEqual (Syntax.Equal _ _) = True
@@ -277,28 +295,33 @@ buildAssociation node input output conditions = case Pattern.unifyWith compariso
     guardOf (Syntax.Outside _ _,Pattern.Atom (RelationValue relation),argument) = pure (relation,argument)
     guardOf _ = Runtime.failure node "outside requires a closed relation value as its first argument"
 
--- Known scalar operands remain invalid after clause specialization; unknowns
--- are retained rather than assigned a relation category or treated as empty.
-invalidCombination :: Pattern.Term Value -> Bool
-invalidCombination term = case term of
-  Pattern.Combine _ a b -> any nonrelation [a,b] || invalidCombination a || invalidCombination b
-  Pattern.Product xs -> any invalidCombination xs
-  Pattern.Capture x -> invalidCombination x
-  Pattern.Nested rows -> any (\row -> let (a,b,gs) = Pattern.scopedSides row
-    in any invalidCombination (a:b:map snd gs)) rows
-  _ -> False
-  where
-    nonrelation (Pattern.Atom (RelationValue _)) = False
-    nonrelation (Pattern.Atom (Logical _)) = False
-    nonrelation (Pattern.Atom _) = True
-    nonrelation (Pattern.Product _) = True
-    nonrelation _ = False
+
 
 conditionSides :: Syntax.Condition -> (Syntax.Located Syntax.Expression,Syntax.Located Syntax.Expression)
 conditionSides condition = case condition of
   Syntax.Equal a b -> (a,b)
   Syntax.Different a b -> (a,b)
   Syntax.Outside a b -> (a,b)
+
+-- References inside a literal callee also require the association's scope-aware
+-- compiler. Its own local binders remain encapsulated by nested construction.
+templateDependency :: Syntax.Located Syntax.Expression -> Bool
+templateDependency expression = case Syntax.contents expression of
+  Syntax.Parameter _ -> True
+  Syntax.Free -> True
+  Syntax.Enclosing _ -> True
+  Syntax.Tuple xs -> any templateDependency xs
+  Syntax.Apply a b -> templateDependency a || templateDependency b
+  Syntax.Binary _ a b -> templateDependency a || templateDependency b
+  Syntax.Unary _ a -> templateDependency a
+  Syntax.Let _ a b -> templateDependency a || templateDependency b
+  Syntax.Restricted _ body clauses -> templateDependency body || any
+    (\clause -> let (a,b) = conditionSides (Syntax.contents clause) in templateDependency a || templateDependency b) clauses
+  Syntax.Relation rows -> any (\row -> case Syntax.contents row of
+    Syntax.Association a b -> templateDependency a || templateDependency b
+    Syntax.ConstrainedAssociation a b cs -> templateDependency a || templateDependency b
+      || any (\clause -> let (x,y) = conditionSides (Syntax.contents clause) in templateDependency x || templateDependency y) cs) rows
+  _ -> False
 
 -- A let expression owns runtime parameter scopes, but cannot hide references
 -- from the association compiler. Parameterized let bodies await rule-body

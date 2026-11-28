@@ -82,5 +82,6 @@ compatible improvements to a semantic prover. Encoding version compatibility
 remains separate from the [normalizer contract](normalization-contract.md).
 
 See [the runnable example](../examples/relation-keys.exfol). Closed-value transport
-and literal keys and lexical captures are implemented; parameterized composition/overlay builders are also supported. Parameterized
-rule-body application and output mapping remain separate milestones.
+and literal keys and lexical captures are implemented; parameterized composition/overlay builders are also supported. Bounded
+rule-body application and output mapping are supported; see
+[the execution boundary](parameterized-combinations.md).

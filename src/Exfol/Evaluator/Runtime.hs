@@ -103,6 +103,7 @@ instantiateOutput term = do
   (_,result) <- tryInstantiateOutput term
   case result of
     Right value -> pure value
+    Left (Guards.RefutedConstruction reason) -> constraintFailure reason
     Left (Guards.InvalidConstruction reason) -> constraintFailure reason
     Left (Guards.IncompleteConstruction reason) -> constraintFailure reason
 

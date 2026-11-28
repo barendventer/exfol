@@ -64,6 +64,7 @@ data TermView where
   GroundTerm :: Value -> TermView
   CapturedValueTerm :: Value -> TermView
   TupleTerms :: [TermView] -> TermView
+  ApplicationTerms :: TermView -> TermView -> TermView
   CombinedTerms :: Syntax.Binary -> TermView -> TermView -> TermView
   EnclosingTerm :: TermView -> TermView
   NestedRelationTerms :: [(TermView,TermView,[(Value,TermView)])] -> TermView

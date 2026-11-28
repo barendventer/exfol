@@ -7,7 +7,7 @@ module Exfol.Evaluator.Value
   ( inspectValue, renderConstrainedValue, renderContextValue, equalRepresentations
   , matchingEquality, equalResultSets, applyEqualityPolicy, compareValues, compareResults
   , groundTerm, asTable, hasLogical, hasSymbolicRelation
-  , asRules, fromRules, normalizeTerm, unique, empty, inspectTerm
+  , asRules, fromRules, impossibleTerm, normalizeTerm, unique, empty, inspectTerm
   , identity, renderValue, renderWithVariables, logicalIds, renderError ) where
 
 import Exfol.Evaluator.Types
@@ -27,6 +27,7 @@ inspectTerm term = case term of
   Pattern.Variable v -> ParameterTerm v
   Pattern.Atom value -> if hasLogical value then CapturedValueTerm value else GroundTerm value
   Pattern.Product xs -> TupleTerms (map inspectTerm xs)
+  Pattern.Invoke a b -> ApplicationTerms (inspectTerm a) (inspectTerm b)
   Pattern.Combine op a b -> CombinedTerms op (inspectTerm a) (inspectTerm b)
   Pattern.Capture x -> EnclosingTerm (inspectTerm x)
   Pattern.Nested rows -> NestedRelationTerms [(inspectTerm a,inspectTerm b,[(r,inspectTerm x) | (r,x) <- gs]) | row <- rows,let (a,b,gs) = Pattern.scopedSides row]
@@ -129,8 +130,10 @@ compareValues left right = case (left, right) of
   (RelationValue (Rules xs), RelationValue (Rules ys))
     | xs == ys -> ProvenEqual
     | otherwise -> Undetermined "semantic equality of differing symbolic rule sets is not implemented"
-  (RelationValue (Rules _), RelationValue (TableRelation (Table False table))) | Map.null table -> ProvenDifferent
-  (RelationValue (TableRelation (Table False table)), RelationValue (Rules _)) | Map.null table -> ProvenDifferent
+  (RelationValue (Rules rows), RelationValue (TableRelation (Table False table)))
+    | Map.null table && all (\row -> let (a,b) = Pattern.sides row in not (Pattern.hasCalls a || Pattern.hasCalls b)) rows -> ProvenDifferent
+  (RelationValue (TableRelation (Table False table)), RelationValue (Rules rows))
+    | Map.null table && all (\row -> let (a,b) = Pattern.sides row in not (Pattern.hasCalls a || Pattern.hasCalls b)) rows -> ProvenDifferent
   (RelationValue _, RelationValue _) -> Undetermined "semantic equality across symbolic and table representations is not implemented"
   _ -> ProvenDifferent
   where
@@ -206,7 +209,8 @@ fromRules original
   | all (== identityRule) rules = identity
   | otherwise = Rules (unique rules)
   where
-    rules = [Pattern.rule (normalizeTerm a) (normalizeTerm b) | r <- original, let (a,b) = Pattern.sides r]
+    rules = [Pattern.rule x y | r <- original, let (a,b) = Pattern.sides r,
+      let x = normalizeTerm a, let y = normalizeTerm b, not (impossibleTerm x || impossibleTerm y)]
     identityRule = Pattern.rule (Pattern.Variable 0) (Pattern.Variable 0)
     groundRow r = do
       let (x, y) = Pattern.sides r
@@ -218,9 +222,28 @@ fromRules original
       Pattern.Atom _ -> Nothing
       Pattern.Product xs -> Tuple <$> traverse groundValue xs
       Pattern.Variable _ -> Nothing
+      Pattern.Invoke _ _ -> Nothing
       Pattern.Combine _ _ _ -> Nothing
       Pattern.Nested _ -> Nothing
       Pattern.Capture _ -> Nothing
+
+-- | A finite structural refutation of primitive domains. An unknown operand
+-- remains unknown. Nested relation construction itself always produces data,
+-- even when every association inside it has been eliminated.
+impossibleTerm :: Pattern.Term Value -> Bool
+impossibleTerm term = case term of
+  Pattern.Combine _ a b -> any nonrelation [a,b] || any impossibleTerm [a,b]
+  Pattern.Invoke a b -> nonrelation a || any impossibleTerm [a,b]
+  Pattern.Product xs -> any impossibleTerm xs
+  Pattern.Capture x -> impossibleTerm x
+  _ -> False
+  where
+    nonrelation (Pattern.Atom (RelationValue _)) = False
+    nonrelation (Pattern.Atom (Logical _)) = False
+    nonrelation (Pattern.Atom _) = True
+    nonrelation (Pattern.Product _) = True
+    nonrelation (Pattern.Capture x) = nonrelation x
+    nonrelation _ = False
 
 -- | Nested constructors are ordinary unordered, duplicate-free relation data.
 -- Normalize below binders as well as at the outer relation boundary. This is
@@ -228,10 +251,14 @@ fromRules original
 normalizeTerm :: Pattern.Term Value -> Pattern.Term Value
 normalizeTerm term = case term of
   Pattern.Product xs -> Pattern.Product (map normalizeTerm xs)
+  Pattern.Invoke a b -> Pattern.Invoke (normalizeTerm a) (normalizeTerm b)
   Pattern.Combine op a b -> Pattern.Combine op (normalizeTerm a) (normalizeTerm b)
   Pattern.Capture x -> Pattern.capture (normalizeTerm x)
-  Pattern.Nested rows -> Pattern.Nested (unique [Pattern.scoped (normalizeTerm a) (normalizeTerm b)
-    [(r,normalizeTerm x) | (r,x) <- gs] | row <- rows, let (a,b,gs) = Pattern.scopedSides row])
+  Pattern.Nested rows -> Pattern.Nested (unique [Pattern.scoped x y guards
+    | row <- rows, let (a,b,gs) = Pattern.scopedSides row,
+      let x = normalizeTerm a, let y = normalizeTerm b,
+      let guards = [(r,normalizeTerm argument) | (r,argument) <- gs],
+      not (any impossibleTerm (x:y:map snd guards))])
   _ -> term
 
 renderTerm :: (Int -> String) -> Int -> Pattern.Term Value -> String
@@ -239,6 +266,7 @@ renderTerm names depth term = case term of
   Pattern.Variable v -> "?p" ++ (if depth == 0 then "" else show depth ++ "_") ++ show v
   Pattern.Atom value -> renderValueAt names (depth+1) value
   Pattern.Product xs -> "[" ++ List.intercalate ", " (map (renderTerm names depth) xs) ++ "]"
+  Pattern.Invoke a b -> "(" ++ renderTerm names depth a ++ ")(" ++ renderTerm names depth b ++ ")"
   Pattern.Combine op a b -> "(" ++ renderTerm names depth a ++ (case op of Syntax.Then -> " then "; Syntax.Else -> " else ") ++ renderTerm names depth b ++ ")"
   Pattern.Capture parent -> "^(" ++ renderTerm names (depth-1) parent ++ ")"
   Pattern.Nested rows -> "{ " ++ List.intercalate "; "

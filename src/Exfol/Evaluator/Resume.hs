@@ -54,16 +54,19 @@ resume (Residual work environment diagnostics) assignments = do
         [relation,value,result] -> Operations.outside node relation value result
         _ -> Runtime.failure node "Invalid private exclusion arity"
       LookupComputation target input -> combine [target,input] $ \operands -> case operands of
-        [relation,value] -> Operations.validateRelation node relation >> Operations.apply node relation value
+        [relation,value] | Operations.refutedRelation relation -> pure []
+                         | otherwise -> Operations.apply node relation value
         _ -> Runtime.failure node "Invalid private lookup arity"
       TupleComputation children -> combine children $ \operands -> pure [case traverse ready operands of
         Just values -> Ready (Tuple values)
         Nothing -> Pending (TupleComputation (map Results.alternativeWork operands)) (concatMap Results.alternativeDiagnostics operands)]
       UnaryComputation operator child -> combine [child] $ \operands -> case operands of
-        [operand] -> Operations.validateRelation node operand >> fmap pure (Operations.unaryAlternative node operator operand)
+        [operand] | Operations.refutedRelation operand -> pure []
+                  | otherwise -> fmap pure (Operations.unaryAlternative node operator operand)
         _ -> Runtime.failure node "Invalid private unary arity"
       BinaryComputation operator left right -> combine [left,right] $ \operands -> case operands of
-        [first,second] -> mapM_ (Operations.validateRelation node) operands >> fmap pure (Operations.binaryAlternative node operator first second)
+        [first,second] | any Operations.refutedRelation operands -> pure []
+                       | otherwise -> fmap pure (Operations.binaryAlternative node operator first second)
         _ -> Runtime.failure node "Invalid private binary arity"
     combine children action = do
       alternatives <- traverse runWork children
