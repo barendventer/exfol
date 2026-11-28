@@ -122,6 +122,54 @@ main = Hspec.hspec $ do
             pure (Evaluator.equalResultSets xs ys, Evaluator.compareResults xs ys)
       results `Hspec.shouldBe` Right (False, Evaluator.Undetermined "semantic equality of differing symbolic rule sets is not implemented")
 
+  Hspec.describe "Literal relation-valued keys and transport" $ do
+    let duplicate = "dup={?x=>[?x,?x]} "
+        equivalent = "redundant={?x=>[?x,?x];1=>[1,1]} "
+    Hspec.it "transports a symbolic relation through identity without interpreting it" $
+      checked (duplicate ++ "id={?v=>?v} assert id(dup)==dup assert id(dup)(5)==[5,5]") `Hspec.shouldBe` Right ()
+    Hspec.it "duplicates relation values while keeping nested scopes closed" $
+      checked (duplicate ++ "copy={?v=>[?v,?v]} assert copy(dup)==[dup,dup]") `Hspec.shouldBe` Right ()
+    Hspec.it "matches alpha-renamed relation keys with permuted, duplicate associations" $
+      checked "a={?x=>[?x,0];?x=>[1,?x]} registry={a=>true} assert registry({?b=>[1,?b];?c=>[?c,0];?d=>[1,?d]})==true" `Hspec.shouldBe` Right ()
+    Hspec.it "ignores parameter spelling but preserves tuple positions" $
+      checked "same={[?x,?y]=>[?x,?y]} swap={[?x,?y]=>[?y,?x]} registry={same=>true} assert registry({[?b,?a]=>[?b,?a]})==true assert empty registry(swap)" `Hspec.shouldBe` Right ()
+    Hspec.it "distinguishes semantically redundant symbolic key representations" $
+      checked (duplicate ++ equivalent ++ "registry={dup=>true} assert empty registry(redundant)") `Hspec.shouldBe` Right ()
+    Hspec.it "compares repeated relation arguments literally" $
+      checked (duplicate ++ equivalent ++ "eq={[?v,?v]=>true} assert eq([dup,{?renamed=>[?renamed,?renamed]}])==true assert empty eq([dup,redundant])") `Hspec.shouldBe` Right ()
+    Hspec.it "allows a free caller parameter to refine to a relation key" $
+      checked (duplicate ++ "key=free registry={dup=>true} found=registry(key) assert key==dup assert found==true") `Hspec.shouldBe` Right ()
+    Hspec.it "unifies distinct caller variables rather than comparing their IDs as rigid data" $
+      checked (duplicate ++ "x=free y=free eq={[?v,?v]=>true} unified=eq([x,y]) selected={dup=>true}(y) assert x==dup assert y==dup") `Hspec.shouldBe` Right ()
+    Hspec.it "keeps logical caller refinement correlated with a neighboring relation value" $
+      checked (duplicate ++ "x=free choose={[dup,7]=>true} chosen=choose([dup,x]) assert x==7 assert chosen==true") `Hspec.shouldBe` Right ()
+    Hspec.it "preserves guarded relation values as keys and results" $
+      checked "nz={?v=>?v where ?v!=0} id={?v=>?v} registry={nz=>nz} assert id(nz)==nz assert registry(nz)(2)==2 assert empty registry(nz)(0)" `Hspec.shouldBe` Right ()
+    Hspec.it "uses literal comparisons in symbolic guards over relation keys" $
+      checked (duplicate ++ equivalent ++ "f={?key=>true where ?key!=dup} assert empty f(dup) assert f(redundant)==true") `Hspec.shouldBe` Right ()
+    Hspec.it "uses literal equations and disequations for closed relation data" $
+      checked (duplicate ++ equivalent ++ "empty absent={?x=>?x where dup=redundant} kept={?x=>?x where dup!=redundant} assert kept(3)==3") `Hspec.shouldBe` Right ()
+    Hspec.it "converses and composes symbolic relation keys as data" $
+      checked (duplicate ++ "registry={dup=>7} assert (converse registry)(7)==dup assert (registry then {7=>8})(dup)==8") `Hspec.shouldBe` Right ()
+    Hspec.it "compares nested closed binder scopes independently" $
+      checked "a={1=>{?x=>[?x,?x]}} registry={a=>true} assert registry({1=>{?y=>[?y,?y]}})==true" `Hspec.shouldBe` Right ()
+    Hspec.it "preserves nominal identity inside symbolic keys" $
+      checked "Tokens { a=new b=new } first={?x=>[?x,Tokens.a]} second={?x=>[?x,Tokens.b]} registry={first=>true} assert registry(first)==true assert empty registry(second)" `Hspec.shouldBe` Right ()
+
+  Hspec.describe "Diagnostic comparison of nested symbolic relations" $
+    mapM_ (\(description,first,second) -> Hspec.it description $ do
+      let compared = do
+            program <- either (Left . Parser.renderError) Right (Parser.parseProgram "nested"
+              ("a={?x=>[?x,?x]} b={?x=>[?x,?x];1=>[1,1]} first=" ++ first ++ " second=" ++ second))
+            environment <- either (Left . Evaluator.renderError) Right (Evaluator.evaluateProgram program)
+            xs <- either (Left . Evaluator.renderError) Right (Evaluator.lookupName environment ["first"])
+            ys <- either (Left . Evaluator.renderError) Right (Evaluator.lookupName environment ["second"])
+            pure (Evaluator.equalResultSets xs ys,Evaluator.compareResults xs ys)
+      compared `Hspec.shouldBe` Right (False,Evaluator.Undetermined "semantic equality of tables containing symbolic relations is not implemented"))
+      [("nested keys do not turn a literal mismatch into a semantic proof","{a=>true}","{b=>true}")
+      ,("nested outputs keep diagnostic comparison conservative","{0=>a}","{0=>b}")
+      ,("cofinite symbolic exceptions keep diagnostic comparison conservative","unless {a=>true}","unless {b=>true}")]
+
   Hspec.describe "Output-emptiness assertions" $ do
     Hspec.it "checks unequal arguments through eq without declaring a failed binding" $
       checked "yes = { ?v => ?v } eq = { [?x, ?x] => yes } assert empty eq([3, 5])" `Hspec.shouldBe` Right ()

@@ -52,7 +52,7 @@ asciiLetter :: Parser Char
 asciiLetter = Parse.oneOf (['a'..'z'] ++ ['A'..'Z'])
 
 reserved :: [String]
-reserved = ["true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert", "where"]
+reserved = ["true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert", "where", "let", "in"]
 
 keyword :: String -> Parser ()
 keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy identifierCharacter))
@@ -99,7 +99,11 @@ declaration = assertion <|> emptyDeclaration <|> namedDeclaration
 -- A declaration clause binds its name to the initializer's result, not a
 -- recursive initializer. Association clauses instead share the row's binders.
 definition :: String -> Parser (Syntax.Located Syntax.Expression)
-definition name = do
+definition name = restricted (Just name)
+
+-- Parenthesized constraints have no result-name binder.
+restricted :: Maybe String -> Parser (Syntax.Located Syntax.Expression)
+restricted name = do
   body <- expression
   clauses <- Parse.optionMaybe conditions
   pure $ case clauses of
@@ -126,7 +130,15 @@ between :: String -> String -> Parser a -> Parser a
 between open close = Parse.between (symbol open) (symbol close)
 
 expression :: Parser (Syntax.Located Syntax.Expression)
-expression = chain composition "else" Syntax.Else
+expression = located localBinding <|> chain composition "else" Syntax.Else
+  where
+    localBinding = do
+      keyword "let"
+      name <- identifier
+      _ <- symbol "="
+      initializer <- definition name
+      keyword "in"
+      Syntax.Let name initializer <$> expression
 
 composition :: Parser (Syntax.Located Syntax.Expression)
 composition = chain prefix "then" Syntax.Then
@@ -162,13 +174,14 @@ application = atom >>= suffix
       <|> pure target
 
 atom :: Parser (Syntax.Located Syntax.Expression)
-atom = between "(" ")" expression <|> located value
+atom = between "(" ")" (restricted Nothing) <|> located value
   where
     value = Parse.try (keyword "tag" *> (Syntax.TagLiteral <$> stringLiteral))
       <|> (keyword "true" *> pure (Syntax.Boolean True))
       <|> (keyword "false" *> pure (Syntax.Boolean False))
       <|> (keyword "new" *> pure Syntax.Fresh)
       <|> (keyword "free" *> pure Syntax.Free)
+      <|> (Syntax.Enclosing <$> (symbol "^" *> between "(" ")" expression))
       <|> (Syntax.Parameter <$> (Parse.char '?' *> identifier))
       <|> (Syntax.Text <$> stringLiteral)
       <|> integerLiteral

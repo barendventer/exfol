@@ -59,7 +59,12 @@ identities, or changing operands creates a different query. The table does not
 promise the same result for that query. A semantics change requires an explicit
 semantic-version boundary; it is not a compatible normalizer improvement.
 A soundness bug may require retracting a previously incorrect answer. Report that
-as a correctness defect and correction, not a permitted precision improvement.
+as a correctness defect and correction, not a permitted precision improvement. The
+literal-key implementation includes one such correction: table diagnostic equality
+previously treated differing nested symbolic relation representations as semantic
+inequality. Those cases now return unproven, with regression coverage for symbolic
+keys, outputs and cofinite exceptions. Ordinary key matching remains literal and
+decisive; it does not use this diagnostic comparison.
 
 ## Downstream consumers
 

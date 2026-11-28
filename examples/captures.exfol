@@ -1,0 +1,23 @@
+# Inner inputs bind locally; output references capture the nearest outer name.
+constant = {?value => {?ignored => ?value}}
+five = constant(5)
+seven = constant(7)
+assert five(99) == 5
+assert seven(99) == 7
+
+# Explicit enclosing references also work in the input position.
+only = {?value => {^(?value) => true}}
+onlyFive = only(5)
+assert onlyFive(5) == true
+assert empty onlyFive(7)
+
+# A shared output variable can be refined by a later required call.
+unknown = free
+shared = {0 => unknown; 1 => unknown}
+accepted = {7 => true}(shared(0))
+assert shared(1) == 7
+
+# Lexical supporting bindings are expressions, with nonrecursive initializers.
+local = let x = 9 in let f = {0 => x} in f(0)
+assert local == 9
+main = [five(99), seven(99), onlyFive(5), shared(1), local]

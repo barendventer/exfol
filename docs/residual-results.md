@@ -142,3 +142,8 @@ A remaining exclusion can be proved satisfiable without choosing a value for the
 unknown; its restriction stays attached to the result. Context combination checks
 negative conditions after positive substitutions. See [domain exclusions](domain-exclusions.md)
 for exact semantics, existence witnesses, termination, and remaining symbolic-rule limits.
+
+See [reusable stopped computations](residual-source.md): a refusal must expose
+ordinary reconstructible source with saved operands, scope, constraints and
+resolved effects. Single residuals and per-alternative output are implemented;
+a single expression combining mixed completed/stopped alternatives remains open.

@@ -40,7 +40,9 @@ For use from GHCi or tests, `Exfol.Evaluator` exposes:
 - `renderValue`: reusable source for closed first-order values; session logical
   values need their context. `renderSourceOutcome` supplies a complete expression
   for successful solution spaces, including correlations and restrictions, and
-  refuses stopped work. CLI `source FILE EXPRESSION` exposes this interface.
+  emits stopped work as ordinary computation source. CLI `source FILE EXPRESSION`
+  handles one residual; `sources` exports individual mixed alternatives. See
+  [reusable stopped computations](residual-source.md).
 - `renderError`: located diagnostics.
 
 `Exfol.Syntax` exposes the source-located AST for structural inspection. Syntax
@@ -312,7 +314,9 @@ example also parses `new`, but its general parameterized rules remain unsupporte
 ## Representation and correctness boundary
 
 Closure over all admitted value families is required, even though this prototype
-still rejects some symbolic relation keys/results. `higher-order-tests` records
+supports symbolic relation keys, captured results and shared logical contexts,
+including parameterized composition/overlay constructors, but not general
+parameterized application bodies. `higher-order-tests` records
 the required successful behavior as real failing tests, rather than enshrining
 these limitations as language rules. See [validation status](development.md#validation-status).
 
@@ -320,24 +324,28 @@ The public `Exfol.Evaluator` module delegates to package-private layers describe
 in [the evaluator module map](evaluator-architecture.md). The table kernel owns
 canonical construction; the runtime owns allocation, effect reuse, and checkpoints.
 The evaluator uses private tables and first-order rules instead of producing
-unchecked `Core.Association` values. Ground captures are resolved lexically before
-rule construction. Symbolic captures and symbolic relation values used as keys
-are rejected: their equality requires more than structural comparison. The
+unchecked `Core.Association` values. Nested scoped constructors preserve enclosing references. Applying a constructor
+specializes its captured values without executing a nested body. Logical captures
+retain joint contexts and later refinement; see [captures](captures.md). Closed symbolic relation keys use
+canonical literal comparison without executing their represented behavior. The
 general Core representation remains a skeleton; the separate scoped constraint
 library implements the structural solver described below.
 
 A table stores either an empty background or one identity association, plus finite
 input exceptions listing complete output sets. An exception with no outputs
 removes that input from identity. Symbolic rules instead store normalized pairs of
-finite first-order patterns. Supported composition constructs the resulting rules
+finite patterns, including scoped nested constructor data. Supported composition constructs the resulting rules
 immediately; it does not retain deferred operator ASTs. Rule inspection exposes
 local parameter IDs and structure, separately from concrete-instance enumeration.
 
 Table canonicalization makes equality exact within the ground finite/cofinite
 fragment. Haskell `Eq`/`Ord` on symbolic values compare representation for storage
 and deduplication; they are not a general semantic equality decision. Alpha-renamed
-rules normalize identically, but other equivalent rule sets need not. Source
-lookup requiring equality of symbolic relation keys is explicitly unsupported.
+rules normalize identically, but other equivalent rule sets need not. Ordinary
+lookup uses that representation comparison for closed relation keys. Caller
+logical variables still use unification; diagnostic semantic equality remains
+separate and conservative for nested symbolic tables. See
+[the relation-value equality contract](relation-value-equality.md).
 
 Termination follows from finite syntax/table traversal and first-order
 unification's structural descent and variable elimination, with an occurs check.
@@ -371,3 +379,7 @@ First-order rule complements and overlays use guarded associations and retain
 unresolved absence tests. See [the contract](domain-exclusions.md),
 [finite demo](../examples/domain-exclusions.exfol), and
 [symbolic demo](../examples/symbolic-domains.exfol).
+
+[Parameterized composition and overlay](parameterized-combinations.md) are implemented,
+including nested capture and reconstructible construction snapshots. General
+parameterized application and output mapping remain future work.

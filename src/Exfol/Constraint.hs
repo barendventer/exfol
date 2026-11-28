@@ -261,10 +261,13 @@ simplifyWith compareAtoms (Bundle roots formula) = Simplification
       Parameter (Variable n) -> Pattern.Variable n
       Atom value -> Pattern.Atom value
       Product xs -> Pattern.Product (map term xs)
-    restore node = case node of
-      Pattern.Variable n -> Parameter (Variable n)
-      Pattern.Atom value -> Atom value
-      Pattern.Product xs -> Product (map restore xs)
+    restore node = case Pattern.firstOrder node of
+      Just first -> restoreFirst first
+      Nothing -> error "The first-order constraint kernel cannot introduce nested relation constructors"
+    restoreFirst node = case node of
+      Pattern.FirstVariable n -> Parameter (Variable n)
+      Pattern.FirstAtom value -> Atom value
+      Pattern.FirstProduct xs -> Product (map restoreFirst xs)
     solve node state@(bindings, pending, exclusions) = case node of
       Equal x y -> case Pattern.unifyWith compareAtoms bindings [(term x, term y)] of
         Nothing -> []

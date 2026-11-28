@@ -44,12 +44,16 @@ data Expression where
   Text :: String -> Expression
   Name :: [String] -> Expression
   Parameter :: String -> Expression
+  -- | Resolve a structural expression in the enclosing association scope.
+  Enclosing :: Located Expression -> Expression
   -- | Anonymous logical variable; each occurrence is independent.
   Free :: Expression
   -- | Restore an existing nominal identity, without allocating a new one.
   TagLiteral :: String -> Expression
   -- | The result name is visible only in the attached constraint clause.
-  Restricted :: String -> Located Expression -> [Located Condition] -> Expression
+  -- | A lexical supporting value binding; the name is absent from its initializer.
+  Let :: String -> Located Expression -> Located Expression -> Expression
+  Restricted :: Maybe String -> Located Expression -> [Located Condition] -> Expression
   Fresh :: Expression
   Tuple :: [Located Expression] -> Expression
   Relation :: [Located Association] -> Expression
@@ -78,4 +82,4 @@ data Unary = If | Unless | Converse
 
 -- | Left-associative relation constructors; Then binds tighter than Else.
 data Binary = Then | Else
-  deriving (Eq, Show)
+  deriving (Eq, Ord, Show)

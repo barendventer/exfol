@@ -5,10 +5,10 @@
 -- state and does not execute source expressions.
 module Exfol.Evaluator.Value
   ( inspectValue, renderConstrainedValue, renderContextValue, equalRepresentations
-  , equalResultSets, applyEqualityPolicy, compareValues, compareResults
+  , matchingEquality, equalResultSets, applyEqualityPolicy, compareValues, compareResults
   , groundTerm, asTable, hasLogical, hasSymbolicRelation
-  , asRules, fromRules, unique, empty, inspectTerm
-  , identity, renderValue, renderError ) where
+  , asRules, fromRules, normalizeTerm, unique, empty, inspectTerm
+  , identity, renderValue, renderWithVariables, logicalIds, renderError ) where
 
 import Exfol.Evaluator.Types
 import qualified Exfol.Evaluator.Table as Tables
@@ -25,8 +25,11 @@ import qualified Exfol.Core as Core
 inspectTerm :: Pattern.Term Value -> TermView
 inspectTerm term = case term of
   Pattern.Variable v -> ParameterTerm v
-  Pattern.Atom value -> GroundTerm value
+  Pattern.Atom value -> if hasLogical value then CapturedValueTerm value else GroundTerm value
   Pattern.Product xs -> TupleTerms (map inspectTerm xs)
+  Pattern.Combine op a b -> CombinedTerms op (inspectTerm a) (inspectTerm b)
+  Pattern.Capture x -> EnclosingTerm (inspectTerm x)
+  Pattern.Nested rows -> NestedRelationTerms [(inspectTerm a,inspectTerm b,[(r,inspectTerm x) | (r,x) <- gs]) | row <- rows,let (a,b,gs) = Pattern.scopedSides row]
 
 -- | Inspect evaluated data. Symbolic rules retain their finite patterns and
 -- locally bound parameters; they contain no suspended composition operators.
@@ -62,6 +65,17 @@ renderContextValue value = renderValue value
 equalRepresentations :: Value -> Value -> Bool
 equalRepresentations = (==)
 
+-- | Ordinary association matching compares closed data representations, never
+-- interpreted function behavior. Logical variables are still solver parameters:
+-- unequal IDs alone cannot disprove a possible unification. Relation-local
+-- binders live inside closed atoms and are already alpha-canonicalized.
+-- Structural descent and finite representation comparison always terminate.
+matchingEquality :: Value -> Value -> Pattern.AtomEquality
+matchingEquality left right
+  | equalRepresentations left right = Pattern.EqualAtoms
+  | hasLogical left || hasLogical right = Pattern.UnknownAtoms
+  | otherwise = Pattern.DifferentAtoms
+
 -- | Representation equality of complete result sets, ignoring ordering and
 -- duplicate representations. This is the comparison used by bare @assert@.
 -- A mismatch does not claim the represented computations are semantically unequal.
@@ -91,7 +105,8 @@ applyEqualityPolicy policy result = case result of
 
 -- | Diagnostic partial semantic equality for the implemented fragment. This is
 -- separate from the representation comparison used by bare assertions. Ground
--- canonical tables have exact extensional equality. Identical normalized symbolic rules
+-- canonical tables without nested symbolic relations have exact extensional
+-- equality. Identical normalized symbolic rules
 -- prove equality, but differing rules need not denote different relations.
 -- Unknowns are never unified or instantiated by comparison.
 compareValues :: Value -> Value -> EqualityResult
@@ -107,7 +122,10 @@ compareValues left right = case (left, right) of
   (Tuple xs, Tuple ys)
     | length xs /= length ys -> ProvenDifferent
     | otherwise -> allComparisons (zipWith compareValues xs ys)
-  (RelationValue (TableRelation (Table a xs)), RelationValue (TableRelation (Table b ys))) -> concrete (a == b && xs == ys)
+  (RelationValue (TableRelation (Table a xs)), RelationValue (TableRelation (Table b ys)))
+    | hasSymbolicRelation left || hasSymbolicRelation right ->
+        Undetermined "semantic equality of tables containing symbolic relations is not implemented"
+    | otherwise -> concrete (a == b && xs == ys)
   (RelationValue (Rules xs), RelationValue (Rules ys))
     | xs == ys -> ProvenEqual
     | otherwise -> Undetermined "semantic equality of differing symbolic rule sets is not implemented"
@@ -152,10 +170,19 @@ asTable (TableRelation table) = Just table
 asTable (Rules _) = Nothing
 asTable (Guarded _) = Nothing
 
+-- | Session variables inside captures count; association-local binders do not.
 hasLogical :: Value -> Bool
-hasLogical (Logical _) = True
-hasLogical (Tuple xs) = any hasLogical xs
-hasLogical _ = False
+hasLogical = not . null . logicalIds
+
+logicalIds :: Value -> [Int]
+logicalIds value = case value of
+  Logical n -> [n]
+  Tuple xs -> concatMap logicalIds xs
+  RelationValue (TableRelation (Table _ table)) -> concatMap logicalIds (Map.keys table ++ concat (Map.elems table))
+  RelationValue (Rules rows) -> concat [concatMap logicalIds (Pattern.atoms a ++ Pattern.atoms b) | row <- rows,let (a,b) = Pattern.sides row]
+  RelationValue (Guarded rows) -> concat [concatMap logicalIds (Pattern.atoms a ++ Pattern.atoms b ++ concat [RelationValue r:Pattern.atoms x | (r,x) <- gs]) | GuardedRule a b gs <- rows]
+  _ -> []
+
 
 hasSymbolicRelation :: Value -> Bool
 hasSymbolicRelation (RelationValue (Rules _)) = True
@@ -174,11 +201,12 @@ asRules (TableRelation (Table diagonal table))
   | otherwise = Nothing
 
 fromRules :: [Pattern.Rule Value] -> Relation
-fromRules rules
+fromRules original
   | Just rows <- traverse groundRow rules = TableRelation (Tables.canonical False (Map.fromListWith (++) rows))
   | all (== identityRule) rules = identity
   | otherwise = Rules (unique rules)
   where
+    rules = [Pattern.rule (normalizeTerm a) (normalizeTerm b) | r <- original, let (a,b) = Pattern.sides r]
     identityRule = Pattern.rule (Pattern.Variable 0) (Pattern.Variable 0)
     groundRow r = do
       let (x, y) = Pattern.sides r
@@ -186,15 +214,38 @@ fromRules rules
       output <- groundValue y
       pure (input, [output])
     groundValue term = case term of
-      Pattern.Atom value -> Just value
+      Pattern.Atom value | not (hasLogical value) -> Just value
+      Pattern.Atom _ -> Nothing
       Pattern.Product xs -> Tuple <$> traverse groundValue xs
       Pattern.Variable _ -> Nothing
+      Pattern.Combine _ _ _ -> Nothing
+      Pattern.Nested _ -> Nothing
+      Pattern.Capture _ -> Nothing
 
-renderTerm :: Int -> Pattern.Term Value -> String
-renderTerm depth term = case term of
+-- | Nested constructors are ordinary unordered, duplicate-free relation data.
+-- Normalize below binders as well as at the outer relation boundary. This is
+-- finite structural canonicalization, not execution or semantic simplification.
+normalizeTerm :: Pattern.Term Value -> Pattern.Term Value
+normalizeTerm term = case term of
+  Pattern.Product xs -> Pattern.Product (map normalizeTerm xs)
+  Pattern.Combine op a b -> Pattern.Combine op (normalizeTerm a) (normalizeTerm b)
+  Pattern.Capture x -> Pattern.capture (normalizeTerm x)
+  Pattern.Nested rows -> Pattern.Nested (unique [Pattern.scoped (normalizeTerm a) (normalizeTerm b)
+    [(r,normalizeTerm x) | (r,x) <- gs] | row <- rows, let (a,b,gs) = Pattern.scopedSides row])
+  _ -> term
+
+renderTerm :: (Int -> String) -> Int -> Pattern.Term Value -> String
+renderTerm names depth term = case term of
   Pattern.Variable v -> "?p" ++ (if depth == 0 then "" else show depth ++ "_") ++ show v
-  Pattern.Atom value -> renderValueAt (depth+1) value
-  Pattern.Product xs -> "[" ++ List.intercalate ", " (map (renderTerm depth) xs) ++ "]"
+  Pattern.Atom value -> renderValueAt names (depth+1) value
+  Pattern.Product xs -> "[" ++ List.intercalate ", " (map (renderTerm names depth) xs) ++ "]"
+  Pattern.Combine op a b -> "(" ++ renderTerm names depth a ++ (case op of Syntax.Then -> " then "; Syntax.Else -> " else ") ++ renderTerm names depth b ++ ")"
+  Pattern.Capture parent -> "^(" ++ renderTerm names (depth-1) parent ++ ")"
+  Pattern.Nested rows -> "{ " ++ List.intercalate "; "
+    [renderTerm names (depth+1) a ++ " => " ++ renderTerm names (depth+1) b
+      ++ (if null gs then "" else " where " ++ List.intercalate ", "
+        ["outside(" ++ renderValueAt names (depth+2) r ++ ", " ++ renderTerm names (depth+1) x ++ ")" | (r,x) <- gs])
+      | row <- rows, let (a,b,gs) = Pattern.scopedSides row] ++ " }"
 
 unique :: Ord a => [a] -> [a]
 unique = Set.toAscList . Set.fromList
@@ -209,30 +260,33 @@ identity = TableRelation Tables.identity
 -- tables use eager domain exclusion and overlay; guards use attached clauses.
 -- Session logical values still require their joint context (see renderOutcome).
 renderValue :: Value -> String
-renderValue = renderValueAt 0
+renderValue = renderWithVariables (\n -> "?v" ++ show n ++ " (unrestricted)")
 
-renderValueAt :: Int -> Value -> String
-renderValueAt depth value = case value of
+renderWithVariables :: (Int -> String) -> Value -> String
+renderWithVariables names = renderValueAt names 0
+
+renderValueAt :: (Int -> String) -> Int -> Value -> String
+renderValueAt names depth value = case value of
   Boolean True -> "true"
   Boolean False -> "false"
   Integer number -> show number
   Text text -> "\"" ++ concatMap escape text ++ "\""
   Tag (Core.TagId uuid) -> "tag \"" ++ UUID.toString uuid ++ "\""
-  Tuple elements -> "[" ++ List.intercalate ", " (map (renderValueAt depth) elements) ++ "]"
-  Logical identifier -> "?v" ++ show identifier ++ " (unrestricted)"
+  Tuple elements -> "[" ++ List.intercalate ", " (map (renderValueAt names depth) elements) ++ "]"
+  Logical identifier -> if depth == 0 then names identifier else "^(" ++ names identifier ++ ")"
   RelationValue (Guarded rules) -> "{ " ++ List.intercalate "; "
-    [renderTerm depth input ++ " => " ++ renderTerm depth output ++ (if null guards then "" else " where " ++ List.intercalate ", "
-      ["outside(" ++ renderValueAt (depth+1) (RelationValue relation) ++ ", " ++ renderTerm depth argument ++ ")" | (relation,argument) <- guards])
+    [renderTerm names depth input ++ " => " ++ renderTerm names depth output ++ (if null guards then "" else " where " ++ List.intercalate ", "
+      ["outside(" ++ renderValueAt names (depth+1) (RelationValue relation) ++ ", " ++ renderTerm names depth argument ++ ")" | (relation,argument) <- guards])
     | GuardedRule input output guards <- rules] ++ " }"
-  RelationValue (Rules rules) -> "{ " ++ List.intercalate "; " [renderTerm depth x ++ " => " ++ renderTerm depth y | r <- rules, let (x, y) = Pattern.sides r] ++ " }"
+  RelationValue (Rules rules) -> "{ " ++ List.intercalate "; " [renderTerm names depth x ++ " => " ++ renderTerm names depth y | r <- rules, let (x, y) = Pattern.sides r] ++ " }"
   RelationValue (TableRelation (Table False table)) | Map.null table -> "{}"
   RelationValue (TableRelation (Table False table)) -> "{ " ++ List.intercalate "; "
-    [renderValueAt (depth+1) x ++ " => " ++ renderValueAt (depth+1) y | (x, ys) <- Map.toList table, y <- ys] ++ " }"
+    [renderValueAt names (depth+1) x ++ " => " ++ renderValueAt names (depth+1) y | (x, ys) <- Map.toList table, y <- ys] ++ " }"
   RelationValue (TableRelation (Table True exceptions))
     | Map.null exceptions -> "{ ?x => ?x }"
-    | otherwise -> "((unless " ++ renderValueAt depth (RelationValue (TableRelation
+    | otherwise -> "((unless " ++ renderValueAt names depth (RelationValue (TableRelation
         (Tables.canonical False (Map.map (const [Tuple []]) exceptions))))
-        ++ ") else " ++ renderValueAt depth (RelationValue (TableRelation (Tables.canonical False exceptions))) ++ ")"
+        ++ ") else " ++ renderValueAt names depth (RelationValue (TableRelation (Tables.canonical False exceptions))) ++ ")"
 
   where
     escape '\"' = "\\\""

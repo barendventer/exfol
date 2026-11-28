@@ -1,0 +1,19 @@
+# Infer a four-entry encoding relation from its behavior.
+# We supply the inputs and unknown output holes, not complete candidate functions.
+a = free
+b = free
+c = free
+d = free
+encode = {"A"=>a; "B"=>b; "C"=>c; "D"=>d}
+next = {"A"=>"B"; "B"=>"C"; "C"=>"D"; "D"=>"A"}
+eq = {[?x,?x]=>true}
+
+# Encoding commutes with moving one step around the alphabet.
+stepA = eq([encode(next("A")), next(encode("A"))])
+stepB = eq([encode(next("B")), next(encode("B"))])
+stepC = eq([encode(next("C")), next(encode("C"))])
+stepD = eq([encode(next("D")), next(encode("D"))])
+
+clue = eq([encode("A"), "C"])
+conflict = eq([encode("B"), "A"])
+main = encode

@@ -196,6 +196,85 @@ whenever a conversion promises losslessness. Canonical flattening can be a
 separate operation that preserves only complete paths. This is a proposal, not an
 accepted decision.
 
+## Discussion backlog: solving for relations and converse constraints
+
+The [encoding demonstration](relation-synthesis.md) infers output holes in a
+supplied association structure. Looking up a free relation-valued key in a
+registry selects an existing relation. Neither currently discovers associations
+of a completely unknown relation. Retain the following discussion for future
+design; it does not add a new roadmap milestone or change existing priorities.
+The roadmap already includes `function` and exploration of its left-unique dual.
+
+### Membership requirements and unknown remainders
+
+With `eq = {[?x, ?x] => true}`, a required `eq([f(3), 9])` succeeds if **any**
+output of `f(3)` is `9`. For `f = {3 => 9; 3 => 10}`, the matching alternative
+succeeds and the other alternative fails without deleting `3 => 10` from `f`.
+Bare `assert f(3) == 9` instead compares complete output sets and fails here.
+
+For an unknown relation, the proposed inference is therefore a membership
+requirement: `3 => 9` must be present. Additional associations, including other
+outputs at input `3`, remain permitted. Do not silently choose the singleton
+relation as the complete solution. The current evaluator still stops on a lookup
+whose target is a completely free variable; recording these membership obligations
+is future solver work, not implemented behavior.
+
+A suggested open description was `{3 => 9; ?x => ?y where ?x != 3}`. Ordinary
+pair parameters do not by themselves denote an arbitrary unknown collection of
+additional associations. An unknown relation-valued remainder would need explicit
+semantics. For unrestricted multivalued relations, the `?x != 3` restriction is
+also too strong: membership alone permits further outputs at `3`. Distinguish a
+family of admissible relations from a single broad relation containing every
+permitted pair, and from a relation with just one unknown additional pair.
+Choosing a minimal relation, closing its domain, or bounding its construction
+would be additional policies rather than consequences of the observation.
+
+### Function and cofunction constraints
+
+`function` and the discussed dual `cofunction` gain a use as persistent constraints
+on unknown relations. The dual's spelling remains a proposal, not implemented
+syntax. For a required association `3 => 9`:
+
+- Functionality requires at most one output per input, forbidding `3 => y` for
+  `y != 9`.
+- Cofunctionality requires at most one input per output, forbidding `x => 9` for
+  `x != 3`.
+- Both together describe a partial bijection, without requiring a total domain
+  or range.
+
+Keep a uniqueness constraint distinct from constructing a relation by first-match
+selection. Selection can discard conflicting associations. A constraint on an
+unknown relation must persist and reject incompatible assignments; it cannot
+silently discard required associations. How the two uses are exposed syntactically
+remains open.
+
+Converse must transport these obligations in both directions:
+
+```text
+function(R)   iff cofunction(converse R)
+cofunction(R) iff function(converse R)
+(3 => 9) in R iff (9 => 3) in converse R
+```
+
+These are schematic laws, not new source syntax. The original unknown and its
+converse are linked views, not independently fresh variables. Refining either
+view must constrain the other. Both uniqueness properties are retained when both
+hold. Preserve the same linkage for positive and negative association requirements.
+Any implementation must retain scope, correlations and reconstructible residuals,
+and justify termination of mandatory propagation; this discussion does not commit
+to unrestricted higher-order unification or synthesis.
+
+### Reflection over result multiplicity
+
+Do not automatically change a call's result representation between a singleton
+value and a collection according to how many alternatives it has. A call with
+exactly one distinct output, a relation functional over its entire domain, and
+an analyzer currently knowing one output with other branches unresolved are
+separate properties. An explicit uniqueness assertion or reification of all call
+alternatives might be useful for reflection, but needs a motivating use case and
+must retain constraints and stopped branches. This is discussion backlog, not a
+new scheduled feature.
+
 ## Discussion backlog: programmer-defined rewrite rules
 
 Revisit only if a motivating use case appears. This is a discussion backlog item,

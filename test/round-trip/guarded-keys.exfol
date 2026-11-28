@@ -1,0 +1,1 @@
+nonzero={?v=>?v where ?v!=0} main={nonzero=>nonzero}

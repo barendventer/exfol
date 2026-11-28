@@ -36,8 +36,8 @@ not standalone source programs.
   and constraint solving are separate passes.
 - `function` and `this` are reserved but have no implemented syntax forms yet.
   `this` is reserved for possible lexical self-reference, not as a payload key. Quotation,
-  quasiquotation, imports/exports, and `let` are not
-  implemented. Symbolic builders use ordinary relation syntax, not special forms.
+  quasiquotation and imports/exports are not
+  implemented. Nonrecursive `let name = initializer in body` expressions are supported. Symbolic builders use ordinary relation syntax, not special forms.
 
 Attached `where` clauses follow an association or declaration initializer and
 contain comma-separated `left = right`, `left != right`, or
@@ -49,7 +49,7 @@ name. `where` binds more loosely than relation composition/overlay.
 `tag "UUID"` restores an existing nominal identity without running `new`.
 `tag` and `outside` are contextual, so ordinary bindings with those names remain
 valid. `./scripts/dev source FILE EXPRESSION` prints a complete reusable expression
-for first-order results, including joint restrictions and tag identities.
+for supported results, including joint restrictions, captures and tag identities.
 Diagnostic inspection wrappers remain separate. See
 [the syntax decision and round-trip laws](inspection-round-trip.md).
 
@@ -437,7 +437,7 @@ disjunction combines alternative matching associations. Inconsistent constraints
 remove only their branch. An ordinary independently checked parameter or let
 binding with no solutions is a static error. `assert empty expr` checks absence
 without a binding; an `empty` declaration instead names a returned empty relation.
-Parameter/let declaration syntax has not been selected.
+Nonrecursive lexical `let` expression bindings are implemented; separate parameter declaration syntax remains open.
 
 Test these separately: a variable constrained to equal `{}` has a satisfying value;
 a variable constrained to equal both `1` and `2` has none. A relation with one
@@ -557,3 +557,17 @@ fails. `returnsSyntax("a")` succeeds with symbolic data, not `false`.
   Define sequence-pattern binding before adding variadic relation rules.
 - Quote/quasiquote examples must cover fresh tags, strings, bound references, embedded
   relation values, and insertion without accidental variable capture.
+
+## Returned relations and enclosing references
+
+Inner input parameters bind locally and shadow outer parameter spellings. An
+output reference otherwise resolves to the nearest enclosing parameter.
+`^(expression)` explicitly uses the immediately enclosing association scope,
+including in an input. Nonrecursive `let name = initializer in body` expressions
+provide supporting lexical names; they have the lowest expression precedence.
+See [captures](captures.md) and [the executable example](../examples/captures.exfol).
+
+See [reusable stopped computations](residual-source.md): a refusal must expose
+ordinary reconstructible source with saved operands, scope, constraints and
+resolved effects. Single residuals and per-alternative output are implemented;
+a single expression combining mixed completed/stopped alternatives remains open.

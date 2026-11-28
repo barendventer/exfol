@@ -4,7 +4,7 @@
 -- constructed relations, not deferred operator expressions. Normalizing a
 -- temporary product keeps input, output, and guards in one binder scope.
 module Exfol.Evaluator.Guard
-  ( rules, construct, unary, binary, existence, outsideKnown ) where
+  ( rules, construct, MaterializationFailure (..), materialize, unary, binary, existence, outsideKnown ) where
 
 import Exfol.Evaluator.Types
 import qualified Exfol.Evaluator.Value as Values
@@ -12,6 +12,55 @@ import qualified Exfol.Evaluator.Table as Tables
 import qualified Exfol.Pattern as Pattern
 import qualified Exfol.Syntax as Syntax
 import qualified Data.Map.Strict as Map
+
+-- | Incomplete construction retains the original lookup; invalid operands are
+-- errors. Neither case may be mistaken for an empty relation.
+data MaterializationFailure where
+  IncompleteConstruction :: String -> MaterializationFailure
+  InvalidConstruction :: String -> MaterializationFailure
+
+-- | Structural construction only: local binders remain local and parent
+-- references are specialized. No rule body or source effect executes here.
+materialize :: Map.Map Int Value -> Pattern.Term Value -> Either MaterializationFailure Value
+materialize variables term = case term of
+  Pattern.Variable n -> maybe (Left (InvalidConstruction "Invalid local parameter reference")) Right (Map.lookup n variables)
+  Pattern.Atom value -> Right value
+  Pattern.Product xs -> Tuple <$> traverse (materialize variables) xs
+  Pattern.Capture _ -> Left (InvalidConstruction "Dangling enclosing association reference")
+  Pattern.Combine op a b -> do
+    left <- materialize variables a
+    right <- materialize variables b
+    case (left,right) of
+      (RelationValue first,RelationValue second) -> RelationValue <$> combine op first second
+      (Logical _,_) -> Left (IncompleteConstruction "Undetermined combination operand")
+      (_,Logical _) -> Left (IncompleteConstruction "Undetermined combination operand")
+      _ -> Left (InvalidConstruction "Expected a relation in a parameterized combination")
+  Pattern.Nested rows -> RelationValue . construct <$> traverse row rows
+  where
+    close = Pattern.closeParentM (fmap Values.groundTerm . materialize variables)
+    row scopedRow = do
+      let (input,output,guards) = Pattern.scopedSides scopedRow
+      left <- close input
+      right <- close output
+      exclusions <- traverse (\(target,argument) -> case target of
+        RelationValue relation -> (,) relation <$> close argument
+        _ -> Left (InvalidConstruction "A nested exclusion must reference a constructed relation")) guards
+      pure (GuardedRule left right exclusions)
+
+-- Finite relation construction only: this never applies a represented rule body.
+-- Unsupported scoped intermediates stay undecided, as in ordinary composition.
+combine :: Syntax.Binary -> Relation -> Relation -> Either MaterializationFailure Relation
+combine operator first second = case (first,second,operator) of
+  (TableRelation a,TableRelation b,_) -> Right (TableRelation (Tables.binary operator a b))
+  (_,_,Syntax.Then) | any open [first,second] ->
+    Left (IncompleteConstruction "Undetermined composition involving scoped operands")
+  (_,_,Syntax.Then) -> case (Values.asRules first,Values.asRules second) of
+    (Just a,Just b) -> Right (Values.fromRules [r | x <- a,y <- b,Just r <- [Pattern.compose x y]])
+    _ -> Right (binary operator first second)
+  _ -> Right (binary operator first second)
+  where
+    open relation = Values.hasLogical (RelationValue relation) || any
+      (\(GuardedRule a b gs) -> any Pattern.hasNested (a:b:map snd gs)) (rules relation)
 
 pack :: Pattern.Term Value -> Pattern.Term Value -> [(Relation,Pattern.Term Value)] -> GuardedRule
 pack input output guards = case Pattern.sides (Pattern.rule input (Pattern.Product (output : map snd guards))) of
@@ -39,7 +88,7 @@ construct associations
       [Pattern.rule input output | association <- surviving, let (input,output,_) = unpack association]
   | otherwise = Guarded (Values.unique surviving)
   where
-    surviving = [pack input output guards | association <- associations,
+    surviving = [pack (Values.normalizeTerm input) (Values.normalizeTerm output) [(r,Values.normalizeTerm x) | (r,x) <- guards] | association <- associations,
       let (input,output,original) = unpack association,
       not (any (\(relation,argument) -> covers relation argument) original),
       let guards = [(relation,argument) | (relation,argument) <- original, outsideTerm relation argument /= Just True]]
@@ -56,6 +105,7 @@ covers relation term = case relation of
     rigid (Pattern.Variable identifier) = Pattern.Atom (Logical identifier)
     rigid (Pattern.Product children) = Pattern.Product (map rigid children)
     rigid (Pattern.Atom value) = Values.groundTerm value
+    rigid other = other
 
 outsideTerm :: Relation -> Pattern.Term Value -> Maybe Bool
 outsideTerm (TableRelation (Table False rows)) _ | Map.null rows = Just True
@@ -67,12 +117,18 @@ ground :: Pattern.Term Value -> Maybe Value
 ground (Pattern.Variable _) = Nothing
 ground (Pattern.Atom value) = Just value
 ground (Pattern.Product children) = Tuple <$> traverse ground children
+ground term@(Pattern.Nested _) | Pattern.isClosed term = either (const Nothing) Just (materialize Map.empty term)
+ground (Pattern.Nested _) = Nothing
+ground (Pattern.Capture _) = Nothing
+ground term@(Pattern.Combine _ _ _) | Pattern.isClosed term = either (const Nothing) Just (materialize Map.empty term)
+ground (Pattern.Combine _ _ _) = Nothing
 
 -- | Decide concrete domain absence by finite rule matching and structural
--- descent into exclusions. Unknown symbolic inputs are deliberately not guessed.
+-- descent into exclusions. Unknown caller variables are deliberately not guessed;
+-- closed symbolic relation values compare literally without interpreting them.
 -- A nested exclusion always refers to an older, smaller constructed value.
 outsideKnown :: Relation -> Value -> Maybe Bool
-outsideKnown _ value | Values.hasLogical value || Values.hasSymbolicRelation value = Nothing
+outsideKnown _ value | Values.hasLogical value = Nothing
 outsideKnown (TableRelation table) value = Just (null (Tables.outputs table value))
 outsideKnown relation value
   | any (== Just True) matches = Just False
@@ -80,6 +136,7 @@ outsideKnown relation value
   | otherwise = Nothing
   where
     matches = map match (rules relation)
+    match (GuardedRule input _ _) | Pattern.hasNested input = Nothing
     match (GuardedRule input output guards) = case Pattern.match
       (Pattern.rule input (Pattern.Product (output : map snd guards))) (Values.groundTerm value) of
       Nothing -> Just False
@@ -107,11 +164,8 @@ compose left right = do
   let (input,middle,guards) = unpack left
       (next,output,otherGuards) = unpack right
       offset = 1 + maximum (-1 : concatMap Pattern.variableIds (input : middle : map snd guards))
-      fresh term = case term of
-        Pattern.Variable n -> Pattern.Variable (n+offset)
-        Pattern.Product xs -> Pattern.Product (map fresh xs)
-        Pattern.Atom value -> Pattern.Atom value
-  (bindings,_) <- Pattern.unifyWith compareAtoms Map.empty [(middle,fresh next)]
+      fresh = Pattern.rename (+offset)
+  (bindings,[]) <- Pattern.unifyWith compareAtoms Map.empty [(middle,fresh next)]
   let substitute = Pattern.substitute bindings
   pure (pack (substitute input) (substitute (fresh output))
     ([(relation,substitute term) | (relation,term) <- guards]
@@ -130,7 +184,7 @@ existence relation@(Guarded associations)
   | any witnessed associations = Just True
   | otherwise = Nothing
   where
-    candidates = [Integer 0, Boolean False, Tuple [], Tuple (replicate (1 + maximum (0 : arities relation)) (Integer 0))]
+    candidates = [RelationValue Values.identity, Integer 0, Boolean False, Tuple [], Tuple (replicate (1 + maximum (0 : arities relation)) (Integer 0))]
       ++ atoms relation ++ instances relation
     witnessed association =
       let (input,output,guards) = unpack association

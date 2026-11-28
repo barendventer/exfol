@@ -22,6 +22,9 @@ const oniguruma = require(path.join(modules, 'vscode-oniguruma'));
     return grammar.tokenizeLine(source).tokens.find(t => t.startIndex <= index && t.endIndex > index).scopes;
   }
   const cases = [
+    ['let x = free in x', 'let', 'keyword.declaration.exfol'],
+    ['let x = free in x', 'in', 'keyword.declaration.exfol'],
+    ['{^(?x) => true}', '^', 'keyword.operator.association.exfol'],
     ['# unless ?x', '?x', 'comment.line.number-sign.exfol'],
     ['"unless ?x"', '?x', 'string.quoted.double.exfol'],
     ['{ ?x => ?x }', '?x', 'variable.parameter.exfol'],

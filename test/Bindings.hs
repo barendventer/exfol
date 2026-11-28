@@ -53,7 +53,7 @@ main = H.hspec $ H.describe "Same-module binding inference" $ do
       outputs "empty f={?x=>?x where ?x=1, ?x!=1} empty main=f" "main"
         `H.shouldReturn` ["{}"]
     H.it "does not silently rebind an outer parameter inside an exclusion relation" $
-      rejects "f={?x=>?x where outside({1=>?x},?x)}" "Unsupported: symbolic captures"
+      rejects "f={?x=>?x where outside({1=>?x},?x)}" "outside requires a closed relation value"
     H.it "specializes both sides from a whole-association equation" $
       outputs "f={?x=>?y where ?y=[?x,?x]} main=f(5)" "main"
         `H.shouldReturn` ["[5, 5]"]

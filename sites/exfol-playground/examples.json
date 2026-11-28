@@ -211,5 +211,61 @@
       "notOne",
       "nonzero(free)"
     ]
+  },
+  {
+    "id": "relation-keys",
+    "title": "Relations as values and keys",
+    "description": "Transport symbolic relations without evaluating them. Match canonical literal keys, with alpha-renamed binders and free caller variables.",
+    "source": "# Relations are data: transport does not execute the relation being passed.\nduplicate = {?x => [?x, ?x]}\nidentity = {?value => ?value}\ntransported = identity(duplicate)\nassert transported == duplicate\nassert transported(5) == [5, 5]\n\n# Local parameter spelling does not affect a key's canonical representation.\nregistry = {duplicate => \"duplicate\"}\nassert registry({?renamed => [?renamed, ?renamed]}) == \"duplicate\"\n\n# A redundant association changes the representation, even if behavior agrees.\nredundant = {?x => [?x, ?x]; 1 => [1, 1]}\nassert empty registry(redundant)\n\n# Free caller variables still unify; they are not rigid symbolic keys.\nunknownKey = free\nselected = registry(unknownKey)\nassert unknownKey == duplicate\nassert selected == \"duplicate\"\nmain = [transported(5), selected, unknownKey(3)]\n",
+    "queries": [
+      "main",
+      "registry",
+      "registry(duplicate)",
+      "registry(redundant)",
+      "identity(duplicate)",
+      "registry(free)"
+    ]
+  },
+  {
+    "id": "captures",
+    "title": "Lexical captures",
+    "description": "Returned relations retain outer parameters and shared logical variables. Explicit ^ references distinguish captures from inner binders.",
+    "source": "# Inner inputs bind locally; output references capture the nearest outer name.\nconstant = {?value => {?ignored => ?value}}\nfive = constant(5)\nseven = constant(7)\nassert five(99) == 5\nassert seven(99) == 7\n\n# Explicit enclosing references also work in the input position.\nonly = {?value => {^(?value) => true}}\nonlyFive = only(5)\nassert onlyFive(5) == true\nassert empty onlyFive(7)\n\n# A shared output variable can be refined by a later required call.\nunknown = free\nshared = {0 => unknown; 1 => unknown}\naccepted = {7 => true}(shared(0))\nassert shared(1) == 7\n\n# Lexical supporting bindings are expressions, with nonrecursive initializers.\nlocal = let x = 9 in let f = {0 => x} in f(0)\nassert local == 9\nmain = [five(99), seven(99), onlyFive(5), shared(1), local]\n",
+    "queries": [
+      "main",
+      "constant(5)",
+      "onlyFive",
+      "shared",
+      "let x=free in {0=>x;1=>x}"
+    ]
+  },
+  {
+    "id": "relation-synthesis",
+    "title": "Infer an encoding relation",
+    "description": "Four output holes become a cyclic encoding. Successor-preserving constraints leave four rotations; one observed input/output pair determines the entire relation.",
+    "source": "# Infer a four-entry encoding relation from its behavior.\n# We supply the inputs and unknown output holes, not complete candidate functions.\na = free\nb = free\nc = free\nd = free\nencode = {\"A\"=>a; \"B\"=>b; \"C\"=>c; \"D\"=>d}\nnext = {\"A\"=>\"B\"; \"B\"=>\"C\"; \"C\"=>\"D\"; \"D\"=>\"A\"}\neq = {[?x,?x]=>true}\n\n# Encoding commutes with moving one step around the alphabet.\nstepA = eq([encode(next(\"A\")), next(encode(\"A\"))])\nstepB = eq([encode(next(\"B\")), next(encode(\"B\"))])\nstepC = eq([encode(next(\"C\")), next(encode(\"C\"))])\nstepD = eq([encode(next(\"D\")), next(encode(\"D\"))])\n\n# Without this clue there are four solutions: the four cyclic rotations.\n# One observed example selects a rotation; the other outputs follow.\n# eq is a required use that refines variables; assert only verifies the result.\nclue = eq([encode(\"A\"), \"C\"])\nassert encode == {\"A\"=>\"C\"; \"B\"=>\"D\"; \"C\"=>\"A\"; \"D\"=>\"B\"}\ndecode = converse encode\nassert decode(encode(\"B\")) == \"B\"\nmain = encode\n",
+    "queries": [
+      "encode",
+      "[a,b,c,d]",
+      "encode(\"D\")",
+      "decode(\"D\")",
+      "decode(encode(\"B\"))",
+      "encode(\"E\")"
+    ]
+  },
+  {
+    "id": "combination-builders",
+    "title": "Composition and overlay builders",
+    "description": "Pass relations to parameterized then/else constructors. Explore multivalued composition, precedence, empty values and curried captures.",
+    "source": "# These builders accept relations as values and construct new relations.\ncompose = {[?first, ?second] => ?first then ?second}\noverlay = {[?first, ?second] => ?first else ?second}\n\nnot = {true => false; false => true}\ntwice = compose([not, not])\nassert twice(true) == true\n\n# All matching paths survive; duplicate output associations collapse.\nfirst = {0 => 1; 0 => 2}\nsecond = {1 => 3; 2 => 3; 2 => 4}\ncombined = compose([first, second])\nassert combined(0) == {0 => 3; 0 => 4}(0)\n\n# The left relation wins on its domain, even when it returns an empty value.\npreferred = {1 => {}; 2 => false}\nfallback = {1 => 9; 2 => 9; 3 => 9}\nchosen = overlay([preferred, fallback])\nassert chosen(1) == {}\nassert chosen(2) == false\nassert chosen(3) == 9\n\n# A composition with no matching path returns the empty relation as a value.\nempty missing = compose([{0 => 1}, {2 => 3}])\nassert missing == {}\n\n# Nested builders capture an operand and specialize it on the second call.\ncurried = {?first => {?second => ?first then ?second}}\nfinish = curried(first)\nassert finish(second) == combined\n\nmain = [twice(true), combined(0), chosen(1), chosen(3)]\n",
+    "queries": [
+      "main",
+      "compose",
+      "combined",
+      "finish(second)",
+      "chosen(1)",
+      "missing",
+      "compose([free,{1=>2}])"
+    ]
   }
 ]

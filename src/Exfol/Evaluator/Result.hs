@@ -8,14 +8,13 @@ module Exfol.Evaluator.Result
   , inspectResidual, residualEnvironment, stripOutcomeDiagnostics
   , equalResidualRepresentations, equalOutcomeRepresentations, alternativeWork
   , alternativeDiagnostics, uniqueAlternatives, workVariables
-  , renderSourceOutcome, renderOutcome, renderOutcomeWithDiagnostics, outcomeDiagnostics ) where
+  , renderSourceOutcome, renderResidualSource, renderSourceBranches, renderOutcome, renderOutcomeWithDiagnostics, outcomeDiagnostics ) where
 
 import Exfol.Evaluator.Types
 import qualified Exfol.Evaluator.Value as Values
 import qualified Data.List as List
 import qualified Data.List.NonEmpty as NonEmpty
 import qualified Data.Map.Strict as Map
-import qualified Exfol.Pattern as Pattern
 import qualified Exfol.Syntax as Syntax
 
 -- | Read the complete value and joint restrictions of one successful branch.
@@ -109,44 +108,91 @@ workVariables = Values.unique . walk
       TupleComputation xs -> concatMap walk xs
       UnaryComputation _ operand -> walk operand
       BinaryComputation _ left right -> walk left ++ walk right
-    valueVariables value = case value of
-      Logical identifier -> [identifier]
-      Tuple xs -> concatMap valueVariables xs
-      RelationValue (TableRelation (Table _ table)) -> concatMap valueVariables (Map.keys table ++ concat (Map.elems table))
-      RelationValue (Rules rules) -> concatMap ruleVariables rules
-      RelationValue (Guarded rules) -> concat [patternVariables input ++ patternVariables output ++ concat [patternVariables term ++ valueVariables (RelationValue relation) | (relation,term) <- guards] | GuardedRule input output guards <- rules]
-      _ -> []
-    ruleVariables rule = let (x, y) = Pattern.sides rule in patternVariables x ++ patternVariables y
-    patternVariables term = case term of
-      Pattern.Variable _ -> [] -- association-local binders are not session variables
-      Pattern.Atom value -> valueVariables value
-      Pattern.Product xs -> concatMap patternVariables xs
+    valueVariables = Values.logicalIds
 
--- | A complete reusable expression for successful first-order solution spaces.
+-- | A reusable expression for completed solution spaces or one stopped branch.
 -- Each row scopes its output and joint equations/disequalities together. Session
--- IDs become deterministic local names; stopped work is rejected, never erased.
+-- IDs become deterministic local names; stopped work remains a computation.
+-- Mixed stopped outcomes use the per-alternative renderer below.
 -- Diagnostics are intentionally absent. This is serialization, not a prover.
 renderSourceOutcome :: EvaluationOutcome -> Either String String
 renderSourceOutcome (EvaluationOutcome values constrained residuals _)
-  | not (null residuals) = Left "Cannot render stopped work as a successful source value"
-  | otherwise = Right ("({ " ++ List.intercalate "; " rows ++ " })([])")
+  | [residual] <- residuals, null values, null constrained = renderResidualSource residual
+  | not (null residuals) = Left "Several result alternatives require separate reusable expressions; use renderSourceBranches"
+  | otherwise = Right (foldr (\n body -> "let s" ++ show (names Map.! n) ++ " = free in " ++ body) constructed ids)
   where
-    rows = Values.unique (map (row . (\value -> ConstrainedResult value (Refinements Map.empty []))) values
-      ++ map row constrained)
+    alternatives = [ConstrainedResult value (Refinements Map.empty []) | value <- values] ++ constrained
+    referenced (ConstrainedResult value (Refinements bindings exclusions)) =
+      Values.logicalIds value ++ Map.keys bindings ++ concatMap Values.logicalIds (Map.elems bindings)
+        ++ concat [Values.logicalIds a ++ Values.logicalIds b | (a,b) <- exclusions]
+    ids = List.nub (concatMap referenced alternatives)
+    names = Map.fromList (zip ids [0 :: Int ..])
+    variableName n = "?s" ++ show (names Map.! n)
+    showValue = Values.renderWithVariables variableName
+    input = "[" ++ List.intercalate ", " (map variableName ids) ++ "]"
+    argument = "[" ++ List.intercalate ", " ["s" ++ show (names Map.! n) | n <- ids] ++ "]"
+    constructed = "({ " ++ List.intercalate "; " (Values.unique (map row alternatives)) ++ " })(" ++ argument ++ ")"
     row (ConstrainedResult value (Refinements bindings exclusions)) =
-      let pairs = [(Logical n,x) | (n,x) <- Map.toAscList bindings]
-          allValues = value : concat [[a,b] | (a,b) <- pairs ++ exclusions]
-          ids = List.nub (concatMap variables allValues)
-          names = Map.fromList (zip ids [0 :: Int ..])
-          showValue (Logical n) = "?s" ++ show (names Map.! n)
-          showValue (Tuple xs) = "[" ++ List.intercalate ", " (map showValue xs) ++ "]"
-          showValue x = Values.renderValue x
-          clauses = [showValue a ++ " = " ++ showValue b | (a,b) <- pairs]
+      let equation n x
+            | Values.hasLogical x && Values.hasSymbolicRelation x =
+                "outside(unless {[?equal, ?equal] => []}, [" ++ variableName n ++ ", " ++ showValue x ++ "])"
+            | otherwise = variableName n ++ " = " ++ showValue x
+          clauses = [equation n x | (n,x) <- Map.toAscList bindings]
             ++ [showValue a ++ " != " ++ showValue b | (a,b) <- exclusions]
-      in "[] => " ++ showValue value ++ if null clauses then "" else " where " ++ List.intercalate ", " clauses
-    variables (Logical n) = [n]
-    variables (Tuple xs) = concatMap variables xs
-    variables _ = []
+      in input ++ " => " ++ showValue value ++ if null clauses then "" else " where " ++ List.intercalate ", " clauses
+
+-- | Reusable expressions for every branch. An interrupted branch is emitted as
+-- an ordinary computation, never as a successful value or an empty relation.
+-- Each expression carries its complete branch scope and resolved nominal values.
+renderSourceBranches :: EvaluationOutcome -> Either String [String]
+renderSourceBranches (EvaluationOutcome values constrained residuals _) = do
+  completed <- traverse renderSourceOutcome
+    ([EvaluationOutcome [v] [] [] [] | v <- values]
+      ++ [EvaluationOutcome [] [v] [] [] | v <- constrained])
+  stopped <- traverse renderResidualSource residuals
+  pure (completed ++ stopped)
+
+-- | Reconstruct finite saved work using ordinary syntax. The enclosing lexical
+-- bindings preserve sharing. Value operands are reconstructed through a scoped
+-- helper so logical variables inside relation data remain captures. No source
+-- effects or diagnostics occur in the emitted expression.
+renderResidualSource :: Residual -> Either String String
+renderResidualSource (Residual work _ _) =
+  Right (foldr bind (renderWork work) ids)
+  where
+    ids = workVariables work
+    names = Map.fromList (zip ids [0 :: Int ..])
+    local n = "s" ++ show (names Map.! n)
+    parameter n = "?" ++ local n
+    bind n body = "let " ++ local n ++ " = free in " ++ body
+    input = "[" ++ List.intercalate ", " (map parameter ids) ++ "]"
+    argument = "[" ++ List.intercalate ", " (map local ids) ++ "]"
+    value = Values.renderWithVariables parameter
+    helper output clauses = "({ " ++ input ++ " => " ++ output
+      ++ (if null clauses then "" else " where " ++ List.intercalate ", " clauses)
+      ++ " })(" ++ argument ++ ")"
+    operand (Tuple xs) = "[" ++ List.intercalate ", " (map operand xs) ++ "]"
+    operand x | Values.hasLogical x = helper (value x) []
+              | otherwise = Values.renderValue x
+    equation n x = local n ++ " = (" ++ operand x ++ ")"
+    renderWork computation = case computation of
+      ValueOperand x -> operand x
+      LookupComputation target argumentWork -> "(" ++ renderWork target ++ ")(" ++ renderWork argumentWork ++ ")"
+      TupleComputation xs -> "[" ++ List.intercalate ", " (map renderWork xs) ++ "]"
+      UnaryComputation operator x -> unaryName operator ++ " (" ++ renderWork x ++ ")"
+      BinaryComputation operator a b -> "(" ++ renderWork a ++ ") " ++ binaryName operator ++ " (" ++ renderWork b ++ ")"
+      RefinedComputation bindings exclusions child ->
+        "(" ++ renderWork child ++ " where " ++ List.intercalate ", "
+          ([equation n x | (n,x) <- bindings]
+            ++ ["(" ++ operand a ++ ") != (" ++ operand b ++ ")" | (a,b) <- exclusions]) ++ ")"
+      OutsideComputation target argumentWork output ->
+        "(" ++ renderWork output ++ " where outside((" ++ renderWork target
+          ++ "), (" ++ renderWork argumentWork ++ ")))"
+    unaryName Syntax.If = "if"
+    unaryName Syntax.Unless = "unless"
+    unaryName Syntax.Converse = "converse"
+    binaryName Syntax.Then = "then"
+    binaryName Syntax.Else = "else"
 
 -- | A diagnostic display, not parser syntax or a claim that pending work has
 -- succeeded. Metadata may change this display without changing representation.

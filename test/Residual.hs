@@ -265,9 +265,9 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
   Hspec.it "nested closed rules keep binders independent of matching outer parameters" $ do
     result <- success (outcome "f = { ?x => { ?x => ?x } }" "f(5)")
     map E.renderValue (fst (parts result)) `Hspec.shouldBe` ["{ ?x => ?x }"]
-  Hspec.it "closed relation support does not silently accept captured caller unknowns" $
-    outcome shared "{ 0 => x }" `Hspec.shouldSatisfy`
-      either (List.isInfixOf "symbolic captures") (const False)
+  Hspec.it "captured caller unknowns retain identity instead of becoming local binders" $ do
+    result <- success (outcome shared "{ 0 => x }(0)")
+    map E.renderValue (fst (parts result)) `Hspec.shouldBe` ["?v0 (unrestricted)"]
 
   Hspec.it "threads allocation context across successive successful queries" $ do
     env <- success (environment "seed = { 0 => [?x, ?x] }")

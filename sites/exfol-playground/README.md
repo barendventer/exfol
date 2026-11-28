@@ -103,7 +103,15 @@ browser does not preserve sessions between requests or offer assignment controls
 Complete first-order results include a `source` expression separate from diagnostic
 output; the UI shows it in a Reusable expression card. Paste it into a definition
 to reconstruct the joint solution space, including restrictions and restored tag
-identities. Incomplete results return `source: null`, so stopped work is never
-silently converted to success. The explicit constraints example demonstrates
+identities. Single stopped results also return ordinary computation source. Mixed outcomes
+provide one reusable expression per alternative in `sources`; no branch is silently
+converted to success or dropped. The explicit constraints example demonstrates
 `where` equations, disequalities and domain exclusions. Native users can run
 `./scripts/dev source FILE EXPRESSION` for the same expression renderer.
+
+## Deferred repository updates
+
+A Git-based update workflow is planned so examples and evaluator builds can reach
+the hosted playground without manual source uploads. No remote-fetch mechanism
+or automatic deployment is configured yet. See `docs/roadmap.md` in the canonical
+Exfol repository for the enhancement and version-compatibility requirements.

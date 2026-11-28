@@ -67,6 +67,7 @@ emitOutcome :: Evaluator.EvaluationOutcome -> IO ()
 emitOutcome outcome = putStrLn $ object
   [("kind", string kind), ("existence", string existence), ("output", string (Evaluator.renderOutcome outcome))
    ,("source", either (const "null") string (Evaluator.renderSourceOutcome outcome))
+   ,("sources", either (const "null") (array . map string) (Evaluator.renderSourceBranches outcome))
    ,("values", array (map value values)), ("constrained", array (map constrainedResult constrained)), ("eliminated", array (map (string . show) (Evaluator.outcomeDiagnostics outcome))), ("residuals", array (map residual pending))]
   where
     (kind, values, constrained, pending) = case Evaluator.inspectOutcome outcome of

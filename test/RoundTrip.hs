@@ -5,6 +5,7 @@
 module Main (main) where
 
 import qualified Control.Exception as Exception
+import qualified Data.List.NonEmpty as NonEmpty
 import qualified Exfol.Evaluator as E
 import qualified Exfol.Fresh as Fresh
 import qualified Exfol.Parser as Parser
@@ -43,23 +44,127 @@ examples =
   , Example "output-constraint" False ["main(7)","main(8)"]
   , Example "text-escapes" False ["main"]
   , Example "nested-symbolic" False ["main(0)","main(1)"]
+  , Example "symbolic-keys" False ["main({?x=>[?x,?x]})","main({?x=>[?x,?x];1=>[1,1]})","main({?x=>1})"]
+  , Example "guarded-keys" False ["main({?x=>?x where ?x!=0})","main({?x=>?x})"]
+  , Example "transported-relations" False ["main"]
+  , Example "capture-builder" False ["main(5)(0)","main([1,2])(0)","main({?x=>[?x,?x]})(0)"]
+  , Example "deep-captures" False ["main(1)(2)(3)","main(3)(2)(1)"]
+  , Example "captured-guard" False ["main(0)(0)","main(0)(1)","main(2)(1)"]
+  , Example "captured-nominal" False ["main(0)","main(1)"]
+  , Example "composition-builder" False ["main([{0=>1},{1=>2}])(0)","main([{0=>1},{2=>3}])"]
+  , Example "curried-composition" False ["main({0=>1})({1=>2})(0)"]
+  , Example "deep-combination" False ["main({0=>1})({1=>2})({0=>3;5=>9})(0)","main({0=>1})({1=>2})({0=>3;5=>9})(5)"]
+  , Example "overlay-builder" False ["main([{1=>false},{1=>true;2=>true}])(1)","main([{}, {?x=>?x}])(2)"]
+  , Example "capture-input" False ["main(5)(5)","main(5)(9)"]
   ]
 
 main :: IO ()
 main = H.hspec $ do
   H.describe "Reusable inspection round-trip invariant" $ mapM_ roundTrip examples
   H.describe "Reusable joint solution spaces through CLI source" $
-    mapM_ solutionRoundTrip ["restricted-free","joint-free","alternatives-free","unrestricted-free"]
-  H.it "refuses to serialize stopped work as success" $ do
-    (status,output,errors) <- cli ["source","examples/residuals.exfol","accept(x)"]
-    -- This lookup is solvable; use the unknown target instead.
-    status `H.shouldBe` Exit.ExitSuccess
-    output `H.shouldSatisfy` (not . null)
-    errors `H.shouldBe` ""
-    (stopped,printed,diagnostic) <- cli ["source","examples/residuals.exfol","x(1)"]
-    stopped `H.shouldBe` Exit.ExitFailure 1
-    printed `H.shouldBe` ""
-    diagnostic `H.shouldContain` "stopped work"
+    mapM_ solutionRoundTrip ["restricted-free","joint-free","alternatives-free","unrestricted-free","shared-captures","restricted-captures","correlated-captures","nested-shared-captures","relation-synthesis"]
+  H.describe "Reusable stopped computations" $ mapM_ residualRoundTrip
+    [ ("lookup", "x=free", "x(1)")
+    , ("tuple-sharing", "x=free", "[x(1),x]")
+    , ("unknown-combination", "f={[?a,?b]=>?a then ?b} x=free", "f([x,{1=>2}])")
+    , ("output-combination", "f={0=>?a then ?b}", "f(0)")
+    , ("guarded-combination", "f={?x=>?a then ?b where ?x!=0}", "f(1)")
+    , ("two-variables", "x=free y=free", "[x(y),x,y]")
+    , ("unary", "x=free", "converse x")
+    , ("binary", "x=free", "x then {1=>2}")
+    , ("restricted", "x=free where x!=0", "x(1)")
+    , ("captured", "x=free f={0=>x}", "f then {1=>true}")
+    , ("empty-output-clause", "x=free", "({} where outside(x,1))")
+    , ("pending-clause", "x=free", "(7 where 7=x(1))")
+    , ("outside", "x=free p={[?a,?a]=>true}", "(unless p)(x)")
+    ]
+  H.it "a reconstructed suspension can become failure or successfully return an empty value" $ do
+    env <- evaluateSource Fresh.unavailable "x=free"
+    query <- checked (Parser.parseExpression "query" "x(1)")
+    original <- checked (E.evaluateExpressionOutcome env query)
+    source <- checked (E.renderSourceOutcome original)
+    emptyEnv <- evaluateSource Fresh.unavailable ""
+    parsed <- checked (Parser.parseExpression "source" source)
+    reconstructed <- checked (E.evaluateExpressionOutcome emptyEnv parsed)
+    case E.inspectOutcome reconstructed of
+      E.IncompleteResults _ work -> do
+        missing <- checked (Parser.parseExpression "missing" "{2=>false}")
+        returnedEmpty <- checked (Parser.parseExpression "returned" "{1=>{}}")
+        failed <- checked (E.resumeResidual (NonEmpty.head work) [(0,missing)])
+        succeeded <- checked (E.resumeResidual (NonEmpty.head work) [(0,returnedEmpty)])
+        E.outcomeExistence failed `H.shouldBe` E.CertainlyEmpty
+        E.outcomeExistence succeeded `H.shouldBe` E.CertainlyNonempty
+        E.renderOutcome succeeded `H.shouldContain` "{}"
+      _ -> H.expectationFailure (E.renderOutcome reconstructed)
+  H.it "preserves resolved effects when reconstructing and resuming stopped work" $ do
+    env <- evaluateSource Fresh.unavailable "x=free"
+    node <- checked (Parser.parseExpression "effect" "x(new)")
+    (original,_) <- E.evaluateExpressionOutcomeWith Fresh.randomUUID env node >>= checked
+    source <- checked (E.renderSourceOutcome original)
+    restoredNode <- checked (Parser.parseExpression "restored" source)
+    restored <- checked (E.evaluateExpressionOutcome env restoredNode)
+    let getResidual result = case E.inspectOutcome result of
+          E.IncompleteResults _ rs -> pure (NonEmpty.head rs)
+          _ -> fail (E.renderOutcome result)
+    originalWork <- getResidual original
+    restoredWork <- getResidual restored
+    identity <- checked (Parser.parseExpression "assignment" "{?x=>?x}")
+    originalResult <- checked (E.resumeResidual originalWork [(0,identity)])
+    -- Reconstruction starts with the environment's next free ID, rather than
+    -- aliasing an existing session ID. Find its reconstructed root explicitly.
+    let ids = case E.residualContext (E.inspectResidual restoredWork) of
+          E.UnrestrictedVariables ns -> ns
+          E.RefinedVariables ns _ _ -> ns
+    case ids of
+      [identifier] -> do
+        restoredResult <- checked (E.resumeResidual restoredWork [(identifier,identity)])
+        originalSource <- checked (E.renderSourceOutcome originalResult)
+        restoredSource <- checked (E.renderSourceOutcome restoredResult)
+        expected <- normalizeSolution originalSource
+        normalizeSolution restoredSource `H.shouldReturn` expected
+      _ -> H.expectationFailure (show ids)
+  H.it "exports every successful and stopped alternative without claiming completion" $ do
+    env <- evaluateSource Fresh.unavailable "choices={0=>1;0=>?x} accept={[?a,?a]=>true}"
+    expression <- checked (Parser.parseExpression "mixed" "(unless accept)(choices(0))")
+    -- The ordinary residual example has an unconditional arm alongside a guard.
+    result <- checked (E.evaluateExpressionOutcome env expression)
+    sources <- checked (E.renderSourceBranches result)
+    length sources `H.shouldBe` 2
+    case E.inspectOutcome result of
+      E.IncompleteResults known pending -> do
+        length known `H.shouldBe` 1
+        length pending `H.shouldBe` 1
+      _ -> H.expectationFailure (E.renderOutcome result)
+    emptyEnv <- evaluateSource Fresh.unavailable ""
+    mapM_ (\source -> do
+      node <- checked (Parser.parseExpression "alternative" source)
+      first <- checked (E.evaluateExpressionOutcome emptyEnv node)
+      rendered <- checked (E.renderSourceOutcome first)
+      next <- checked (Parser.parseExpression "again" rendered)
+      second <- checked (E.evaluateExpressionOutcome emptyEnv next)
+      E.renderSourceOutcome second `H.shouldBe` Right rendered) sources
+
+residualRoundTrip :: (String,String,String) -> H.Spec
+residualRoundTrip (name,program,query) = H.it name $ do
+  env <- evaluateSource Fresh.unavailable program
+  node <- checked (Parser.parseExpression "query" query)
+  original <- checked (E.evaluateExpressionOutcome env node)
+  E.outcomeExistence original `H.shouldBe` E.ExistenceUndetermined
+  source <- checked (E.renderSourceOutcome original)
+  withSourceFile $ \path -> do
+    writeFile path ""
+    (status,once,errors) <- cli ["source",path,source]
+    (status,errors) `H.shouldBe` (Exit.ExitSuccess,"")
+    (status2,twice,errors2) <- cli ["source",path,once]
+    (status2,errors2) `H.shouldBe` (Exit.ExitSuccess,"")
+    twice `H.shouldBe` once
+    emptyEnv <- evaluateSource Fresh.unavailable ""
+    expression <- checked (Parser.parseExpression "restored" once)
+    restored <- checked (E.evaluateExpressionOutcome emptyEnv expression)
+    E.outcomeExistence restored `H.shouldBe` E.ExistenceUndetermined
+    case E.inspectOutcome restored of
+      E.IncompleteResults known _ -> known `H.shouldSatisfy` null
+      _ -> H.expectationFailure (E.renderOutcome restored)
 
 solutionRoundTrip :: String -> H.Spec
 solutionRoundTrip name = H.it name $ do
@@ -75,16 +180,19 @@ solutionRoundTrip name = H.it name $ do
     writeFile path ("main = " ++ once)
     cli ["source",path,"main"] `H.shouldReturn` (Exit.ExitSuccess,once,"")
     -- Concrete required uses distinguish the retained restrictions/correlations.
-    mapM_ (\input -> do
-      let query = "{ " ++ input ++ " => true }(main)"
+    let ordinaryInputs = if name == "joint-free" then ["[1,1]","[1,2]","[0,1]"]
+          else if name == "alternatives-free" then ["[1,10]","[2,20]","[1,20]"] else ["0","1","2"]
+        probes = if name == "relation-synthesis"
+          then ["main(\"A\")", "main(\"B\")", "main(\"C\")", "main(\"D\")", "main(\"E\")"]
+          else if name `elem` ["shared-captures","restricted-captures","correlated-captures","nested-shared-captures"]
+          then ["{[1,1]=>true}([main(0),main(1)])", "{[1,2]=>true}([main(0),main(1)])", "{0=>true}(main(0))"]
+          else ["{ " ++ input ++ " => true }(main)" | input <- ordinaryInputs]
+    mapM_ (\query -> do
       (expectedCode,expected,expectedErrors) <- cli ["source",originalPath,query]
       (actualCode,actual,actualErrors) <- cli ["source",path,query]
       (actualCode,actualErrors) `H.shouldBe` (expectedCode,expectedErrors)
       normalized <- normalizeSolution expected
-      normalizeSolution actual `H.shouldReturn` normalized)
-      (if name == "joint-free" then ["[1,1]","[1,2]","[0,1]"]
-        else if name == "alternatives-free" then ["[1,10]","[2,20]","[1,20]"] else ["0","1","2"])
-
+      normalizeSolution actual `H.shouldReturn` normalized) probes
 
 -- Hidden existential equations may disappear during reconstruction. Compare
 -- the reconstructed solution spaces, not diagnostic contexts from other sessions.

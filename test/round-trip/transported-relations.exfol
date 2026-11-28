@@ -1,0 +1,1 @@
+duplicate={?x=>[?x,?x]} identity={?x=>?x} copy={?x=>[?x,?x]} main=copy(identity(duplicate))

@@ -1,0 +1,118 @@
+module Main (main) where
+
+import qualified Data.List.NonEmpty as NonEmpty
+import qualified Exfol.Evaluator as E
+import qualified Exfol.Parser as Parser
+import qualified Test.Hspec as H
+
+checked :: Show e => Either e a -> IO a
+checked = either (fail . show) pure
+
+environment :: String -> IO E.Environment
+environment text = checked (Parser.parseProgram "combinations" text) >>= checked . E.evaluateProgram
+
+outputs :: String -> IO [String]
+outputs text = environment text >>= checked . (fmap (map E.renderValue) . (`E.lookupName` ["main"]))
+
+query :: E.Environment -> String -> IO E.EvaluationOutcome
+query env text = checked (Parser.parseExpression "query" text) >>= checked . E.evaluateExpressionOutcome env
+
+residual :: E.EvaluationOutcome -> IO E.Residual
+residual result = case E.inspectOutcome result of
+  E.IncompleteResults [] rs -> pure (NonEmpty.head rs)
+  _ -> fail (E.renderOutcome result)
+
+base :: String
+base = "compose={[?f,?g]=>?f then ?g} overlay={[?f,?g]=>?f else ?g} "
+
+main :: IO ()
+main = H.hspec $ do
+  H.describe "Parameterized finite relation constructors" $ do
+    H.it "constructs composition from supplied relations" $
+      outputs (base ++ "not={true=>false;false=>true} twice=compose([not,not]) main=twice(true)")
+        `H.shouldReturn` ["true"]
+    H.it "retains multiple outputs and deduplicates composition paths" $
+      outputs (base ++ "f={0=>1;0=>2} g={1=>3;2=>3;2=>4} h=compose([f,g]) main=h(0)")
+        `H.shouldReturn` ["3","4"]
+    H.it "returns an empty relation value when there are no composition matches" $
+      outputs (base ++ "empty h=compose([{0=>1},{2=>3}]) main=[h]")
+        `H.shouldReturn` ["[{}]"]
+    H.it "preserves overlay input precedence including returned empty values" $
+      outputs (base ++ "f={1=>{};2=>false} g={1=>9;2=>9;3=>9} h=overlay([f,g]) main=[h(1),h(2),h(3)]")
+        `H.shouldReturn` ["[{}, false, 9]"]
+    H.it "supports cofinite identity operands" $
+      outputs (base ++ "id={?x=>?x} hole=unless {1=>true} h=compose([id,hole]) assert empty h(1) main=h(2)")
+        `H.shouldReturn` ["2"]
+    H.it "supports structural symbolic rule operands" $
+      outputs (base ++ "dup={?x=>[?x,?x]} first={[?a,?b]=>?a} h=compose([dup,first]) main=h(7)")
+        `H.shouldReturn` ["7"]
+    H.it "preserves guarded symbolic exclusions" $
+      outputs (base ++ "f={?x=>?x where ?x!=0} id={?v=>?v} h=compose([f,id]) assert empty h(0) main=h(2)")
+        `H.shouldReturn` ["2"]
+    H.it "captures an outer operand without rebinding the inner parameter" $
+      outputs "curried={?f=>{?g=>?f then ?g}} f=curried({0=>1}) g=f({1=>2}) main=g(0)"
+        `H.shouldReturn` ["2"]
+    H.it "keeps three ancestor operands distinct through nested operation templates" $
+      outputs "builder={?a=>{?b=>{?c=>(?a then ?b) else ?c}}} h=builder({0=>1})({1=>2})({0=>3;5=>9}) main=[h(0),h(5)]"
+        `H.shouldReturn` ["[2, 9]"]
+    H.it "canonicalizes binder renaming across operation operands" $
+      outputs "a={[?f,?g]=>?f then ?g} b={[?x,?y]=>?x then ?y} assert a==b main=true"
+        `H.shouldReturn` ["true"]
+    H.it "uses a parameterized constructor as a literal alpha-canonical key" $
+      outputs (base ++ "registry={compose=>true} main=registry({[?a,?b]=>?a then ?b})")
+        `H.shouldReturn` ["true"]
+    H.it "rejects a scalar operand introduced by clause refinement" $ do
+      program <- checked (Parser.parseProgram "invalid" "f={?x=>?x then ?x where ?x=5}")
+      case E.evaluateProgram program of
+        Left err -> E.renderError err `H.shouldContain` "Expected a relation"
+        Right _ -> H.expectationFailure "Accepted a scalar operand introduced by refinement"
+    H.it "rejects a known nonrelation operand without interpreting it as failure" $ do
+      program <- checked (Parser.parseProgram "invalid" (base ++ "main=compose([5,{1=>2}])"))
+      case E.evaluateProgram program of
+        Left err -> E.renderError err `H.shouldContain` "Expected a relation"
+        Right _ -> H.expectationFailure "Accepted a nonrelation composition operand"
+  H.describe "Undetermined construction snapshots" $ do
+    H.it "retains a supplied unknown operand for explicit resumption" $ do
+      env <- environment (base ++ "x=free")
+      work <- query env "compose([x,{1=>2}])" >>= residual
+      value <- checked (Parser.parseExpression "refine" "{0=>1}")
+      result <- checked (E.resumeResidual work [(0,value)])
+      E.outcomeExistence result `H.shouldBe` E.CertainlyNonempty
+    H.it "exposes output-only operands instead of discarding their fresh identities" $ do
+      env <- environment "builder={0=>?f then ?g}"
+      work <- query env "builder(0)" >>= residual
+      let ids = case E.residualContext (E.inspectResidual work) of
+            E.UnrestrictedVariables ns -> ns
+            E.RefinedVariables ns _ _ -> ns
+      length ids `H.shouldBe` 2
+      a <- checked (Parser.parseExpression "first" "{0=>1}")
+      b <- checked (Parser.parseExpression "second" "{1=>2}")
+      result <- checked (E.resumeResidual work (zip ids [a,b]))
+      E.outcomeExistence result `H.shouldBe` E.CertainlyNonempty
+      E.renderOutcome result `H.shouldContain` "0 => 2"
+    H.it "freshens output-only operands on separate calls" $ do
+      env <- environment "builder={0=>?f then ?f}"
+      work <- query env "[builder(0),builder(0)]" >>= residual
+      case E.residualContext (E.inspectResidual work) of
+        E.UnrestrictedVariables ns -> length ns `H.shouldBe` 2
+        E.RefinedVariables ns _ _ -> length ns `H.shouldBe` 2
+    H.it "preserves identity when an output-only operand is repeated" $ do
+      env <- environment "builder={0=>?f then ?f}"
+      work <- query env "builder(0)" >>= residual
+      case E.residualContext (E.inspectResidual work) of
+        E.UnrestrictedVariables ns -> length ns `H.shouldBe` 1
+        E.RefinedVariables ns _ _ -> length ns `H.shouldBe` 1
+    H.it "preserves conjunction with a guarded output-only operand" $ do
+      env <- environment "builder={?x=>?f then ?f where ?x!=0}"
+      work <- query env "builder(1)" >>= residual
+      source <- checked (E.renderResidualSource work)
+      emptyEnv <- environment ""
+      restored <- query emptyEnv source
+      E.outcomeExistence restored `H.shouldBe` E.ExistenceUndetermined
+
+    H.it "retains caller guard constraints while the output combination is stopped" $ do
+      env <- environment "x=free builder={?x=>?f then ?f where ?x!=0}"
+      work <- query env "builder(x)" >>= residual
+      zero <- checked (Parser.parseExpression "refine" "0")
+      rejected <- checked (E.resumeResidual work [(0,zero)])
+      E.outcomeExistence rejected `H.shouldBe` E.CertainlyEmpty

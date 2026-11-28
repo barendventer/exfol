@@ -129,15 +129,17 @@ suite alone inside the pinned shell with:
 cabal test higher-order-tests --offline --test-show-details=direct
 ```
 
-Current x86_64-linux Nix test results: all 21 acceptance programs parse; six
-of the 25 acceptance tests pass and 19 fail on missing evaluator support. The passing
+Current x86_64-linux Nix test results: all 21 acceptance programs parse; fifteen
+of the 25 acceptance tests pass and ten fail on missing evaluator support. The passing
 cases cover all currently implemented value families in association positions,
 returned relations, singleton associations, extensional finite relation keys,
-and alpha-renamed identity keys. Symbolic relation keys, parameterized
-application, captures, and higher-order builders remain failing requirements.
-The fifteen supported suites (core, parser, evaluator, equality, residual results,
+and alpha-renamed identity keys. Closed symbolic relation keys and transport are supported. Parameterized
+application and output-mapping builders remain failing requirements. Parameterized
+composition and overlay constructors are implemented. Captures have
+a separate regression suite, including shared contexts and source reconstruction.
+The seventeen supported suites (core, parser, evaluator, equality, residual results,
 CLI integration, constraint scopes, structural solving, constrained results,
-exclusions, binding inference, refactor contracts, resumption, reusable inspection, and doctests) pass. The equality suite separates literal assertion mismatches from unprovable
+exclusions, binding inference, refactor contracts, resumption, reusable inspection, captures, parameterized combinations, and doctests) pass. The equality suite separates literal assertion mismatches from unprovable
 semantic comparisons; integration tests exercise assertions through CLI check
 and eval modes. Strict/permissive source forms for diagnostic equalities remain
 planned. The package check fails because of `higher-order-tests`.

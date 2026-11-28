@@ -29,21 +29,22 @@ apply node target input =
   in case (target, input) of
     (Ready (RelationValue relation@(Guarded _)), Ready value) -> lookupGuarded node relation value
     (Ready (RelationValue relation), Ready value)
-      | Values.hasLogical value -> lookupUnrestricted node relation value
-      | Values.hasSymbolicRelation value -> pure [stopped node work "Unsupported: equality of symbolic relations as inputs"]
+      | Values.hasLogical value || Values.hasLogical (RelationValue relation) || nestedInputs relation || openTemplates relation -> lookupUnrestricted node relation value
       | otherwise -> do
           outputs <- lookupConcrete relation value
           if null outputs then Runtime.recordElimination work "Input is outside the constructed relation's domain" else pure ()
           pure (map Ready outputs)
     (Ready (Logical _), Ready _) -> pure [stopped node work "Unsupported: lookup on a symbolic target needs residual constraints"]
     _ -> pure [pending work [target, input]]
+nestedInputs :: Relation -> Bool
+nestedInputs relation = any (\(GuardedRule input _ _) -> Pattern.hasNested input) (Guards.rules relation)
+
 lookupUnrestricted :: Monad m => Syntax.Located a -> Relation -> Value -> Evaluation m [Alternative]
 lookupUnrestricted node relation input =
   let unresolved target = stopped node
         (LookupComputation (ValueOperand (RelationValue target)) (ValueOperand input))
         "Unsupported: lookup on a symbolic input needs residual constraints"
-  in if Values.hasSymbolicRelation input then pure [unresolved relation]
-     else case Values.asRules relation of
+  in case Values.asRules relation of
        Nothing -> case relation of
          TableRelation (Table True exceptions) -> do
            explicit <- lookupUnrestricted node (TableRelation (Tables.canonical False exceptions)) input
@@ -52,14 +53,23 @@ lookupUnrestricted node relation input =
          _ -> pure [unresolved relation]
        Just rules -> do
          let classified = [(rule, matchUnrestricted rule input) | rule <- rules]
-         known <- traverse Runtime.instantiateOutput [term | (_, Matches term) <- classified]
+         known <- traverse (\(rule,term) -> do
+           (specialized,output) <- Runtime.tryInstantiateOutput term
+           case output of
+             Right value -> pure (Ready value)
+             Left (Guards.IncompleteConstruction _) -> pure (unresolved (Values.fromRules [Pattern.rule (fst (Pattern.sides rule)) specialized]))
+             Left (Guards.InvalidConstruction reason) -> Runtime.failure node reason)
+           [(rule,term) | (rule, Matches term) <- classified]
          conditional <- traverse (\rule -> do
            solved <- Contexts.solveRule rule input
-           pure $ case solved of
-             Nothing -> [unresolved (Values.fromRules [rule])]
-             Just branches -> [Contexts.makeResult value context | ([value],context) <- branches])
+           case solved of
+             Nothing -> pure [unresolved (Values.fromRules [rule])]
+             Just branches -> concat <$> traverse (\(output,context) -> case output of
+               Right value -> pure [Contexts.makeResult value context]
+               Left specialized -> Contexts.attachContext context
+                 (unresolved (Values.fromRules [Pattern.rule (fst (Pattern.sides rule)) specialized]))) branches)
            [rule | (rule,MayMatch) <- classified]
-         pure (map Ready known ++ concat conditional)
+         pure (known ++ concat conditional)
 unaryAlternative :: Monad m => Syntax.Located a -> Syntax.Unary -> Alternative -> Evaluation m Alternative
 unaryAlternative node operator operand =
   let work = UnaryComputation operator (Results.alternativeWork operand)
@@ -78,12 +88,17 @@ binaryAlternative node operator left right =
   in case (left, right) of
     (Ready (RelationValue f), Ready (RelationValue g)) -> case (f, g, operator) of
       (TableRelation first, TableRelation second, _) -> pure (Ready (RelationValue (TableRelation (Tables.binary operator first second))))
+      (_, _, Syntax.Then) | any openTemplates [f,g] || any (Values.hasLogical . RelationValue) [f,g] ->
+        pure (stopped node work "Undetermined composition involving nested association constructors")
       (_, _, Syntax.Then) -> case (Values.asRules f, Values.asRules g) of
         (Just fs, Just gs) -> pure (Ready (RelationValue (Values.fromRules [r | a <- fs, b <- gs, Just r <- [Pattern.compose a b]])))
         _ -> pure (Ready (RelationValue (Guards.binary operator f g)))
       _ -> pure (Ready (RelationValue (Guards.binary operator f g)))
     (Ready _, Ready _) -> pure (stopped node work "Unsupported: relation operation on a symbolic target needs residual constraints")
     _ -> pure (pending work [left, right])
+
+openTemplates :: Relation -> Bool
+openTemplates relation = any (\(GuardedRule a b gs) -> any Pattern.hasNested (a:b:map snd gs)) (Guards.rules relation)
 
 pending :: ComputationView -> [Alternative] -> Alternative
 pending work operands = Pending work (concatMap Results.alternativeDiagnostics operands)
@@ -119,12 +134,15 @@ matchUnrestricted rule actual = case matchTerm Map.empty input actual of
   where
     (input, output) = Pattern.sides rule
     agreement :: Map.Map Int Value -> Value -> Value -> Maybe (Map.Map Int Value, Bool)
-    agreement bindings left right = case Values.compareValues left right of
-      ProvenEqual -> Just (bindings, False)
-      ProvenDifferent -> Nothing
-      Undetermined _ -> Just (bindings, True)
+    agreement bindings left right = case Values.matchingEquality left right of
+      Pattern.EqualAtoms -> Just (bindings, False)
+      Pattern.DifferentAtoms -> Nothing
+      Pattern.UnknownAtoms -> Just (bindings, True)
     matchTerm :: Map.Map Int Value -> Pattern.Term Value -> Value -> Maybe (Map.Map Int Value, Bool)
     matchTerm bindings patternTerm value = case patternTerm of
+      Pattern.Combine _ _ _ -> Just (bindings,True)
+      Pattern.Nested _ -> Just (bindings,True)
+      Pattern.Capture _ -> Just (bindings,True)
       Pattern.Variable identifier -> case Map.lookup identifier bindings of
         Nothing -> Just (Map.insert identifier value bindings, False)
         Just previous -> agreement bindings previous value
@@ -151,9 +169,13 @@ lookupGuarded node relation input = concat <$> traverse lookupRule (Guards.rules
       case solved of
         Nothing -> pure [stopped node work "Undetermined guarded rule matching; refine its inputs"]
         Just branches -> concat <$> traverse (\(values,context) -> case values of
-          [Tuple (resultValue:arguments)] -> do
+          Right (Tuple (resultValue:arguments)) -> do
             result <- foldGuards (Ready resultValue) (zip exclusions arguments)
             concat <$> traverse (Contexts.attachContext context) result
+          Left (Pattern.Product (resultTerm:arguments)) -> do
+            let specialized = Guards.construct [GuardedRule left resultTerm (zip exclusions arguments)]
+                saved = LookupComputation (ValueOperand (RelationValue specialized)) (ValueOperand input)
+            Contexts.attachContext context (stopped node saved "Undetermined parameterized combination")
           _ -> Runtime.failure node "Invalid private packed guard result") branches
     foldGuards result [] = pure [result]
     foldGuards result ((excluded,argument):rest) = do
@@ -167,23 +189,40 @@ lookupGuarded node relation input = concat <$> traverse lookupRule (Guards.rules
 -- until the remaining input information makes it decidable.
 outside :: Monad m => Syntax.Located a -> Alternative -> Alternative -> Alternative -> Evaluation m [Alternative]
 outside node target input output = case (target,input,output) of
-  (Ready (RelationValue (Rules [rule])),Ready (Tuple [a,b]),Ready result)
-    | Pattern.Product [Pattern.Variable x,Pattern.Variable y] <- fst (Pattern.sides rule), x == y ->
-        Contexts.constrain False a b result
-  (Ready (RelationValue (TableRelation (Table background rows))),Ready value,Ready result)
-    | Values.hasLogical value -> if background
-      then concat <$> traverse (\key -> Contexts.constrain True value key result)
-        [key | (key,outputs) <- Map.toList rows,null outputs]
-      else do
-        excluded <- Contexts.excludeKeys (Map.keys rows) value
-        concat <$> traverse (\branch -> Contexts.withOperands [branch,Ready result] $ \operands -> case operands of
-          [Ready _,outputValue] -> pure [outputValue]
-          _ -> pure [pending work operands]) excluded
-  (Ready (RelationValue relation),Ready value,Ready result) -> case Guards.outsideKnown relation value of
-    Just True -> pure [Ready result]
-    Just False -> do
-      Runtime.recordElimination work "Excluded input: the guarded relation has a successful output here"
-      pure []
-    Nothing -> pure [stopped node work "Undetermined domain exclusion; refine its inputs"]
+  (Ready (RelationValue relation),Ready value,Ready result) -> resolved relation value result
   _ -> pure [pending work [target,input,output]]
-  where work = OutsideComputation (Results.alternativeWork target) (Results.alternativeWork input) (Results.alternativeWork output)
+  where
+    work = OutsideComputation (Results.alternativeWork target) (Results.alternativeWork input) (Results.alternativeWork output)
+    resolved relation value result = case (equalityDomain relation,value) of
+      (Just equalDomain,Tuple [a,b]) -> Contexts.constrain (not equalDomain) a b result
+      _ -> case relation of
+        TableRelation (Table background rows) | Values.hasLogical value ->
+          if background then concat <$> traverse (\key -> Contexts.constrain True value key result)
+            [key | (key,outputs) <- Map.toList rows,null outputs]
+          else do
+            excluded <- Contexts.excludeKeys (Map.keys rows) value
+            concat <$> traverse (\branch -> Contexts.withOperands [branch,Ready result] $ \operands -> case operands of
+              [Ready _,outputValue] -> pure [outputValue]
+              _ -> pure [pending work operands]) excluded
+        _ -> decide (Guards.outsideKnown relation value) result
+    decide answer result = case answer of
+      Just True -> pure [Ready result]
+      Just False -> do
+        Runtime.recordElimination work "Excluded input: the guarded relation has a successful output here"
+        pure []
+      Nothing -> pure [stopped node work "Undetermined domain exclusion; refine its inputs"]
+
+-- | Recognize only the exact equality domain or its constructed complement.
+-- The result concerns domain membership, independent of the relation's outputs.
+-- Keeping this structural recognizer separate also bounds GHC's pattern checker.
+equalityDomain :: Relation -> Maybe Bool
+equalityDomain relation | equality relation = Just True
+equalityDomain (Guarded [GuardedRule (Pattern.Variable i) (Pattern.Variable j) [(excluded,Pattern.Variable k)]])
+  | i == j && j == k && equality excluded = Just False
+equalityDomain _ = Nothing
+
+equality :: Relation -> Bool
+equality (Rules [rule]) = case fst (Pattern.sides rule) of
+  Pattern.Product [Pattern.Variable x,Pattern.Variable y] -> x == y
+  _ -> False
+equality _ = False

@@ -17,6 +17,8 @@ import qualified Exfol.Syntax as Syntax
 import qualified Exfol.Constraint as Constraint
 import qualified Exfol.Pattern as Pattern
 import qualified Data.Map.Strict as Map
+import qualified Data.Maybe as Maybe
+import qualified Exfol.Evaluator.Table as Tables
 
 noRefinements :: Refinements
 noRefinements = Refinements Map.empty []
@@ -47,36 +49,50 @@ constrain equality left right output = do
 
 -- Build one scoped joint equation. Local binders and caller variables are
 -- distinct; roots preserve caller identity positionally and retain the output.
-solveRule :: Monad m => Pattern.Rule Value -> Value -> Evaluation m (Maybe [([Value], Refinements)])
-solveRule rule input = do
-  result <- solveContext callerIds context
-  case result of
-    Just [] -> Runtime.recordElimination (LookupComputation (ValueOperand (RelationValue (Values.fromRules [rule]))) (ValueOperand input))
-      "Structural equations are inconsistent (including repeated-parameter or occurs-check conflicts)"
-    _ -> pure ()
-  pure result
+solveRule :: Monad m => Pattern.Rule Value -> Value -> Evaluation m (Maybe [(Either (Pattern.Term Value) Value, Refinements)])
+solveRule rule input = case Pattern.firstOrder left of
+  Nothing -> pure Nothing
+  Just finiteInput -> do
+      solved <- solveContext callerIds (context finiteInput)
+      result <- case solved of
+        Nothing -> pure Nothing
+        Just branches -> do
+          constructed <- traverse (\(values,refinements) -> do
+            (specialized,output) <- Runtime.tryInstantiateOutput (Pattern.substitute
+              (Map.fromList (zip locals (map Values.groundTerm values))) right)
+            case output of
+              Right value -> pure (Right (refineValue refinements value),refinements)
+              Left (Guards.IncompleteConstruction _) -> pure (Left specialized,refinements)
+              Left (Guards.InvalidConstruction reason) -> Runtime.constraintFailure reason) branches
+          pure (Just constructed)
+      case result of
+        Just [] -> Runtime.recordElimination (LookupComputation (ValueOperand (RelationValue (Values.fromRules [rule]))) (ValueOperand input))
+          "Structural equations are inconsistent (including repeated-parameter or occurs-check conflicts)"
+        _ -> pure ()
+      pure result
   where
     (left,right) = Pattern.sides rule
-    callerIds = Results.workVariables (ValueOperand input)
-    context = Constraint.build $ do
+    locals = Values.unique (Pattern.variableIds left ++ Pattern.variableIds right)
+    callerIds = Values.unique (concatMap Values.logicalIds (input : Pattern.atoms left ++ Pattern.atoms right))
+    context finiteInput = Constraint.build $ do
       callerVariables <- traverse (const Constraint.fresh) callerIds
-      let locals = Values.unique (Pattern.variableIds left ++ Pattern.variableIds right)
       localVariables <- traverse (const Constraint.fresh) locals
       let caller = Map.fromList (zip callerIds callerVariables)
           local = Map.fromList (zip locals localVariables)
           valueTerm = scopedValue caller
           patternTerm term = case term of
-            Pattern.Variable n -> Constraint.parameter (local Map.! n)
-            Pattern.Product xs -> Constraint.tuple (map patternTerm xs)
-            Pattern.Atom value -> valueTerm value
-      pure ([Constraint.tuple (map Constraint.parameter callerVariables), Constraint.tuple [patternTerm right]],
-        Constraint.equal (patternTerm left) (valueTerm input))
+            Pattern.FirstVariable n -> Constraint.parameter (local Map.! n)
+            Pattern.FirstProduct xs -> Constraint.tuple (map patternTerm xs)
+            Pattern.FirstAtom value -> valueTerm value
+      pure ([Constraint.tuple (map Constraint.parameter callerVariables),
+        Constraint.tuple (map Constraint.parameter localVariables)],
+        Constraint.equal (patternTerm finiteInput) (valueTerm input))
 
 -- Exclude the finite exception keys from an identity background. This is the
 -- exact domain condition, not a request to rerun an overlay or choose a witness.
 excludeKeys :: Monad m => [Value] -> Value -> Evaluation m [Alternative]
 excludeKeys keys input = do
-  let ids = Results.workVariables (ValueOperand input)
+  let ids = Values.unique (concatMap Values.logicalIds (input:keys))
       bundle = Constraint.build $ do
         variables <- traverse (const Constraint.fresh) ids
         let term = scopedValue (Map.fromList (zip ids variables))
@@ -87,8 +103,9 @@ excludeKeys keys input = do
     Just branches -> pure [makeResult value context | ([value],context) <- branches]
     Nothing -> pure [pendingContext (Context [] [(input,key) | key <- keys]) (ValueOperand input) []]
 
--- Atoms are closed. Tuples and session variables must stay structural so the
--- unifier can preserve sharing and apply its finite occurs check.
+-- Tuples and session variables stay structural. Relation values with captures
+-- remain opaque to this first-order solver; the decoded capture dependency check
+-- below extends its occurs check, and undecided comparisons remain residual.
 scopedValue :: Map.Map Int (Constraint.Variable s) -> Value -> Constraint.Term s Value
 scopedValue variables value = case value of
   Logical n -> Constraint.parameter (variables Map.! n)
@@ -102,12 +119,12 @@ solveContext :: Monad m => [Int] -> Constraint.Bundle Value -> Evaluation m (May
 solveContext callerIds context =
   let branches = Constraint.solutionBranches (Constraint.simplifyWith compareAtoms context)
   in if all ((== Constraint.Satisfiable) . fst) branches
-       then Just <$> traverse (decode . Constraint.inspect . snd) branches else pure Nothing
+       then Just . Maybe.catMaybes <$> traverse (decode . Constraint.inspect . snd) branches else pure Nothing
   where
-    compareAtoms a b = case Values.compareValues a b of
-      ProvenEqual -> Constraint.EqualAtoms
-      ProvenDifferent -> Constraint.DifferentAtoms
-      Undetermined _ -> Constraint.UnknownAtoms
+    compareAtoms a b = case Values.matchingEquality a b of
+      Pattern.EqualAtoms -> Constraint.EqualAtoms
+      Pattern.DifferentAtoms -> Constraint.DifferentAtoms
+      Pattern.UnknownAtoms -> Constraint.UnknownAtoms
     decode (Constraint.BundleView [Constraint.TupleView callers, Constraint.TupleView values] (Constraint.ConjunctionView constraints)) = do
       exclusions <- case traverse disequality constraints of
         Just pairs -> pure pairs
@@ -123,7 +140,9 @@ solveContext callerIds context =
             Constraint.TupleView xs -> Tuple (map value xs)
           bindings = Map.fromList [(original, specialized) | (original,term) <- zip callerIds callers,
             let specialized = value term, specialized /= Logical original]
-      pure (map value values, Refinements bindings (Values.unique [(value x,value y) | (x,y) <- exclusions]))
+      pure $ if acyclic bindings
+        then Just (map value values, Refinements bindings (Values.unique [(value x,value y) | (x,y) <- exclusions]))
+        else Nothing
     decode _ = Runtime.constraintFailure "Invalid private solved-context root layout"
     disequality (Constraint.DisequalityView x y) = Just (x,y)
     disequality _ = Nothing
@@ -149,12 +168,30 @@ pendingContext :: Context -> ComputationView -> [StopDiagnostic] -> Alternative
 pendingContext (Context [] []) work diagnostics = Pending work diagnostics
 pendingContext (Context bindings exclusions) work diagnostics = Pending (RefinedComputation bindings exclusions work) diagnostics
 
--- Solved substitutions are acyclic and fully propagated by the unifier.
+-- | The structural solver sees relation captures as opaque data. Its decoded
+-- substitutions must also pass an occurs check through those captures. A finite
+-- dependency DFS rejects cycles before any recursive refinement is applied.
+acyclic :: Map.Map Int Value -> Bool
+acyclic bindings = all (visit []) (Map.keys bindings)
+  where
+    visit stack n | n `elem` stack = False
+                  | otherwise = maybe True (all (visit (n:stack)) . Values.logicalIds) (Map.lookup n bindings)
+
+-- Solved substitutions have passed both the structural and capture occurs checks.
 refineValue :: Refinements -> Value -> Value
 refineValue context@(Refinements bindings _) value = case value of
   Logical n -> maybe value (refineValue context) (Map.lookup n bindings)
   Tuple xs -> Tuple (map (refineValue context) xs)
+  RelationValue relation -> RelationValue $ case relation of
+    TableRelation (Table background rows) -> tableToRelation background rows
+    Rules rows -> Values.fromRules [Pattern.rule (term a) (term b) | row <- rows,let (a,b) = Pattern.sides row]
+    Guarded rows -> Guards.construct [GuardedRule (term a) (term b) [(nested r,term x) | (r,x) <- gs] | GuardedRule a b gs <- rows]
   _ -> value
+  where
+    term = Pattern.mapAtoms (refineValue context)
+    nested r = case refineValue context (RelationValue r) of RelationValue result -> result; _ -> r
+    tableToRelation background rows = TableRelation (Tables.canonical background
+      (Map.fromListWith (++) [(refineValue context a,map (refineValue context) bs) | (a,bs) <- Map.toList rows]))
 
 refineWork :: Refinements -> ComputationView -> ComputationView
 refineWork context work = case work of

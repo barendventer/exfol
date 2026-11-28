@@ -5,8 +5,8 @@
 -- preserve every unrelated component. No operation executes recursive definitions.
 module Exfol.Evaluator.Runtime
   ( Evaluation, runEvaluation, withEvaluationState
-  , rememberCheckpoint, allocateVariables, constraintFailure
-  , instantiateOutput, failure, checkpoints
+  , rememberCheckpoint, allocateVariables, scopedVariables, constraintFailure
+  , instantiateOutput, tryInstantiateOutput, failure, checkpoints
   , beginDeclaration, expressionRoot, restoreTag, freshValue, recordElimination, diagnostics ) where
 
 import Exfol.Evaluator.Types
@@ -20,6 +20,8 @@ import qualified Exfol.Constraint as Constraint
 import qualified Exfol.Core as Core
 import qualified Exfol.Fresh.Source as Fresh
 import qualified Exfol.Pattern as Pattern
+import qualified Exfol.Evaluator.Guard as Guards
+import qualified Exfol.Evaluator.Value as Values
 import qualified Exfol.Syntax as Syntax
 
 -- | One allocation/effect/checkpoint session. All updates pass through this
@@ -29,6 +31,7 @@ data EvaluationState where
     { issuedTags :: Set.Set UUID.UUID
     , variableSupply :: Constraint.Supply
     , resolvedEffects :: Map.Map [Int] Value
+    , variableScopes :: Map.Map [Int] [Int]
     , eliminatedBranches :: [BranchDiagnostic]
     , savedCheckpoints :: [Checkpoint]
     } -> EvaluationState
@@ -40,7 +43,7 @@ type Evaluation m = State.StateT EvaluationState (Except.ExceptT EvaluationError
 runEvaluation :: Monad m => (Set.Set UUID.UUID, Constraint.Supply) -> Evaluation m a
               -> m (Either EvaluationError (a, (Set.Set UUID.UUID, Constraint.Supply)))
 runEvaluation (issued,supply) action = fmap (fmap discardLocalState)
-  (Except.runExceptT (State.runStateT action (EvaluationState issued supply Map.empty [] [])))
+  (Except.runExceptT (State.runStateT action (EvaluationState issued supply Map.empty Map.empty [] [])))
   where
     discardLocalState (value, next) = (value, (issuedTags next, variableSupply next))
 
@@ -57,14 +60,15 @@ checkpoints = reverse . savedCheckpoints <$> State.get
 
 -- | Clear only the per-declaration occurrence cache; preserve IDs and checks.
 beginDeclaration :: Monad m => Evaluation m ()
-beginDeclaration = State.modify (\state -> state { resolvedEffects = Map.empty })
+beginDeclaration = State.modify (\state -> state { resolvedEffects = Map.empty, variableScopes = Map.empty })
 
 -- | Reserve a disjoint root path for each expression operand that has allocated
 -- effects. All alternative contexts of the same expression reuse its root.
 expressionRoot :: Monad m => Evaluation m [Int]
 expressionRoot = do
-  cache <- resolvedEffects <$> State.get
-  pure [1 + maximum (-1 : [n | n:_ <- Map.keys cache])]
+  state <- State.get
+  let paths = Map.keys (resolvedEffects state) ++ Map.keys (variableScopes state)
+  pure [1 + maximum (-1 : [n | n:_ <- paths])]
 
 -- | Allocate logical IDs without changing the effect cache or saved checks.
 allocateVariables :: Monad m => Int -> Evaluation m [Int]
@@ -74,6 +78,20 @@ allocateVariables count = do
   State.put state { variableSupply = updated }
   pure ids
 
+-- | A nested lexical expression allocates its parameter scope once per source
+-- occurrence, even when several ambient alternatives visit that expression.
+-- The cache is declaration/query-local and uses structural paths, never spans.
+scopedVariables :: Monad m => [Int] -> Int -> Evaluation m [Int]
+scopedVariables path count = do
+  state <- State.get
+  case Map.lookup path (variableScopes state) of
+    Just ids | length ids == count -> pure ids
+             | otherwise -> constraintFailure "Inconsistent lexical scope allocation"
+    Nothing -> do
+      ids <- allocateVariables count
+      State.modify (\current -> current { variableScopes = Map.insert path ids (variableScopes current) })
+      pure ids
+
 constraintFailure :: Monad m => String -> Evaluation m a
 constraintFailure message = Trans.lift (Except.throwE (EvaluationError
   (Syntax.Span "<constraints>" (Syntax.Position 1 1) (Syntax.Position 1 1)) message))
@@ -82,14 +100,22 @@ constraintFailure message = Trans.lift (Except.throwE (EvaluationError
 -- output parameters. Repeated occurrences of either kind retain their identity.
 instantiateOutput :: Monad m => Pattern.Term Value -> Evaluation m Value
 instantiateOutput term = do
+  (_,result) <- tryInstantiateOutput term
+  case result of
+    Right value -> pure value
+    Left (Guards.InvalidConstruction reason) -> constraintFailure reason
+    Left (Guards.IncompleteConstruction reason) -> constraintFailure reason
+
+-- | Allocate output locals once, then specialize finite construction templates.
+-- Incompleteness is a residual obligation, not failure or a guessed result.
+tryInstantiateOutput :: Monad m => Pattern.Term Value -> Evaluation m (Pattern.Term Value, Either Guards.MaterializationFailure Value)
+tryInstantiateOutput term = do
   let ids = Pattern.variableIds term
   allocated <- allocateVariables (length ids)
-  let replacements = Map.fromList (zip ids allocated)
-      materialize expression = case expression of
-        Pattern.Variable identifier -> Logical (replacements Map.! identifier)
-        Pattern.Atom value -> value
-        Pattern.Product xs -> Tuple (map materialize xs)
-  pure (materialize term)
+  let replacements = Map.fromList (zip ids (map Logical allocated))
+  let specialized = Pattern.substitute (Map.map Values.groundTerm replacements) term
+  pure (specialized,Guards.materialize Map.empty specialized)
+
 
 failure :: Monad m => Syntax.Located a -> String -> Evaluation m b
 failure node = Trans.lift . Except.throwE . EvaluationError (Syntax.location node)

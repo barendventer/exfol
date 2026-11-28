@@ -15,6 +15,22 @@ parse source = case Parser.parseExpression "test.exfol" source of
 
 main :: IO ()
 main = Hspec.hspec $ Hspec.describe "Parser" $ do
+  shape "parenthesized expression constraints have no result binder" "(7 where 7 != 0)" $ \expression -> case expression of
+    Syntax.Restricted Nothing _ [_] -> True
+    _ -> False
+  shape "local initializer constraints use the local result name" "let x = 7 where x != 0 in x" $ \expression -> case expression of
+    Syntax.Let "x" initializer _ -> case Syntax.contents initializer of
+      Syntax.Restricted (Just "x") _ [_] -> True
+      _ -> False
+    _ -> False
+  shape "enclosing association references are explicit atoms" "^(?x)" $ \expression -> case expression of
+    Syntax.Enclosing inner -> Syntax.contents inner == Syntax.Parameter "x"
+    _ -> False
+  shape "let body includes composition" "let x = f in x then g" $ \expression -> case expression of
+    Syntax.Let "x" _ body -> case Syntax.contents body of
+      Syntax.Binary Syntax.Then _ _ -> True
+      _ -> False
+    _ -> False
   shape "then binds more tightly than else" "f else g then h" $ \expression -> case expression of
     Syntax.Binary Syntax.Else _ right -> case Syntax.contents right of
       Syntax.Binary Syntax.Then _ _ -> True
@@ -44,7 +60,7 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
     _ -> False
   Hspec.it "parses attached declaration constraints after a full initializer" $
     case Parser.parseProgram "constraints" "x=f then g else h where x != 0" of
-      Right (Syntax.Program [Syntax.Located _ (Syntax.Define "x" (Syntax.Located _ (Syntax.Restricted "x" _ [_])))]) -> pure ()
+      Right (Syntax.Program [Syntax.Located _ (Syntax.Define "x" (Syntax.Located _ (Syntax.Restricted (Just "x") _ [_])))]) -> pure ()
       other -> Hspec.expectationFailure (show other)
   Hspec.it "parses an existing nominal reference without interpreting it as new" $
     parse "tag \"00000000-0000-0000-0000-000000000001\"" `Hspec.shouldBe`

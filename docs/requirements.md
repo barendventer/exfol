@@ -118,6 +118,15 @@
   that their eventual values differ. Failed lookup is not a comparable empty
   value. Bare assertion mismatch is a representation error, not an unprovable
   semantic assertion. This behavior is implemented.
+- Ordinary relation-key matching uses literal equality of constructed canonical
+  representations, total for closed values. Relations contain unordered,
+  duplicate-free associations. Alpha-renaming is local to each association,
+  jointly across input/output/constraints; tuple positions and variable sharing
+  remain significant. Nested scopes and captures must stay distinguishable.
+  Caller logical variables still unify rather than becoming rigid ID constants.
+  No semantic prover is invoked to compare keys. Reconstructed keys must preserve
+  canonical representation as well as behavior. See
+  [the detailed decision](relation-value-equality.md).
 - Keep diagnostic partial equalities separate from representation equality. Each
   procedure states its interpretation and returns true, false, or unprovable,
   with diagnostic evidence/reasons where available. Provide distinct assertion
@@ -379,3 +388,11 @@ future effects or evaluators leave all analysis guarantees unchanged.
 
 See the [roadmap](roadmap.md), [syntax reference](syntax-and-examples.md), and
 [open questions](open-questions.md).
+
+See [lexical captures](captures.md) for implemented enclosing-scope references,
+shared logical captures, nonrecursive supporting bindings and their termination argument.
+
+See [reusable stopped computations](residual-source.md): a refusal must expose
+ordinary reconstructible source with saved operands, scope, constraints and
+resolved effects. Single residuals and per-alternative output are implemented;
+a single expression combining mixed completed/stopped alternatives remains open.

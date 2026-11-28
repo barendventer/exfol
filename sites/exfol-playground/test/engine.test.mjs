@@ -261,8 +261,12 @@ test('attached constraints and reusable source retain restrictions',()=>{
   assert.equal(inspect(`main=${original.source}`,'{1=>true}(main)').existence,'certainly nonempty');
   assert.equal(inspect(`main=${rebuilt.source}`,'main').source,rebuilt.source);
 });
-test('source refuses stopped work and preserves restored tags',()=>{
-  assert.equal(inspect('x=free','x(1)').source,null);
+test('source reconstructs stopped work and preserves restored tags',()=>{
+  const stopped=inspect('x=free','x(1)');
+  assert.equal(typeof stopped.source,'string');
+  const restored=inspect('',stopped.source);
+  assert.equal(restored.kind,'incomplete');
+  assert.equal(inspect('',restored.source).source,restored.source);
   const original=inspect('x=new','[x,x]');
   const rebuilt=inspect('',original.source);
   assert.equal(rebuilt.kind,'complete');assert.equal(rebuilt.values[0].display,original.values[0].display);
@@ -270,5 +274,106 @@ test('source refuses stopped work and preserves restored tags',()=>{
 
 test('nested exclusion relations cannot silently capture or rebind outer parameters',()=>{
   const result=inspect('f={?x=>?x where outside({1=>?x},?x)}','f');
-  assert.equal(result.kind,'error');assert.match(result.output,/symbolic captures/);
+  assert.equal(result.kind,'error');assert.match(result.output,/outside requires a closed relation value/);
+});
+
+test('symbolic relation keys compare literal canonical data',()=>{
+  const source='dup={?x=>[?x,?x]} registry={dup=>true}';
+  assert.equal(inspect(source,'registry({?y=>[?y,?y]})').values[0].display,'true');
+  assert.equal(inspect(source,'registry({?x=>[?x,?x];1=>[1,1]})').kind,'failure');
+  assert.equal(inspect(source,'{?v=>?v}(dup)(3)').values[0].display,'[3, 3]');
+});
+test('symbolic keys retain caller refinement and source round trips',()=>{
+  const source='dup={?x=>[?x,?x]} registry={dup=>true} key=free found=registry(key)';
+  const selected=inspect(source,'key(4)');
+  assert.equal(selected.kind,'constrained');
+  assert.equal(selected.constrained[0].value.display,'[4, 4]');
+  const original=inspect(source,'registry');
+  const restored=inspect(`registry=${original.source}`,'registry({?y=>[?y,?y]})');
+  assert.equal(restored.kind,'constrained');
+  assert.equal(restored.constrained[0].value.display,'true');
+  assert.match(restored.constrained[0].constraints,/=>/);
+});
+
+test('captured values specialize independently', () => {
+  const result = inspect('constant={?x=>{?ignored=>?x}} a=constant(5) b=constant(7)', '[a(0),b(0)]');
+  assert.equal(result.kind, 'complete');
+  assert.equal(result.values[0].display, '[5, 7]');
+});
+test('capture occurs check rejects cycles hidden in relations', () => {
+  const result = inspect('x=free f={0=>x} eq={[?a,?a]=>true} bad=eq([x,f])', 'x');
+  assert.equal(result.kind, 'error');
+  assert.match(result.output, /Definition has no result/);
+});
+
+test('reconstructed captures preserve correlations across later calls',()=>{
+  const original=inspect('x=free selected={1=>true;2=>true}(x) main={0=>x;1=>x}','main');
+  assert.equal(typeof original.source,'string');
+  const restored=`main=${original.source}`;
+  const consistent=inspect(restored,'{[1,1]=>true}([main(0),main(1)])');
+  assert.equal(consistent.existence,'certainly nonempty');
+  const inconsistent=inspect(restored,'{[1,2]=>true}([main(0),main(1)])');
+  assert.equal(inconsistent.kind,'failure');
+});
+
+test('mixed outcomes expose reusable expressions for every alternative',()=>{
+  const original=inspect('choices={0=>1;0=>?x} primary={[?a,?a]=>true}','(unless primary)(choices(0))');
+  assert.equal(original.kind,'incomplete');
+  assert.equal(original.sources.length,2);
+  const restored=original.sources.map(source=>inspect('',source));
+  assert.ok(restored.some(result=>result.kind==='complete'));
+  assert.ok(restored.some(result=>result.kind==='incomplete'));
+  for(const result of restored) assert.equal(inspect('',result.source).source,result.source);
+});
+
+const synthesis=examples.find(example=>example.id==='relation-synthesis').source;
+test('behavioral constraints fill relation output holes without listing candidate functions',()=>{
+  const result=inspect(synthesis,'[a,b,c,d]');
+  const values=[...result.values,...result.constrained.map(item=>item.value)];
+  assert.deepEqual(values.map(value=>value.display),['["C", "D", "A", "B"]']);
+});
+test('removing the encoding clue retains all four rotations',()=>{
+  const source=synthesis.split('# Without this clue')[0]+'main=encode';
+  const result=inspect(source,'encode');
+  assert.equal(result.kind,'constrained');
+  assert.equal(result.constrained.length,4);
+  assert.equal(new Set(result.constrained.map(item=>item.value.display)).size,4);
+});
+test('contradictory encoding clues produce failure rather than a guessed function',()=>{
+  const result=inspect(synthesis+' conflict=eq([encode("B"),"A"])','encode');
+  assert.equal(result.kind,'error');
+  assert.match(result.output,/Definition has no result/);
+});
+
+test('parameterized composition eagerly constructs multivalued results',()=>{
+  const source='compose={[?f,?g]=>?f then ?g} h=compose([{0=>1;0=>2},{1=>3;2=>3;2=>4}])';
+  const result=inspect(source,'h(0)');
+  assert.equal(result.kind,'complete');
+  assert.deepEqual(result.values.map(value=>value.display),['3','4']);
+});
+test('parameterized overlay preserves successful empty outputs',()=>{
+  const result=inspect('overlay={[?f,?g]=>?f else ?g} h=overlay([{1=>{}},{1=>9;2=>9}])','[h(1),h(2)]');
+  assert.equal(result.kind,'complete');
+  assert.equal(result.values[0].display,'[{}, 9]');
+});
+test('curried composition preserves lexical operand captures',()=>{
+  const result=inspect('compose={?f=>{?g=>?f then ?g}} h=compose({0=>1})({1=>2})','h(0)');
+  assert.equal(result.kind,'complete');
+  assert.equal(result.values[0].display,'2');
+});
+test('undetermined output-only combination retains scope in reusable source',()=>{
+  const original=inspect('builder={0=>?f then ?g}','builder(0)');
+  assert.equal(original.kind,'incomplete');
+  assert.match(original.residuals[0].context,/Unrestricted:/);
+  const first=inspect('',original.source);
+  assert.equal(first.kind,'incomplete');
+  assert.equal(inspect('',first.source).source,first.source);
+});
+test('combination templates are reusable relation values and literal keys',()=>{
+  const source='compose={[?f,?g]=>?f then ?g} registry={compose=>true}';
+  assert.equal(inspect(source,'registry({[?x,?y]=>?x then ?y})').values[0].display,'true');
+  const original=inspect(source,'compose');
+  const rebuilt=inspect('',original.source);
+  assert.equal(rebuilt.kind,'complete');
+  assert.equal(inspect('',rebuilt.source).source,rebuilt.source);
 });

@@ -1,0 +1,1 @@
+token=new f={?x=>{?ignored=>?x}} main=f(token)

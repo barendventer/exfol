@@ -1,0 +1,1 @@
+x=free f={0=>x;1=>x} y=free eq={[?a,?a]=>true} accepted=eq([y,f]) main=y

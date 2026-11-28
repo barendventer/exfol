@@ -2,8 +2,8 @@
 
 Attached `where` clauses are implemented for associations and declarations.
 The first-order source renderer handles finite/cofinite/guarded relations and
-joint solution spaces. Higher-order application and lexical captures remain the
-next generalization; their representations must obey the same laws. The examples
+joint solution spaces, including lexical captures and their shared contexts.
+Parameterized rule-body application remains the next generalization. The examples
 below are runnable syntax.
 
 ```text
@@ -31,8 +31,9 @@ repeating the parameter list. Nested associations introduce their own local
 scopes. Equal parameter spellings in separate associations do not establish
 sharing. Captures must remain distinguishable from local parameters. Any values
 or logical variables shared across associations need explicit lexical supporting
-bindings, included in the emitted source. The exact capture/binding syntax is
-still open; association-local scope does not eliminate that requirement.
+bindings, included in the emitted source. Explicit `^(expression)` references
+and nonrecursive `let name = initializer in body` bindings implement this distinction.
+See [capture scope and reconstruction](captures.md).
 
 In `x = free where x != 0`, `x` names the initializer's result only in the
 clause. It is unavailable in the initializer, so this does not permit recursive
@@ -46,8 +47,8 @@ Association equations specialize input, output, and guards together with an
 occurs check. Disequalities become exclusions from structural equality; undecided
 atom equations remain guarded obligations. Declaration clauses use the existing
 joint solver and required-binding checks. Unknown obligations remain stopped
-work, never proof of success or failure. Nested symbolic literals that would
-capture outer parameters are rejected until capture support is implemented.
+work, never proof of success or failure. Nested symbolic literals retain their
+local and enclosing scopes during construction and specialization.
 
 The parser descends through finite syntax. Each equation uses finite occurs-checked
 unification; each clause folds a finite alternative product and terminating context
@@ -149,7 +150,11 @@ with fresh-symbol generation disabled. Solution-space tests exercise the CLI
 hidden existential equations. Finite probes are regression evidence, not a proof
 of arbitrary extensional equality.
 
-Current first-order coverage passes. Higher-order capture construction and
-parameterized application remain unsupported; extend the tests when implementing
-them, including explicit supporting bindings for captures. Do not treat this
-first pass as completion of the full higher-order Show/Read requirement.
+First-order and capture coverage passes, including hidden variables shared across
+alternatives and later calls. Parameterized application remains unsupported and
+must extend these tests. This is not completion of the full higher-order milestone.
+
+See [reusable stopped computations](residual-source.md): a refusal must expose
+ordinary reconstructible source with saved operands, scope, constraints and
+resolved effects. Single residuals and per-alternative output are implemented;
+a single expression combining mixed completed/stopped alternatives remains open.

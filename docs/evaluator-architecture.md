@@ -66,3 +66,6 @@ expansion is possible.
 
 The browser build regenerates its Site snapshot from these same canonical source
 modules, including subdirectories. Edit source here, not copied engine files.
+
+See [lexical captures](captures.md) for implemented enclosing-scope references,
+shared logical captures, nonrecursive supporting bindings and their termination argument.

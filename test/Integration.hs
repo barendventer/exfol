@@ -11,6 +11,14 @@ import qualified Test.Hspec as Hspec
 -- No parser/evaluator imports: these tests cross the real process boundary.
 main :: IO ()
 main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
+  Hspec.it "exports a stopped lookup as reusable source without claiming success" $ do
+    expected <- readFile "test/integration/stopped-source.stdout"
+    cli ["source","test/integration/stopped-source.exfol","x(1)"]
+      `Hspec.shouldReturn` (Exit.ExitSuccess,expected,"")
+  Hspec.it "exports every mixed result alternative at the process boundary" $ do
+    (status,output,errors) <- cli ["sources","test/integration/stopped-source.exfol","(unless primary)(choices(0))"]
+    (status,errors) `Hspec.shouldBe` (Exit.ExitSuccess,"")
+    length (lines output) `Hspec.shouldBe` 2
   Hspec.it "evaluates the default main exit from a complete example" $
     cli ["eval", "examples/evaluation.exfol"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "\"c\"\n", "")
@@ -21,15 +29,15 @@ main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
     cli ["eval", "examples/evaluation.exfol", "Results.accepted"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "\"c\"\n", "")
   Hspec.describe "golden successful outputs" $
-    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data", "assertions", "partial-evaluation", "equality-relation", "assert-empty", "structural-solver", "domain-exclusions", "binding-inference", "refactor-pipeline", "symbolic-domains", "knights-and-knaves", "knights-and-knaves-ambiguous", "free-variables", "explicit-constraints"]
+    mapM_ successful ["alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data", "assertions", "partial-evaluation", "equality-relation", "assert-empty", "structural-solver", "domain-exclusions", "binding-inference", "refactor-pipeline", "symbolic-domains", "knights-and-knaves", "knights-and-knaves-ambiguous", "free-variables", "explicit-constraints", "relation-keys", "captures", "relation-synthesis", "relation-synthesis-ambiguous", "combination-builders"]
   Hspec.describe "current source examples" $
     mapM_ (\name -> Hspec.it name $ do
       expected <- readFile (fixture name ".stdout")
       cli ["eval", "examples/" ++ name ++ ".exfol"]
         `Hspec.shouldReturn` (Exit.ExitSuccess, expected, ""))
-      ["binding-inference", "domain-exclusions", "symbolic-domains", "knights-and-knaves", "free-variables", "explicit-constraints"]
+      ["binding-inference", "domain-exclusions", "symbolic-domains", "knights-and-knaves", "free-variables", "explicit-constraints", "relation-keys", "captures", "relation-synthesis", "combination-builders"]
   Hspec.describe "rejected programs" $
-    mapM_ rejected ["wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error", "assertion-false", "assertion-representation", "assertion-no-result", "assertion-nominal", "assert-empty-value", "assert-empty-result", "assert-empty-unproved", "solver-empty-binding", "strict-exclusion", "binding-conflict", "refactor-checkpoint", "knights-and-knaves-conflict"]
+    mapM_ rejected ["wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error", "assertion-false", "assertion-representation", "assertion-no-result", "assertion-nominal", "assert-empty-value", "assert-empty-result", "assert-empty-unproved", "solver-empty-binding", "strict-exclusion", "binding-conflict", "refactor-checkpoint", "knights-and-knaves-conflict", "relation-synthesis-conflict"]
   Hspec.it "checks an assertion-only file without requiring main or printing output" $
     cli ["check", "test/integration/assertions-only.exfol"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "", "")

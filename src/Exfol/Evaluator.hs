@@ -12,7 +12,7 @@ module Exfol.Evaluator
   , ConstrainedResult, ConstrainedView (..), inspectConstrained, renderConstrainedValue
   , EvaluationOutcome, OutcomeView (..), OutcomeExistence (..), inspectOutcome, outcomeExistence
   , Residual, ResidualView (..), ResidualContextView (..), ComputationView (..), StopDiagnostic (..)
-  , inspectResidual, residualEnvironment, stripOutcomeDiagnostics, renderSourceOutcome, renderOutcome, renderOutcomeWithDiagnostics
+  , inspectResidual, residualEnvironment, stripOutcomeDiagnostics, renderSourceOutcome, renderResidualSource, renderSourceBranches, renderOutcome, renderOutcomeWithDiagnostics
   , equalResidualRepresentations, equalOutcomeRepresentations
   , equalRepresentations, equalResultSets
   , EqualityResult (..), EqualityPolicy (..), applyEqualityPolicy
@@ -29,7 +29,7 @@ import Exfol.Evaluator.Value
 import Exfol.Evaluator.Result
   ( inspectConstrained, inspectOutcome, outcomeExistence, inspectResidual
   , residualEnvironment, stripOutcomeDiagnostics, equalResidualRepresentations
-  , equalOutcomeRepresentations, renderSourceOutcome, renderOutcome, renderOutcomeWithDiagnostics, outcomeDiagnostics )
+  , equalOutcomeRepresentations, renderSourceOutcome, renderResidualSource, renderSourceBranches, renderOutcome, renderOutcomeWithDiagnostics, outcomeDiagnostics )
 import qualified Exfol.Evaluator.Bindings as Bindings
 import qualified Exfol.Evaluator.Context as Context
 import qualified Exfol.Evaluator.Expression as Expression
@@ -55,12 +55,26 @@ import qualified Exfol.Syntax as Syntax
 -- >>> fmap (map renderValue) (evaluateProgram variables >>= \env -> lookupName env ["main"])
 -- Right ["[5, 5]"]
 --
+-- >>> let Right captured = Parser.parseProgram "captures" "constant={?x=>{?ignored=>?x}} main=constant(5)(99)"
+-- >>> fmap (map renderValue) (evaluateProgram captured >>= \env -> lookupName env ["main"])
+-- Right ["5"]
+--
+-- >>> let Right combined = Parser.parseProgram "builders" "compose={[?f,?g]=>?f then ?g} h=compose([{0=>1},{1=>2}]) main=h(0)"
+-- >>> fmap (map renderValue) (evaluateProgram combined >>= \env -> lookupName env ["main"])
+-- Right ["2"]
+--
 -- >>> let Right inferred = Parser.parseProgram "inference" "f = { 0 => ?x } x = f(0) alias = x accept = { 2 => true } ok = accept(alias)"
 -- >>> fmap (map renderValue) (evaluateProgram inferred >>= \env -> lookupName env ["x"])
 -- Right ["2"]
 -- >>> let Right absent = Parser.parseProgram "absence" "assert empty { 1 => true }(2) main = 5"
 -- >>> fmap (map renderValue) (evaluateProgram absent >>= \env -> lookupName env ["main"])
 -- Right ["5"]
+--
+-- Closed symbolic relations are ordinary literal keys and can be transported:
+--
+-- >>> let Right keys = Parser.parseProgram "keys" "dup={?x=>[?x,?x]} id={?v=>?v} registry={dup=>true} main=[id(dup)(3),registry({?a=>[?a,?a]})]"
+-- >>> fmap (map renderValue) (evaluateProgram keys >>= \env -> lookupName env ["main"])
+-- Right ["[[3, 3], true]"]
 --
 -- Attached constraints refine declarations and entire associations:
 --
@@ -119,6 +133,15 @@ evaluateExpressionWith source environment@(Environment _ _ issued nextVariable _
 -- >>> let Right query = Parser.parseExpression "query" "accept(x)"
 -- >>> fmap outcomeExistence (evaluateExpressionOutcome env query)
 -- Right CertainlyNonempty
+-- >>> let Right stoppedQuery = Parser.parseExpression "query" "x(1)"
+-- >>> let Right stopped = evaluateExpressionOutcome env stoppedQuery
+-- >>> let Right reusable = renderSourceOutcome stopped
+-- >>> let Right emptyEnvironment = Parser.parseProgram "empty" "" >>= either (error . show) Right . evaluateProgram
+-- >>> let Right reconstructed = Parser.parseExpression "source" reusable >>= either (error . show) Right . evaluateExpressionOutcome emptyEnvironment
+-- >>> outcomeExistence reconstructed
+-- ExistenceUndetermined
+-- >>> fmap (const True) (renderSourceOutcome reconstructed)
+-- Right True
 evaluateExpressionOutcome :: Environment -> Syntax.Located Syntax.Expression
                           -> Either EvaluationError EvaluationOutcome
 evaluateExpressionOutcome environment expression = fmap fst $ Identity.runIdentity

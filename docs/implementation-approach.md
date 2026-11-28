@@ -110,3 +110,6 @@ or external solvers remain options if concrete experiments justify them.
 
 References: [Haskell tooling](https://www.haskell.org/get-started/) and
 [doctest](https://hackage-content.haskell.org/package/doctest).
+
+See [lexical captures](captures.md) for implemented enclosing-scope references,
+shared logical captures, nonrecursive supporting bindings and their termination argument.

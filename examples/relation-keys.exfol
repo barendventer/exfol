@@ -1,0 +1,21 @@
+# Relations are data: transport does not execute the relation being passed.
+duplicate = {?x => [?x, ?x]}
+identity = {?value => ?value}
+transported = identity(duplicate)
+assert transported == duplicate
+assert transported(5) == [5, 5]
+
+# Local parameter spelling does not affect a key's canonical representation.
+registry = {duplicate => "duplicate"}
+assert registry({?renamed => [?renamed, ?renamed]}) == "duplicate"
+
+# A redundant association changes the representation, even if behavior agrees.
+redundant = {?x => [?x, ?x]; 1 => [1, 1]}
+assert empty registry(redundant)
+
+# Free caller variables still unify; they are not rigid symbolic keys.
+unknownKey = free
+selected = registry(unknownKey)
+assert unknownKey == duplicate
+assert selected == "duplicate"
+main = [transported(5), selected, unknownKey(3)]

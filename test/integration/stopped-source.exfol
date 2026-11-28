@@ -1,0 +1,3 @@
+x=free
+choices={0=>1;0=>?other}
+primary={[?a,?a]=>true}

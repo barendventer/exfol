@@ -62,7 +62,11 @@ data ValueView where
 data TermView where
   ParameterTerm :: Int -> TermView
   GroundTerm :: Value -> TermView
+  CapturedValueTerm :: Value -> TermView
   TupleTerms :: [TermView] -> TermView
+  CombinedTerms :: Syntax.Binary -> TermView -> TermView -> TermView
+  EnclosingTerm :: TermView -> TermView
+  NestedRelationTerms :: [(TermView,TermView,[(Value,TermView)])] -> TermView
   deriving (Eq, Show)
 
 -- Read-only matching preserves the table constructor's private invariant.

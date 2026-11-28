@@ -59,10 +59,12 @@ order is:
    tests check meaning preservation and stable scoped reconstruction. Extend the
    guarantee alongside higher-order closure; this does not complete the full
    higher-order Show/Read requirement. See milestone 4b.
-4. **Higher-order closure — next priority.** Support relation-valued association inputs/outputs,
-   parameterized application, and lexical captures; satisfy the active acceptance
+4. **Higher-order closure — in progress.** Closed relation transport and literal
+   keys, scoped captures and parameterized composition/overlay are implemented.
+   Complete parameterized application and output mapping; satisfy the active acceptance
    tests without excluding admitted value families. Preserve reconstructible
    representations throughout so higher-order results meet the same round-trip laws.
+   See the objectives under milestone 2 below.
 5. **Functional relations.** Implement the `function` requirement and first-match
    policy; investigate its dual separately.
 6. **Data sugar.** Elaborate visitor constructors to relations and fresh tags,
@@ -147,8 +149,8 @@ independently maintained next-ID counter.
 
 Evaluator lexical environments retain successful conditional alternatives and a
 shared disjunction of module contexts under 2d.1. Inspection refines immutable
-copies rather than updating those environments. Lexical symbolic captures remain
-unsupported until higher-order closure; explicit residual resumption is provided under 2f.
+copies rather than updating those environments. Lexical symbolic captures now retain
+shared contexts; explicit residual resumption is provided under 2f.
 
 Transfer policy: a constraint bundle is a sealed scope. Import its complete joint
 formula and roots into a destination builder to freshen variables; import once
@@ -266,8 +268,8 @@ Assertions check at their source position and accepted equalities are rechecked
 against final contexts using saved operands; ordinary bindings are rechecked for
 unacknowledged emptiness. No source effects are replayed. See
 [the binding contract](binding-inference.md) and
-[example](../examples/binding-inference.exfol). General symbolic-rule captures
-and imports/exports remain unfinished. Explicit saved-work resumption is
+[example](../examples/binding-inference.exfol). Lexical captures are implemented;
+imports/exports remain unfinished. Explicit saved-work resumption is
 implemented under 2f; retaining stopped computations in source bindings is separate.
 
 Possible later experiment: explicitly forbid branch contributions using a parameter
@@ -390,6 +392,55 @@ application, lexical capture, composition builders, and output mapping. Missing
 support remains ordinary failing tests. Reduce eager expression-language power if
 needed to preserve closure and terminating mandatory analysis, rather than remove
 relation values from either association position.
+
+### Higher-order implementation objectives
+
+The closure requirement is unified, but these capabilities have separate tests
+and completion criteria:
+
+- **4a. Scope-safe nested associations — evaluator first pass implemented.**
+  Existing private rules derive and canonicalize local binders jointly across
+  input, output and constraints. Nested terms represent
+  local versus enclosing references explicitly and scope-aware transformations
+  preserve their distinction. Tests cover dangling references, accidental capture, shared captures,
+  output-only/constraint-only binders and freshening. The general Core remains
+  unchecked. Transport of already closed values need not wait for captures.
+- **4b. Relation-value transport — closed-value pass implemented.** Return,
+  duplicate and pass symbolic relations through identity without evaluating them
+  or requiring semantic equality. Preserve their nested binder scopes and the
+  source round-trip invariant, including shared captured logical contexts.
+- **4c. Relation-valued keys — literal closed-value pass implemented.** Use total
+  literal comparison of constructed canonical representations. Associations are
+  unordered and duplicate-free; alpha-renaming is association-local; tuple order
+  and sharing matter. No semantic proof is required for a key mismatch. Caller
+  logical variables still unify. Test symbolic/guarded keys, nesting, nominal
+  identity, converse/composition and reconstructed-key lookup. See
+  [the equality and scope decision](relation-value-equality.md).
+- **4d. Parameterized operations — composition/overlay slice implemented.**
+  - **4d.1. Relation constructors:** supplied operands work with `then` and `else`,
+    including multivalued/cofinite/guarded operands, nested captures and resumable
+    output-only operands. Results are constructed eagerly when operands are known.
+    See [the scope and termination argument](parameterized-combinations.md).
+  - **4d.2. Application:** execute supported parameterized calls under an explicit
+    termination-preserving boundary. Self-application requires particular care;
+    missing recursive source names do not establish termination.
+  - **4d.3. Output mapping:** combine application with nested captures and verify
+    deduplication, failed branches and multivalued results.
+  Every slice retains faithful reconstructible residuals for unsupported work;
+  do not introduce unrestricted recursive execution.
+- **4e. Lexical capture construction — first pass implemented.** `constant`,
+  nested constructors and independently specialized returned relations preserve
+  captured identities and joint contexts. Explicit `^(expression)` references
+  and lexical `let` supporting bindings preserve source reconstruction, including
+  correlations across later calls. General nested input matching and parameterized
+  operations remain separate work. See [captures](captures.md).
+- **4f. Combined demonstrations — planned.** Satisfy multivalued composition,
+  output-map deduplication and pointwise agreement acceptance cases. Each earlier
+  slice includes its own round-trip tests and termination argument; serialization
+  is not postponed until this final integration step.
+
+The current implementation passes 15 of the 25 higher-order acceptance tests;
+10 remain active failures for parameterized operations and builders.
 
 Binder-safety milestone for the general Core representation: the current raw `Association` permits incorrect binder
 sets. Before implementing producers or transformations (substitution, composition,
@@ -555,12 +606,10 @@ See [support and limits](evaluation.md#equality-assertions).
 - Keep equality of logical variable representations distinct from comparisons of
   their possible assignments. Extend semantic comparisons with joint residual
   constraints as those are implemented, preserving correlations.
-- When higher-order closure admits symbolic relations inside tables, extend
-  diagnostic table equality recursively or retain an unprovable result. The
-  current exact table comparison relies on the restricted table-construction
-  fragment: differing nested symbolic rule representations must never become
-  proof of semantic inequality. Add nested key/output and cofinite regression
-  cases as those values become constructible.
+- Diagnostic table comparison now retains unproven when differing tables contain
+  symbolic relation keys or outputs. Regression cases cover nested keys, outputs
+  and cofinite exceptions. Extend interpreted equality separately; ordinary key
+  matching remains literal.
 - Test representation differences between behaviorally equivalent symbolic
   relations, and test strict/permissive handling independently of bare assertions.
 - Every mandatory procedure must terminate. Diagnostic metadata cannot change
@@ -688,12 +737,11 @@ Structural equations use `=`, disequalities `!=`, and domain absence
 `outside(relation, argument)`. Declaration clauses bind the declaration name to
 the completed initializer's result; association clauses share the whole row's
 local scope. `tag "UUID"` restores identity without allocation. Finite/cofinite
-and guarded representations remain eager; diagnostics and stopped computations
-are not serialized as successful values. See [the detailed contract](inspection-round-trip.md).
+and guarded representations remain eager; diagnostics are not serialized. Stopped computations are emitted as computations,
+never as successful values. See [the detailed contract](inspection-round-trip.md).
 
-The next higher-order phase must extend source reconstruction to captures and
-parameterized application, including explicit supporting lexical bindings.
-This first pass does not satisfy that unimplemented portion of the full promise.
+Source reconstruction now includes captures and explicit supporting lexical bindings.
+Parameterized application must preserve the same invariant when implemented.
 
 Requirements:
 
@@ -719,8 +767,7 @@ Requirements:
   symbolic associations must not enumerate an infinite concrete domain.
 - Keep source locations, eliminated-branch explanations, and stopping diagnostics
   outside the reusable expression. A stopped computation is not a successful
-  value; any future expression describing that work must preserve its stopped
-  status and must not implicitly execute symbolic recursion.
+  value; its reusable expression must preserve its undetermined meaning and must not implicitly execute symbolic recursion.
 - Test inspection-to-parse-to-definition round trips for ground values, finite
   and cofinite relations, constrained parameters, sharing, and nominal references.
   State the supported equality/normalization used for each round-trip check;
@@ -831,3 +878,28 @@ new semantic axioms, and address soundness as well as termination. See
   binding structure and alpha-equivalence.
 - [Open design questions](open-questions.md): identity, parameters, nested relations,
   and relevant database literature.
+
+See [reusable stopped computations](residual-source.md): a refusal must expose
+ordinary reconstructible source with saved operands, scope, constraints and
+resolved effects. Single residuals and per-alternative output are implemented;
+a single expression combining mixed completed/stopped alternatives remains open.
+
+### Demonstration: finite relation template inference
+
+The [encoding example](../examples/relation-synthesis.exfol) infers four output
+holes from successor preservation and one observation. Tests retain all four
+rotations before the observation and reject contradictory clues. This uses the
+existing solver, not general synthesis from calls on an unknown target. See
+[the capability and limits](relation-synthesis.md).
+
+### Deferred: Git-based playground updates
+
+Set up a canonical Git remote and a repository-driven update workflow so the
+hosted playground can obtain new examples and evaluator builds without a manual
+source upload for each change. This is requested future work; do not configure
+a remote, polling, or deployment automation in the current publication task.
+Decide whether example-only updates can be fetched directly or whether a build
+and deployment pipeline should update the whole Site. Evaluator changes must
+still build the shared Haskell WebAssembly engine and pass the browser tests;
+keep example syntax compatible with the deployed evaluator version. Preserve
+existing Site access controls and keep credentials out of browser code.

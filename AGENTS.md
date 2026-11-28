@@ -58,6 +58,10 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
   lexical environment when combining branches; strict value-only APIs reject them.
   Retained disequalities are part of those contexts. A satisfiability witness is
   proof machinery and must never replace the symbolic solution space.
+- Ordinary relation-key matching uses canonical literal equality of closed values,
+  not diagnostic semantic comparison. Caller logical variables still unify.
+  Preserve unordered association sets, association-local alpha-renaming, tuple
+  order, sharing and nested scope. See docs/relation-value-equality.md.
 - Do not derive structural equality and present it as extensional or alpha equality.
   Bare assertions compare representations, not semantic interpretations.
   Diagnostic partial equalities use explicit true/false/unprovable results;
@@ -71,6 +75,24 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
 - Analyzer termination is mandatory; document a termination argument for solver
   extensions. Symbolic recursion is returned data, not recursive definition execution.
 - Evaluate `then` and `else` eagerly at compile time in this first pass.
+
+- Nested evaluator patterns distinguish local binders, nested scoped constructors,
+  and explicit `^(expression)` enclosing references. Inner input parameters shadow
+  outer names. Traverse captures without rebinding child locals. Follow session
+  variables inside captured relations for occurs checks; ignore formal binders.
+  Source reconstruction uses nonrecursive `let` bindings to preserve shared hidden
+  variables across alternatives and later calls. See docs/captures.md.
+
+- Stopped work must expose reusable ordinary expressions, retaining scope,
+  constraints and resolved effects. Keep stopped status distinct from success.
+  `renderResidualSource` and `renderSourceBranches` cover individual alternatives;
+  a combined mixed-outcome expression is not implemented. See docs/residual-source.md.
+
+- Parameterized `then`/`else` operands use finite `Pattern.Combine` templates.
+  Traverse both operands in every scope transformation. Incomplete construction
+  retains a specialized lookup with the already allocated output-only IDs, never
+  the original uninstantiated rule. Keep invalid operands distinct from incomplete
+  work and from an empty relation value. See docs/parameterized-combinations.md.
 
 ## Development commands
 
@@ -87,6 +109,7 @@ Use the pinned Nix environment through `./scripts/dev`:
 - `./scripts/dev verify examples/assertions.exfol`
 - `./scripts/dev inspect examples/residuals.exfol 'accept(x)'`
 - `./scripts/dev source examples/explicit-constraints.exfol 'apart'`
+- `./scripts/dev sources examples/residuals.exfol 'x(1)'`
 - `./scripts/dev editor`
 
 Do not fall back silently to a globally installed toolchain. If Nix or another
