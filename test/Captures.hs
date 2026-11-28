@@ -60,6 +60,19 @@ main = H.hspec $ do
     H.it "freshens output-only captured parameters per outer call" $
       outputs "f={0=>{?ignored=>?fresh} where ?fresh=?fresh} a=f(0) b=f(0) x=a(1) y=b(1) one={1=>true} two={2=>true} ok=one(x) ok2=two(y) main=[a(2),b(2)]"
         `H.shouldReturn` ["[1, 2]"]
+  H.describe "Kind-restricted enclosing values" $ do
+    H.it "propagates a later relation assignment through a captured alias" $
+      outputs "outer={?r=>{0=>?r}} x=free r=kinds [relation](x) f=outer(r) eq={[?a,?a]=>true} required=eq([f(0),{0=>1}]) main=[x(0),r(0),f(0)(0)]"
+        `H.shouldReturn` ["[1, 1, 1]"]
+    H.it "keeps an inner primitive requirement local when its input shadows the outer name" $
+      outputs "outer={?r=>{?r=>?r then ?r}} inner=outer(5) main=inner({0=>0})(0)"
+        `H.shouldReturn` ["0"]
+    H.it "checks an explicit enclosing kind guard without constraining the shadowing local" $
+      outputs "factory={?value=>{?r=>{?r=>[?value,?r] where outside(unless kinds [relation],^(?r))}}} f=factory(5)({0=>1}) empty rejected=factory(5)(6) main=f(7)"
+        `H.shouldReturn` ["[5, 7]"]
+    H.it "retains one joint requirement through a namespaced captured binding" $
+      outputs "M { r=free required=kinds [relation](r) get={0=>r} } eq={[?a,?a]=>true} selected=eq([M.get(0),{1=>2}]) main=M.r(1)"
+        `H.shouldReturn` ["2"]
   H.describe "Shared logical captures" $ do
     H.it "propagates a later required use back through a captured result" $
       outputs (base ++ "x=free f=constant(x) y=f(0) ok={7=>true}(y) main=[x,f(1)]")

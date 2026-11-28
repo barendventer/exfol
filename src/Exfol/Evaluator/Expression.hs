@@ -205,20 +205,23 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
           inputNames = associationParameters (framePath ++ [index,0]) input
           locals = filter (\name -> name `elem` inputNames || Map.notMember name inherited) names
           variables = Map.union (Map.fromList (zip locals (map Pattern.Variable [0 ..]))) (Map.map Pattern.capture inherited)
-          patternOf = patternIn (variables:parents)
-          patternIn frames childPath expression = case Syntax.contents expression of
+          patternOf = patternIn True (variables:parents)
+          patternIn eagerCalls frames childPath expression = case Syntax.contents expression of
             Syntax.Parameter name -> reference frames (NamedParameter name) expression
             Syntax.Free -> reference frames (AnonymousParameter childPath) expression
+            -- A saved parent computation must remain a computation when its
+            -- source is reconstructed with resolved operands. Eagerly executing
+            -- that now-closed call would erase the original refusal boundary.
             Syntax.Enclosing parent -> case frames of
-              _:outer@(_:_) -> map Pattern.capture <$> patternIn outer childPath parent
+              _:outer@(_:_) -> map Pattern.capture <$> patternIn False outer childPath parent
               _ -> Runtime.failure expression "An enclosing reference requires an enclosing association"
-            Syntax.Tuple xs -> map Pattern.Product . sequence <$> traverse (\(i,x) -> patternIn frames (childPath ++ [i]) x) (zip [0..] xs)
-            Syntax.Apply target argument | templateDependency expression -> do
-              targets <- patternIn frames (childPath ++ [0]) target
-              arguments <- patternIn frames (childPath ++ [1]) argument
+            Syntax.Tuple xs -> map Pattern.Product . sequence <$> traverse (\(i,x) -> patternIn eagerCalls frames (childPath ++ [i]) x) (zip [0..] xs)
+            Syntax.Apply target argument | templateDependency expression || not eagerCalls -> do
+              targets <- patternIn eagerCalls frames (childPath ++ [0]) target
+              arguments <- patternIn eagerCalls frames (childPath ++ [1]) argument
               concat <$> traverse (\(callee,inputValue) -> do
                 let invocation = Pattern.Invoke callee inputValue
-                if Pattern.isClosed invocation then do
+                if eagerCalls && Pattern.isClosed invocation then do
                   branches <- Operations.evaluateTemplate expression invocation
                   let constructedValue (Ready value) = Just (Values.groundTerm value)
                       constructedValue (Constrained value context) | context == ambient = Just (Values.groundTerm value)
@@ -228,8 +231,8 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
                     Nothing -> pure [invocation]
                 else pure [invocation]) [(f,x) | f <- targets,x <- arguments]
             Syntax.Binary op a b -> do
-              xs <- patternIn frames (childPath ++ [0]) a
-              ys <- patternIn frames (childPath ++ [1]) b
+              xs <- patternIn eagerCalls frames (childPath ++ [0]) a
+              ys <- patternIn eagerCalls frames (childPath ++ [1]) b
               fmap concat $ traverse (\(x,y) -> do
                 let combined = Pattern.Combine op x y
                 if Pattern.isClosed combined then do

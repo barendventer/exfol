@@ -60,6 +60,7 @@ examples =
   , Example "apply-builder" False ["main([{0=>1},0])","main([{0=>{}},0])","main([[],0])"]
   , Example "map-builder" False ["main([{0=>1;0=>2},{1=>true;2=>false}])(0)","main([{0=>1},{}])(0)"]
   , Example "kind-domains" False ["main(0)","main({})","main([])","(unless main)(0)","(converse main)({})"]
+  , Example "kind-capture-builder" False ["main({0=>1})(5)","main(0)","main([])","main({})(9)"]
   , Example "capture-input" False ["main(5)(5)","main(5)(9)"]
   ]
 
@@ -77,6 +78,7 @@ main = H.hspec $ do
     , ("self-application", "f={?x=>?x(?x)}", "f(f)")
     , ("growing-self-application", "g={[?f,?x]=>?f([?f,[?x]])}", "g([g,0])")
     , ("kind-constrained-call", "x=free r=kinds [relation](x)", "r(1)")
+    , ("computed-enclosing-capture", "builder={[?f,?x]=>{?ignored=>^(?f(?x))}}", "builder([{0=>1},0])")
     , ("two-variables", "x=free y=free", "[x(y),x,y]")
     , ("unary", "x=free", "converse x")
     , ("binary", "x=free", "x then {1=>2}")

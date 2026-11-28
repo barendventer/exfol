@@ -83,3 +83,17 @@ arguments guarantee termination, not small intermediate representations.
 
 The general `Core.Association` constructor remains unchecked; this implementation
 uses the separate private scoped pattern representation.
+
+## Kind masks and saved enclosing computations
+
+Captured logical variables carry their joint allowed-kind masks through returned
+relations and later required uses, including namespaced bindings. An inner input
+that shadows an enclosing name receives its own primitive requirements. An
+explicit `^(...)` guard refers to the parent variable and cannot restrict the
+shadowing child instead.
+
+An explicit enclosing computation can remain unsupported after its operands have
+been resolved. Reconstruction compiles that parent expression without eagerly
+running a now-closed call. Otherwise reading the emitted source would erase the
+original refusal boundary. The saved expression stays inspectable and canonical;
+this does not add an evaluator for arbitrary computations inside captures.

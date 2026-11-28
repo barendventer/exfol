@@ -455,12 +455,15 @@ and completion criteria:
     when implemented; a value-kind check alone cannot establish either property.
   Every slice retains faithful reconstructible residuals for unsupported work;
   do not introduce unrestricted recursive execution.
-- **4e. Lexical capture construction — first pass implemented.** `constant`,
+- **4e. Lexical capture construction — admitted slice complete.** `constant`,
   nested constructors and independently specialized returned relations preserve
   captured identities and joint contexts. Explicit `^(expression)` references
   and lexical `let` supporting bindings preserve source reconstruction, including
-  correlations across later calls. General nested input matching and parameterized
-  operations remain separate work. See [captures](captures.md).
+  correlations across later calls and retained kind masks. Child shadowing cannot
+  capture an ancestor's kind requirement. Explicit enclosing call expressions
+  retain their evaluation boundary during reconstruction; unsupported capture
+  computations remain residual rather than executing on read. General relational
+  pattern synthesis remains separate work. See [captures](captures.md).
 - **4f. Combined acceptance cases — implemented.** Multivalued composition,
   output-map deduplication and pointwise agreement pass their acceptance cases. Each earlier
   slice includes its own round-trip tests and termination argument; serialization
