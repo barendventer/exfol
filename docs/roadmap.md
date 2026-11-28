@@ -414,12 +414,14 @@ and completion criteria:
   source round-trip invariant, including shared captured logical contexts. Tests
   include compound values containing kind domains, guarded rules, empty relation
   values and operation builders, through identity, converse and composition.
-- **4c. Relation-valued keys — literal closed-value pass implemented.** Use total
+- **4c. Relation-valued keys — literal closed-value slice complete.** Use total
   literal comparison of constructed canonical representations. Associations are
   unordered and duplicate-free; alpha-renaming is association-local; tuple order
   and sharing matter. No semantic proof is required for a key mismatch. Caller
   logical variables still unify. Test symbolic/guarded keys, nesting, nominal
-  identity, converse/composition and reconstructed-key lookup. See
+  identity, converse/composition and reconstructed-key lookup. Kind-mask order
+  and duplicates canonicalize; operation-builder binders alpha-normalize even
+  after transformations, while tuple key order remains significant. See
   [the equality and scope decision](relation-value-equality.md).
 - **4d. Parameterized operations — bounded first pass implemented.**
   - **4d.1. Relation constructors:** supplied operands work with `then` and `else`,

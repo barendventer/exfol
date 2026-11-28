@@ -1,0 +1,3 @@
+compose = {[?first, ?second] => ?first then ?second}
+registry = {kinds [relation] => 1; kinds [integer, relation] => 2; compose => 3; [kinds [relation], compose] => 4}
+main = converse (converse registry)

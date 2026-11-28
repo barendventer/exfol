@@ -25,7 +25,8 @@ data Example = Example String Bool [String]
 
 examples :: [Example]
 examples =
-  [ Example "transport-kind-and-builder" False ["main"]
+  [ Example "keys-after-transforms" False ["main(kinds [relation])","main(kinds [relation,integer])","main({[?a,?b]=>?a then ?b})","main(kinds [boolean])","(converse main)(3)"]
+  , Example "transport-kind-and-builder" False ["main"]
   , Example "ground" False ["main"]
   , Example "finite" False ["main(1)", "main(2)", "main(3)"]
   , Example "composed" False ["main(1)", "main(2)", "main(4)"]

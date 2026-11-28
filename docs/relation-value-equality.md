@@ -85,3 +85,9 @@ See [the runnable example](../examples/relation-keys.exfol). Closed-value transp
 and literal keys and lexical captures are implemented; parameterized composition/overlay builders are also supported. Bounded
 rule-body application and output mapping are supported; see
 [the execution boundary](parameterized-combinations.md).
+
+The higher-order key regression matrix also includes first-class kind domains and
+parameterized operation builders, transported through converse and composition.
+Kind-set order/duplicates and association-local binder names normalize; tuple
+order remains significant. These checks use literal representation comparison,
+without running a symbolic body or invoking diagnostic semantic equality.

@@ -1,0 +1,18 @@
+compose = {[?first, ?second] => ?first then ?second}
+registry = {
+  kinds [relation] => 1;
+  kinds [integer, relation] => 2;
+  compose => 3;
+  [kinds [relation], compose] => 4
+}
+assert registry(kinds [relation, relation]) == 1
+assert registry(kinds [relation, integer]) == 2
+assert registry({[?a, ?b] => ?a then ?b}) == 3
+assert empty registry(kinds [boolean])
+assert empty registry([compose, kinds [relation]])
+assert (converse registry)(1) == kinds [relation]
+assert (converse registry)(3) == compose
+id = {?x => ?x}
+assert (id then registry)(kinds [relation]) == 1
+assert (registry then {1 => true; 3 => false})(compose) == false
+main = true
