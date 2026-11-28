@@ -125,8 +125,10 @@ mergeKindGuards guards = Values.unique (ordinary ++ [(Values.kindDomain ks,argum
 
 -- A successful syntactic match against rigid parameter markers establishes
 -- coverage for every assignment. Failed rigid matching does not disprove it.
+-- A target with captured logical variables is not rigid: its numeric IDs may
+-- coincide with formal markers, and a match cannot establish universal coverage.
 covers :: Relation -> Pattern.Term Value -> Bool
-covers relation _ | callBearing relation = False
+covers relation _ | callBearing relation || Values.hasLogical (RelationValue relation) = False
 covers relation term = case relation of
   Rules associations -> any (\rule -> case Pattern.match rule (rigid term) of Just _ -> True; Nothing -> False) associations
   TableRelation (Table True rows) | Map.null rows -> True
@@ -160,7 +162,7 @@ ground (Pattern.Combine _ _ _) = Nothing
 -- A nested exclusion always refers to an older, smaller constructed value.
 outsideKnown :: Relation -> Value -> Maybe Bool
 outsideKnown (KindRelation ks) value = (`notElem` ks) <$> Values.valueKind value
-outsideKnown relation _ | callBearing relation = Nothing
+outsideKnown relation _ | callBearing relation || Values.hasLogical (RelationValue relation) = Nothing
 outsideKnown _ value | Values.hasLogical value = Nothing
 outsideKnown (TableRelation table) value = Just (null (Tables.outputs table value))
 outsideKnown relation value

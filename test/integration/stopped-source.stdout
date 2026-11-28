@@ -1,1 +1,1 @@
-let s0 = free in ((({ [?s0] => ?s0 })([s0]))(1) where outside(unless kinds [relation], ({ [?s0] => ?s0 })([s0])))
+let s0 = free in ((({ [?s0] => ?s0 })([s0]))(1) where ({ [?s0] => ?s0 })([s0]) in kinds [relation])

@@ -207,6 +207,86 @@ main = H.hspec $ do
         [("then",[kind | kind <- left,kind `elem` right]),("else",List.nub (left ++ right))])
       [(left,right) | left <- selectedMasks,right <- selectedMasks]
 
+  H.describe "Direct membership constraints" $ do
+    H.it "retains a positive relation requirement on a declaration" $ do
+      env <- environment "r=free where r in kinds [relation]"
+      result <- query env "r"
+      E.outcomeExistence result `H.shouldBe` E.CertainlyNonempty
+      source <- checked (E.renderSourceOutcome result)
+      source `H.shouldContain` " in kinds [relation]"
+      source `H.shouldNotContain` "outside"
+    H.it "round trips local membership without confusing the let delimiter" $ do
+      env <- environment ""
+      result <- query env "let r=free where r in kinds [relation] in r"
+      first <- checked (E.renderSourceOutcome result)
+      restored <- query env first
+      second <- checked (E.renderSourceOutcome restored)
+      restoredAgain <- query env second
+      E.renderSourceOutcome restoredAgain `H.shouldBe` Right second
+    H.it "prints inferred kind requirements directly on curried associations" $ do
+      env <- environment "curried={?f=>{?g=>?f then ?g}}"
+      result <- query env "curried"
+      source <- checked (E.renderSourceOutcome result)
+      source `H.shouldContain` " in kinds [relation]"
+      source `H.shouldNotContain` "outside"
+      source `H.shouldNotContain` "unless"
+    H.it "accepts a domain member even when the domain returns an empty value" $
+      outputs "main=(9 where 1 in {1=>{}})" `H.shouldReturn` ["9"]
+    H.it "does not return or multiply the domain relation's outputs" $
+      outputs "main=(9 where 1 in {1=>2;1=>3})" `H.shouldReturn` ["9"]
+    H.it "refines a free input to all members of a finite domain" $ do
+      env <- environment "x=free"
+      result <- query env "(x where x in {1=>{};2=>true})"
+      case E.inspectOutcome result of
+        E.ConstrainedResults [] branches [] ->
+          map (E.renderValue . E.constrainedValue . E.inspectConstrained) (NonEmpty.toList branches)
+            `H.shouldMatchList` ["1","2"]
+        other -> H.expectationFailure (show other)
+    H.it "preserves the exact existing exclusion representation for kind and finite domains" $
+      outputs "domain={1=>{};2=>true} a={?x=>?x where ?x in domain} b={?x=>?x where outside(unless domain,?x)} assert a==b c={?r=>?r where ?r in kinds [relation]} d={?r=>?r where outside(unless kinds [relation],?r)} assert c==d main=true"
+        `H.shouldReturn` ["true"]
+    H.it "prints finite and structural positive domain requirements directly" $ do
+      env <- environment ""
+      mapM_ (\expression -> do
+        result <- query env expression
+        source <- checked (E.renderSourceOutcome result)
+        source `H.shouldContain` " in "
+        source `H.shouldNotContain` "outside"
+        source `H.shouldNotContain` "unless")
+        ["{?x=>?x where ?x in {1=>true}}","{?x=>?x where ?x in {[?a,?a]=>[]}}"]
+    H.it "refutes nonmembers without confusing failure and a returned empty value" $ do
+      env <- environment ""
+      result <- query env "({} where 3 in {1=>{}})"
+      E.outcomeExistence result `H.shouldBe` E.CertainlyEmpty
+    H.it "does not assume membership in an unknown domain" $ do
+      env <- environment "domain=free x=free"
+      result <- query env "(x where x in domain)"
+      E.outcomeExistence result `H.shouldBe` E.ExistenceUndetermined
+      source <- checked (E.renderSourceOutcome result)
+      source `H.shouldContain` " in "
+      restored <- query env source
+      E.outcomeExistence restored `H.shouldBe` E.ExistenceUndetermined
+    H.it "does not prove membership from the input pattern of a call-bearing domain" $ do
+      env <- environment "domain={?f=>?f(?f)} x=free"
+      result <- query env "(7 where x in domain)"
+      E.outcomeExistence result `H.shouldBe` E.ExistenceUndetermined
+    H.it "retains a captured unknown domain key and resolves it on explicit resumption" $ do
+      env <- environment "x=free domain={x=>true}"
+      result <- query env "(7 where 1 in domain)"
+      E.outcomeExistence result `H.shouldBe` E.ExistenceUndetermined
+      work <- residual result
+      one <- checked (Parser.parseExpression "one" "1")
+      two <- checked (Parser.parseExpression "two" "2")
+      accepted <- checked (E.resumeResidual work [(0,one)])
+      rejected <- checked (E.resumeResidual work [(0,two)])
+      E.outcomeExistence accepted `H.shouldBe` E.CertainlyNonempty
+      E.outcomeExistence rejected `H.shouldBe` E.CertainlyEmpty
+    H.it "rejects a nonrelation membership domain" $ do
+      program <- checked (Parser.parseProgram "invalid" "main=(7 where 1 in 5)")
+      case E.evaluateProgram program of
+        Left problem -> E.renderError problem `H.shouldContain` "Expected a relation"
+        Right _ -> H.expectationFailure "Accepted a nonrelation membership domain"
+
 kindExpression :: [Syntax.ValueKind] -> String
 kindExpression kinds = "kinds [" ++ List.intercalate ", " [name | (kind,name) <- zip [minBound .. maxBound] ["boolean","integer","text","tag","tuple","relation"],kind `elem` kinds] ++ "]"
 

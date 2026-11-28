@@ -5,7 +5,7 @@ r = relations(free)
 alias = r
 
 # Explicit clauses and primitive usage retain the same kind requirement.
-s = free where outside(unless kinds [relation], s)
+s = free where s in kinds [relation]
 compose = {[?first, ?second] => ?first then ?second}
 
 # Inspect r for a successful constrained variable, or r(1) for stopped work.

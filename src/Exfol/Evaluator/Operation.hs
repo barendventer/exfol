@@ -2,7 +2,7 @@
 
 -- | Operations on already resolved operands. Shared by source evaluation and
 -- explicit residual resumption; this module never evaluates names or effects.
-module Exfol.Evaluator.Operation (evaluateTemplate, refutedRelation, validateRelation, apply, unaryAlternative, binaryAlternative, outside) where
+module Exfol.Evaluator.Operation (evaluateTemplate, refutedRelation, validateRelation, apply, unaryAlternative, binaryAlternative, membership, outside) where
 
 import Exfol.Evaluator.Types
 import Exfol.Evaluator.Runtime (Evaluation)
@@ -287,6 +287,17 @@ evaluateTemplate node term
     relationOperand _ = False
     ready (Ready value) = Just value
     ready _ = Nothing
+
+-- | Positive domain membership is a requirement, not a Boolean result or a
+-- request to select one of the domain relation's outputs. Reuse conservative
+-- complement/exclusion solving so an unproved obligation stays suspended.
+membership :: Monad m => Syntax.Located a -> Alternative -> Alternative -> Alternative -> Evaluation m [Alternative]
+membership node input domain output = do
+  validateRelation node domain
+  complements <- unaryAlternative node Syntax.Unless domain
+  concat <$> traverse (\complement -> Contexts.withOperands [complement,input,output] $ \operands -> case operands of
+    [target,value,result] -> outside node target value result
+    _ -> Runtime.failure node "Invalid private membership arity") complements
 
 -- | Exact absence guard over resolved operands. A positive conditional match
 -- cannot establish universal domain membership; retain the entire absence test

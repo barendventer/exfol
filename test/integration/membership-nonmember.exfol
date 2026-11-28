@@ -1,0 +1,1 @@
+main = 7 where 3 in {1 => {}}

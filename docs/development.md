@@ -128,7 +128,7 @@ cabal test higher-order-tests --offline --test-show-details=direct
 ```
 
 Current x86_64-linux Nix test results: all 19 native suites pass, including all
-current higher-order acceptance cases, 72 doctests and process-boundary CLI tests.
+current higher-order acceptance cases, 73 doctests and process-boundary CLI tests.
 The supported slice includes literal relation keys, captures, composition/overlay
 builders and bounded parameterized application/output mapping. Calls into
 call-bearing targets remain residual. Strict/permissive source forms for

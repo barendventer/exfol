@@ -1,1 +1,1 @@
-main={?r=>{?x=>?x where outside(unless kinds [relation],?r)}}
+main={?r=>{?x=>?x where ?r in kinds [relation]}}

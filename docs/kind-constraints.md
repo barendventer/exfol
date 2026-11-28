@@ -40,8 +40,30 @@ separate negative-relation constraint mechanism. Serialized variable restriction
 use explicit allowed sets in ordinary clauses:
 
 ```exfol
-r = free where outside(unless kinds [relation], r)
+r = free where r in kinds [relation]
 ```
+
+`value in relation` is a positive domain requirement in a `where` clause. It
+means that the relation has at least one output at the value; a returned empty
+relation counts as an output. The clause does not return those outputs or pick
+one. `in` is also the existing `let` delimiter; the parser distinguishes its use
+inside a clause from the delimiter after the initializer’s complete clause.
+
+Internally membership uses the existing conservative complement/exclusion
+machinery. Unknown domains, unresolved captured domain keys, and unproved
+property requirements remain residual. Captured variables cannot stand in for
+rigid formal markers in coverage proofs; refinement must resolve them first.
+Association clauses require a constructed closed domain relation, like existing
+`outside` targets; source-expression clauses can retain unknown-domain work.
+Future function/injectivity domain predicates can use this syntax once their
+solver support exists. They are not implemented by adding this spelling.
+
+Inferred kind requirements print directly as `in kinds [...]`, including those
+on enclosing parameters. Other exact complement forms also print positive
+membership, using a domain relation rather than its irrelevant output payloads.
+Genuine exclusions still print `outside`; arbitrary
+domain-equivalent rewrites must not alter the representation of a relation used
+as a literal key.
 
 Canonical reconstruction retains the explicit mask, shared variables and existing
 constraints. A future new built-in category must not silently broaden a saved

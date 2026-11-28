@@ -1,0 +1,1 @@
+finite={?x=>?x where ?x in {1=>{};2=>true}} registry={finite=>true} assert registry({?y=>?y where outside(unless {1=>{};2=>true},?y)})==true main={1=>finite;finite=>registry}

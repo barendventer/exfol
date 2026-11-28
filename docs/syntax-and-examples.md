@@ -40,8 +40,9 @@ not standalone source programs.
   implemented. Nonrecursive `let name = initializer in body` expressions are supported. Symbolic builders use ordinary relation syntax, not special forms.
 
 Attached `where` clauses follow an association or declaration initializer and
-contain comma-separated `left = right`, `left != right`, or
-`outside(relation, argument)` constraints. Association binders scope over input,
+contain comma-separated `left = right`, `left != right`, `value in relation`, or
+`outside(relation, argument)` constraints. Membership requires at least one output
+at that input, without returning or selecting the domain relation’s outputs. Association binders scope over input,
 output and clauses together. In a declaration clause, its name refers to the
 initializer's result; the initializer itself cannot refer recursively to that
 name. `where` binds more loosely than relation composition/overlay.
@@ -578,7 +579,7 @@ a single expression combining mixed completed/stopped alternatives remains open.
 Other names are `boolean`, `integer`, `text`, `tag` and `tuple`; lists denote
 allowed sets. Applying such a domain to a free variable retains a constraint,
 without selecting a value. `unless kinds [relation]` accepts nonrelations.
-Use `where outside(unless kinds [relation], r)` for an explicit attached clause.
+Use `where r in kinds [relation]` for an explicit attached clause.
 Primitive usage infers the same restrictions on unknown operands. See
 [kind constraints](kind-constraints.md) and the
 [executable example](../examples/kind-constraints.exfol).

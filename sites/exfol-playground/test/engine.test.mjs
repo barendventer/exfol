@@ -420,3 +420,31 @@ test('saved enclosing-call refusal survives reconstruction',()=>{
   assert.equal(first.kind,'incomplete');
   assert.equal(inspect('',first.source).source,first.source);
 });
+
+test('curried builders print positive relation constraints directly',()=>{
+  const result=inspect('curried={?first=>{?second=>?first then ?second}}','curried');
+  assert.equal(result.kind,'complete');
+  assert.match(result.values[0].display,/in kinds \[relation\]/);
+  assert.doesNotMatch(result.values[0].display,/outside|unless/);
+  const rebuilt=inspect('',result.source);
+  assert.equal(inspect('',rebuilt.source).source,rebuilt.source);
+});
+test('direct membership works inside a local declaration',()=>{
+  const result=inspect('','let r=free where r in kinds [relation] in r');
+  assert.equal(result.kind,'constrained');
+  assert.match(result.source,/in kinds \[relation\]/);
+  assert.doesNotMatch(result.source,/outside|unless/);
+});
+test('membership tests existence without returning or multiplying predicate outputs',()=>{
+  const result=inspect('','(9 where 1 in {1=>{};1=>true})');
+  assert.equal(result.kind,'complete');
+  assert.deepEqual(result.values.map(value=>value.display),['9']);
+});
+
+test('positive membership preserves unresolved captured domain keys',()=>{
+  const result=inspect('x=free domain={x=>true}','(7 where 1 in domain)');
+  assert.equal(result.kind,'incomplete');
+  const first=inspect('',result.source);
+  assert.equal(first.kind,'incomplete');
+  assert.equal(inspect('',first.source).source,first.source);
+});

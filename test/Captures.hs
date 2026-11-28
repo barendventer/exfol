@@ -68,7 +68,7 @@ main = H.hspec $ do
       outputs "outer={?r=>{?r=>?r then ?r}} inner=outer(5) main=inner({0=>0})(0)"
         `H.shouldReturn` ["0"]
     H.it "checks an explicit enclosing kind guard without constraining the shadowing local" $
-      outputs "factory={?value=>{?r=>{?r=>[?value,?r] where outside(unless kinds [relation],^(?r))}}} f=factory(5)({0=>1}) empty rejected=factory(5)(6) main=f(7)"
+      outputs "factory={?value=>{?r=>{?r=>[?value,?r] where ^(?r) in kinds [relation]}}} f=factory(5)({0=>1}) empty rejected=factory(5)(6) main=f(7)"
         `H.shouldReturn` ["[5, 7]"]
     H.it "retains one joint requirement through a namespaced captured binding" $
       outputs "M { r=free required=kinds [relation](r) get={0=>r} } eq={[?a,?a]=>true} selected=eq([M.get(0),{1=>2}]) main=M.r(1)"

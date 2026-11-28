@@ -60,6 +60,7 @@ examples =
   , Example "overlay-builder" False ["main([{1=>false},{1=>true;2=>true}])(1)","main([{}, {?x=>?x}])(2)"]
   , Example "apply-builder" False ["main([{0=>1},0])","main([{0=>{}},0])","main([[],0])"]
   , Example "map-builder" False ["main([{0=>1;0=>2},{1=>true;2=>false}])(0)","main([{0=>1},{}])(0)"]
+  , Example "direct-membership" False ["main(1)","main(1)(1)","main(1)(3)","main({?x=>?x where ?x in {1=>{};2=>true}})","main(3)","main({0=>1})","main({0=>1;2=>3})"]
   , Example "kind-domains" False ["main(0)","main({})","main([])","(unless main)(0)","(converse main)({})"]
   , Example "kind-capture-builder" False ["main({0=>1})(5)","main(0)","main([])","main({})(9)"]
   , Example "capture-input" False ["main(5)(5)","main(5)(9)"]
@@ -80,6 +81,8 @@ main = H.hspec $ do
     , ("growing-self-application", "g={[?f,?x]=>?f([?f,[?x]])}", "g([g,0])")
     , ("kind-constrained-call", "x=free r=kinds [relation](x)", "r(1)")
     , ("computed-enclosing-capture", "builder={[?f,?x]=>{?ignored=>^(?f(?x))}}", "builder([{0=>1},0])")
+    , ("direct-membership-domain", "x=free domain=free", "(x where x in domain)")
+    , ("membership-captured-domain", "x=free domain={x=>true}", "(7 where 1 in domain)")
     , ("two-variables", "x=free y=free", "[x(y),x,y]")
     , ("unary", "x=free", "converse x")
     , ("binary", "x=free", "x then {1=>2}")

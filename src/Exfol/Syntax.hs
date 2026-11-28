@@ -74,11 +74,13 @@ data Association where
   ConstrainedAssociation :: Located Expression -> Located Expression -> [Located Condition] -> Association
   deriving (Eq, Show)
 
--- | Finite conjunctions of structural equations, disequalities and domain absence.
+-- | Finite conjunctions of structural equations, disequalities and positive or
+-- negative domain requirements. Membership retains the original subject value.
 -- Equality here refines variables; it is not the representation assertion operator.
 data Condition where
   Equal :: Located Expression -> Located Expression -> Condition
   Different :: Located Expression -> Located Expression -> Condition
+  Member :: Located Expression -> Located Expression -> Condition
   Outside :: Located Expression -> Located Expression -> Condition
   deriving (Eq, Show)
 

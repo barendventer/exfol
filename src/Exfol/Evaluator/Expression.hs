@@ -121,8 +121,10 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
           [Ready a,Ready b,Ready output] -> case Syntax.contents clause of
             Syntax.Equal _ _ -> Contexts.constrain True a b output
             Syntax.Different _ _ -> Contexts.constrain False a b output
+            Syntax.Member _ _ -> Operations.membership clause (Ready a) (Ready b) (Ready output)
             Syntax.Outside _ _ -> Operations.outside clause (Ready a) (Ready b) (Ready output)
           [a,b,output] -> case Syntax.contents clause of
+            Syntax.Member _ _ -> Operations.membership clause a b output
             Syntax.Outside _ _ -> Operations.outside clause a b output
             condition -> do
               let equal = Values.fromRules [Pattern.rule
@@ -276,7 +278,9 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
 
 -- | Equations specialize the whole row before guards are packed. Disequality
 -- is domain absence from the repeated-parameter equality relation. Finite
--- unification plus structural guard construction always terminates.
+-- unification plus structural guard construction always terminates. Positive
+-- membership uses the same complement/exclusion representation and table kernel
+-- as its explicit outside/unless spelling; no extra solver search is introduced.
 buildAssociation :: Monad m => Syntax.Located a -> Pattern.Term Value -> Pattern.Term Value
                  -> [(Syntax.Condition,Pattern.Term Value,Pattern.Term Value)] -> Evaluation m [GuardedRule]
 buildAssociation node input output conditions = case Pattern.unifyWith comparison Map.empty
@@ -298,6 +302,12 @@ buildAssociation node input output conditions = case Pattern.unifyWith compariso
     specialize bindings (c,a,b) = (c,Pattern.substitute bindings a,Pattern.substitute bindings b)
     equality = Values.fromRules [Pattern.rule (Pattern.Product [Pattern.Variable 0,Pattern.Variable 0]) (Pattern.Product [])]
     guardOf (Syntax.Different _ _,a,b) = pure (equality,Pattern.Product [a,b])
+    guardOf (Syntax.Member _ _,argument,Pattern.Atom (RelationValue relation)) =
+      let complement = case relation of
+            TableRelation table -> TableRelation (Tables.unary Syntax.Unless table)
+            _ -> Guards.unary Syntax.Unless relation
+      in pure (complement,argument)
+    guardOf (Syntax.Member _ _,_,_) = Runtime.failure node "membership requires a closed relation value as its right operand"
     guardOf (Syntax.Outside _ _,Pattern.Atom (RelationValue relation),argument) = pure (relation,argument)
     guardOf _ = Runtime.failure node "outside requires a closed relation value as its first argument"
 
@@ -318,6 +328,7 @@ conditionSides condition = case condition of
   Syntax.Equal a b -> (a,b)
   Syntax.Different a b -> (a,b)
   Syntax.Outside a b -> (a,b)
+  Syntax.Member a b -> (a,b)
 
 -- References inside a literal callee also require the association's scope-aware
 -- compiler. Its own local binders remain encapsulated by nested construction.

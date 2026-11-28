@@ -435,7 +435,9 @@ and completion criteria:
   - **4d.4. Positive primitive-domain constraints — implemented.** Store and propagate
     an unresolved operand's relation membership, rather than only refuting known
     nonrelations. Use finite allowed built-in value-kind sets; relation complement
-    is all nonrelation kinds. `kinds [relation]` supplies a first-class domain restriction; see
+    is all nonrelation kinds. `kinds [relation]` supplies a first-class domain restriction; direct
+    `value in relation` clauses express positive membership and inspection prints
+    inferred kind masks in that form. See
     [kind constraints](kind-constraints.md).
     Preserve joint branch contexts, aliases, captures, import freshening and both
     round-trip laws. Explicit declarations and inferred primitive requirements

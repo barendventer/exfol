@@ -7,7 +7,7 @@ module Exfol.Evaluator.Value
   ( inspectValue, renderConstrainedValue, renderContextValue, equalRepresentations
   , matchingEquality, equalResultSets, applyEqualityPolicy, compareValues, compareResults
   , groundTerm, asTable, hasLogical, hasSymbolicRelation
-  , valueKind, kindDomain, kindSource, allKinds, asRules, fromRules, impossibleTerm, normalizeTerm, unique, empty, inspectTerm
+  , valueKind, kindDomain, kindSource, positiveDomain, renderExclusion, allKinds, asRules, fromRules, impossibleTerm, normalizeTerm, unique, empty, inspectTerm
   , identity, renderValue, renderWithVariables, logicalIds, renderError ) where
 
 import Exfol.Evaluator.Types
@@ -275,7 +275,7 @@ renderTerm names depth term = case term of
   Pattern.Nested rows -> "{ " ++ List.intercalate "; "
     [renderTerm names (depth+1) a ++ " => " ++ renderTerm names (depth+1) b
       ++ (if null gs then "" else " where " ++ List.intercalate ", "
-        ["outside(" ++ renderValueAt names (depth+2) r ++ ", " ++ renderTerm names (depth+1) x ++ ")" | (r,x) <- gs])
+        [renderExclusion (renderValueAt names (depth+2)) r (renderTerm names (depth+1) x) | (r,x) <- gs])
       | row <- rows, let (a,b,gs) = Pattern.scopedSides row] ++ " }"
 
 unique :: Ord a => [a] -> [a]
@@ -318,6 +318,31 @@ kindSource ks = "kinds [" ++ List.intercalate ", " (map name (unique ks)) ++ "]"
     name Syntax.TupleKind = "tuple"
     name Syntax.RelationKind = "relation"
 
+-- | Recover a positive domain only when complementing it with the matching
+-- construction kernel reproduces the exact stored exclusion. This preserves
+-- literal relation-key identity, not just equivalence of guard behavior.
+positiveDomain :: Relation -> Maybe Relation
+positiveDomain relation = case relation of
+  KindRelation excluded -> Just (kindDomain [kind | kind <- allKinds,kind `notElem` excluded])
+  TableRelation table@(Table True rows) | all null (Map.elems rows) ->
+    Just (TableRelation (Tables.unary Syntax.Unless table))
+  Guarded [GuardedRule (Pattern.Variable i) (Pattern.Variable j) [(excluded,Pattern.Variable k)]]
+    | i == j && j == k -> case excluded of
+        KindRelation _ -> Nothing
+        TableRelation _ -> Nothing
+        _ -> Just excluded
+  _ -> Nothing
+
+-- | Print direct membership for exact complement forms, retaining genuine
+-- exclusions and any representation-sensitive domain data otherwise.
+--
+-- >>> renderExclusion renderValue (RelationValue (kindDomain [k | k <- allKinds, k /= Syntax.RelationKind])) "?r"
+-- "?r in kinds [relation]"
+renderExclusion :: (Value -> String) -> Value -> String -> String
+renderExclusion render (RelationValue relation) argument
+  | Just domain <- positiveDomain relation = argument ++ " in " ++ render (RelationValue domain)
+renderExclusion render relation argument = "outside(" ++ render relation ++ ", " ++ argument ++ ")"
+
 empty :: Relation
 empty = TableRelation Tables.empty
 
@@ -345,7 +370,7 @@ renderValueAt names depth value = case value of
   RelationValue (KindRelation ks) -> kindSource ks
   RelationValue (Guarded rules) -> "{ " ++ List.intercalate "; "
     [renderTerm names depth input ++ " => " ++ renderTerm names depth output ++ (if null guards then "" else " where " ++ List.intercalate ", "
-      ["outside(" ++ renderValueAt names (depth+1) (RelationValue relation) ++ ", " ++ renderTerm names depth argument ++ ")" | (relation,argument) <- guards])
+      [renderExclusion (renderValueAt names (depth+1)) (RelationValue relation) (renderTerm names depth argument) | (relation,argument) <- guards])
     | GuardedRule input output guards <- rules] ++ " }"
   RelationValue (Rules rules) -> "{ " ++ List.intercalate "; " [renderTerm names depth x ++ " => " ++ renderTerm names depth y | r <- rules, let (x, y) = Pattern.sides r] ++ " }"
   RelationValue (TableRelation (Table False table)) | Map.null table -> "{}"

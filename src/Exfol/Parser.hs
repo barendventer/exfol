@@ -124,6 +124,7 @@ conditions = keyword "where" *> (located condition `Parse.sepBy1` symbol ",")
         left <- expression
         operator <- (symbol "!=" *> pure Syntax.Different)
           <|> (symbol "=" *> pure Syntax.Equal)
+          <|> (keyword "in" *> pure Syntax.Member)
         operator left <$> expression
 
 between :: String -> String -> Parser a -> Parser a

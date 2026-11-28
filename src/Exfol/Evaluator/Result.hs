@@ -135,11 +135,11 @@ renderSourceOutcome (EvaluationOutcome values constrained residuals _)
     row (ConstrainedResult value (Refinements bindings exclusions kinds)) =
       let equation n x
             | Values.hasLogical x && Values.hasSymbolicRelation x =
-                "outside(unless {[?equal, ?equal] => []}, [" ++ variableName n ++ ", " ++ showValue x ++ "])"
+                "[" ++ variableName n ++ ", " ++ showValue x ++ "] in {[?equal, ?equal] => []}"
             | otherwise = variableName n ++ " = " ++ showValue x
           clauses = [equation n x | (n,x) <- Map.toAscList bindings]
             ++ [showValue a ++ " != " ++ showValue b | (a,b) <- exclusions]
-            ++ ["outside(unless " ++ Values.kindSource ks ++ ", " ++ showValue subject ++ ")" | (subject,ks) <- kinds]
+            ++ [showValue subject ++ " in " ++ Values.kindSource ks | (subject,ks) <- kinds]
       in input ++ " => " ++ showValue value ++ if null clauses then "" else " where " ++ List.intercalate ", " clauses
 
 -- | Reusable expressions for every branch. An interrupted branch is emitted as
@@ -186,10 +186,15 @@ renderResidualSource (Residual work _ _) =
         "(" ++ renderWork child ++ " where " ++ List.intercalate ", "
           ([equation n x | (n,x) <- bindings]
             ++ ["outside(({ [?p0, ?p0] => [] }), ([" ++ operand a ++ ", " ++ operand b ++ "]))" | (a,b) <- exclusions]
-            ++ ["outside(unless " ++ Values.kindSource ks ++ ", " ++ operand subject ++ ")" | (subject,ks) <- kinds]) ++ ")"
+            ++ [operand subject ++ " in " ++ Values.kindSource ks | (subject,ks) <- kinds]) ++ ")"
       OutsideComputation target argumentWork output ->
-        "(" ++ renderWork output ++ " where outside((" ++ renderWork target
-          ++ "), (" ++ renderWork argumentWork ++ ")))"
+        "(" ++ renderWork output ++ " where " ++ exclusion target argumentWork ++ ")"
+    exclusion (UnaryComputation Syntax.Unless domain) argumentWork =
+      "(" ++ renderWork argumentWork ++ ") in (" ++ renderWork domain ++ ")"
+    exclusion (ValueOperand (RelationValue relation)) argumentWork
+      | Just domain <- Values.positiveDomain relation =
+          "(" ++ renderWork argumentWork ++ ") in " ++ operand (RelationValue domain)
+    exclusion target argumentWork = "outside((" ++ renderWork target ++ "), (" ++ renderWork argumentWork ++ "))"
     unaryName Syntax.If = "if"
     unaryName Syntax.Unless = "unless"
     unaryName Syntax.Converse = "converse"

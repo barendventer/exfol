@@ -15,6 +15,15 @@ parse source = case Parser.parseExpression "test.exfol" source of
 
 main :: IO ()
 main = Hspec.hspec $ Hspec.describe "Parser" $ do
+  shape "parses positive membership as a constraint" "(free where free in kinds [relation])" $ \expression -> case expression of
+    Syntax.Restricted Nothing _ [Syntax.Located _ (Syntax.Member _ _)] -> True
+    _ -> False
+  shape "distinguishes membership from the enclosing let delimiter" "let input=free where input in kinds [relation] in input" $ \expression -> case expression of
+    Syntax.Let "input" (Syntax.Located _ (Syntax.Restricted (Just "input") _ [Syntax.Located _ (Syntax.Member _ _)])) _ -> True
+    _ -> False
+  shape "membership accepts a composed domain expression" "(free where free in first then second else third)" $ \expression -> case expression of
+    Syntax.Restricted Nothing _ [Syntax.Located _ (Syntax.Member _ (Syntax.Located _ (Syntax.Binary Syntax.Else _ _)))] -> True
+    _ -> False
   shape "parenthesized expression constraints have no result binder" "(7 where 7 != 0)" $ \expression -> case expression of
     Syntax.Restricted Nothing _ [_] -> True
     _ -> False
@@ -71,7 +80,7 @@ main = Hspec.hspec $ Hspec.describe "Parser" $ do
     parse "tag(1)" `Hspec.shouldSatisfy` Either.isRight
   Hspec.describe "invalid constraint syntax" $
     mapM_ (\source -> Hspec.it source $ Parser.parseProgram "bad" source `Hspec.shouldSatisfy` Either.isLeft)
-      ["x=free where", "x=free where x==1", "x=free where x!=", "f={?x=>?x where ?x!=0,}", "x=\"\\u{110000}\"", "x=\"\\u{10000000000000000}\""]
+      ["x=free where x in", "x=free where in kinds [relation]", "x=free where x in kinds [relation],", "x=free where", "x=free where x==1", "x=free where x!=", "f={?x=>?x where ?x!=0,}", "x=\"\\u{110000}\"", "x=\"\\u{10000000000000000}\""]
   Hspec.it "parses free as an anonymous variable expression" $
     parse "free" `Hspec.shouldBe` Right Syntax.Free
   Hspec.it "reserves free as a binding name" $

@@ -89,3 +89,8 @@ Known nonrelations refute that branch. Unknown relations retain their allowed-ki
 mask alongside any stopped computation, without choosing associations or claiming
 completion. See [kind constraints](kind-constraints.md) for syntax, complements,
 finite Boolean exhaustion and the conservative witness boundary.
+
+Inspection prints inferred operand restrictions directly, for example
+`?f in kinds [relation]`. In a curried builder these clauses stay on the inner
+association and use `^(?f)` for the captured operand. They do not impose the inner
+computation's requirements unconditionally on construction of the outer value.

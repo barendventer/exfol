@@ -38,10 +38,13 @@ See [capture scope and reconstruction](captures.md).
 In `x = free where x != 0`, `x` names the initializer's result only in the
 clause. It is unavailable in the initializer, so this does not permit recursive
 execution. The clause follows the entire initializer, including `then`/`else`.
-Use comma-separated conjunctions of `left = right`, `left != right`, and
-`outside(relation, argument)`. `=` refines structural variables; it is distinct
+Use comma-separated conjunctions of `left = right`, `left != right`,
+`value in relation`, and `outside(relation, argument)`. `=` refines structural variables; it is distinct
 from bare assertion comparison `==`. `outside` requires a closed relation value
 and means that no output exists at the argument, including returned empty values.
+Membership requires some output instead, retaining any inferred joint restrictions.
+Kind masks print as positive membership in both nested associations and saved work.
+Neither spelling turns an unproved requirement into success.
 
 Association equations specialize input, output, and guards together with an
 occurs check. Disequalities become exclusions from structural equality; undecided

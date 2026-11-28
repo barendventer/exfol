@@ -1,0 +1,8 @@
+r = free where r in kinds [relation]
+allowed = {1 => {}; 2 => true}
+keep = {?x => ?x where ?x in allowed}
+assert keep(1) == 1
+assert empty keep(3)
+assert empty ({} where 3 in allowed)
+local = let x = free where x in allowed in {2 => 7}(x)
+main = [keep(1), local]
