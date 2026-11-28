@@ -65,10 +65,18 @@ order is:
    acceptance and round-trip tests. Unsupported execution retains symbolic work;
    this is not unrestricted higher-order evaluation or relation-pattern synthesis.
    See the completed objectives below.
-5. **Functional relations.** Implement the `function` requirement and first-match
-   policy; investigate its dual separately.
-6. **Data sugar.** Elaborate visitor constructors to relations and fresh tags,
-   preserving inspectable behavior and diagnostic provenance.
+5. **Functional relations — first pass complete.** `function` literals construct
+   input exclusions; `injective` constructs output exclusions. Both preserve
+   within-row multiplicity and can be combined. Positive property
+   domains refine joint contexts and converse propagates the dual requirement.
+   Table checks are exact; symbolic checks remain conservative and reconstructible.
+   See [support and limitations](functional-relations.md).
+6. **Data sugar — next.** First test the visitor encoding with nullary, unary
+   and multiple-field constructors, fresh tags, nested data, and reusable source.
+   Then choose declaration syntax and elaborate it to ordinary relations and
+   declaration-scoped fresh tags, preserving behavior and diagnostic provenance.
+   Bounded higher-order support supplies the basic machinery; recursive visitors
+   still need an explicit evaluation scheme, addressed in priority 8.
 7. **Inspection and diagnostics.** Improve eliminated-branch explanations and
    evaluate whether inspecting constructed relations makes outward-propagating
    failures practical. Reusable semantic source rendering is covered by priority 3.
@@ -84,7 +92,7 @@ Inductive data support is important to Exfol's usefulness and is an immediate
 experimental objective, not merely a speculative extension. These priorities may
 share implementation work. Equality assertions are available without waiting for
 completion of a general symbolic solver. The bounded higher-order milestone
-extends the reconstruction guarantee; functional relations are the next priority.
+extends the reconstruction guarantee. The functional-relation first pass is complete; data sugar is next.
 
 ## Evaluator maintenance foundation (implemented)
 
@@ -368,15 +376,12 @@ source dependency chains remain diagnostic improvements, not solver semantics.
   matches and deduplication of resulting associations.
 - Record associativity, the two-sided identity of `empty` for `else`, and its
   two-sided annihilator behavior for `then`.
-- Clarify how ordered source definitions and `function` first-match commitment
-  determine the resulting extensional relation, including conflicting outputs.
-  Implement this accepted requirement explicitly; reserving the keyword in the
-  parser does not implement it. Cover selected rules with multiple outputs or
-  output-only parameters, which first-rule selection alone cannot make functional.
-- Explore a dual left-uniqueness modifier: every output has at most one input,
-  equivalently the converse is functional. Choose its name and conflict policy
-  separately. Cover relations satisfying either property, both, or neither;
-  do not confuse uniqueness with totality or surjectivity.
+- Implemented: ordered `function` and `injective` literals accumulate input and
+  output exclusions before canonical storage. They preserve within-row
+  multiplicity without automatically checking uniqueness. Separate property
+  constraints support scoped captures and reusable source. Exact table
+  checks and conservative symbolic proofs retain the termination boundary. See
+  [functional relations](functional-relations.md) for remaining proof limitations.
 - Define a lookup result that distinguishes failure from success returning the
   empty relation as a value.
 
@@ -442,7 +447,7 @@ and completion criteria:
     Preserve joint branch contexts, aliases, captures, import freshening and both
     round-trip laws. Explicit declarations and inferred primitive requirements
     must use the same representation. Membership alone does not complete a lookup
-    or determine a relation's associations. Keep future function/injectivity
+    or determine a relation's associations. Keep function/injectivity
     requirements as relation properties; converse exchanges the two.
     Regression cases: successful unknown relation constraints; equality/alias
     propagation; later ground assignments refuted; disjoint kind intersections;
@@ -937,3 +942,10 @@ and deployment pipeline should update the whole Site. Evaluator changes must
 still build the shared Haskell WebAssembly engine and pass the browser tests;
 keep example syntax compatible with the deployed evaluator version. Preserve
 existing Site access controls and keep credentials out of browser code.
+
+## Future relation library
+
+Fixed-arity fan-out/product are implemented as ordinary higher-order examples with
+tests ([relational wiring](../examples/relational-wiring.exfol)). Generalized
+fan-out, finite map and folds belong in a later library over inductive data and
+explicit recursion schemes, rather than new primitive combining forms.

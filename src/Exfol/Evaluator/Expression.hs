@@ -84,6 +84,19 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
   Syntax.Name parts -> resolve parts
   Syntax.Parameter name -> parameter (NamedParameter name)
   Syntax.Enclosing _ -> Runtime.failure node "An enclosing reference requires an enclosing association"
+  Syntax.PropertyDomain property -> pure [Ready (RelationValue (PropertyRelation property True))]
+  Syntax.UniqueRelation property body -> do
+    -- Modifiers elaborate ordered literal rows; constructed relation values have
+    -- no source order to recover. Nested modifiers share one commitment boundary.
+    let collect properties childPath expression = case Syntax.contents expression of
+          Syntax.UniqueRelation other inner -> collect (other:properties) (childPath ++ [0]) inner
+          Syntax.Relation rows -> Just (Values.unique properties,childPath,rows)
+          _ -> Nothing
+    case collect [property] (path ++ [0]) body of
+      Nothing -> Runtime.failure node "Ordered relation modifiers require a relation literal; use a property constraint to check an existing relation"
+      Just (properties,rowPath,rows) -> do
+        pieces <- traverse (uncurry (association [] rowPath)) (zip [0..] rows)
+        pure [Ready (RelationValue (foldl (Guards.ordered properties) Values.empty pieces))]
   Syntax.KindDomain ks -> pure [Ready (RelationValue (Values.kindDomain ks))]
   Syntax.Free -> parameter (AnonymousParameter path)
   Syntax.TagLiteral text -> pure . Ready <$> Runtime.restoreTag node text
@@ -123,6 +136,19 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
             Syntax.Different _ _ -> Contexts.constrain False a b output
             Syntax.Member _ _ -> Operations.membership clause (Ready a) (Ready b) (Ready output)
             Syntax.Outside _ _ -> Operations.outside clause (Ready a) (Ready b) (Ready output)
+          [Ready a,Ready b,output] -> case Syntax.contents clause of
+            Syntax.Member _ _ -> Operations.membership clause (Ready a) (Ready b) output
+            Syntax.Outside _ _ -> Operations.outside clause (Ready a) (Ready b) output
+            condition -> do
+              let equal = Values.fromRules [Pattern.rule
+                    (Pattern.Product [Pattern.Variable 0,Pattern.Variable 0]) (Pattern.Product [])]
+                  target = case condition of
+                    Syntax.Equal _ _ -> Guards.unary Syntax.Unless equal
+                    _ -> equal
+              -- Refining resolved operands is useful even when the returned
+              -- computation is stopped. Keep its context rather than delaying
+              -- a solvable equation on every source reconstruction.
+              Operations.outside clause (Ready (RelationValue target)) (Ready (Tuple [a,b])) output
           [a,b,output] -> case Syntax.contents clause of
             Syntax.Member _ _ -> Operations.membership clause a b output
             Syntax.Outside _ _ -> Operations.outside clause a b output
@@ -340,6 +366,7 @@ templateDependency expression = case Syntax.contents expression of
   Syntax.Tuple xs -> any templateDependency xs
   Syntax.Apply a b -> templateDependency a || templateDependency b
   Syntax.Binary _ a b -> templateDependency a || templateDependency b
+  Syntax.UniqueRelation _ a -> templateDependency a
   Syntax.Unary _ a -> templateDependency a
   Syntax.Let _ a b -> templateDependency a || templateDependency b
   Syntax.Restricted _ body clauses -> templateDependency body || any
@@ -358,6 +385,7 @@ associationParameters path node = case Syntax.contents node of
   Syntax.Let _ initializer body -> associationParameters (path ++ [0]) initializer ++ associationParameters (path ++ [1]) body
   Syntax.Tuple xs -> concat [associationParameters (path ++ [index]) x | (index,x) <- zip [0..] xs]
   Syntax.Apply f x -> associationParameters (path ++ [0]) f ++ associationParameters (path ++ [1]) x
+  Syntax.UniqueRelation _ x -> associationParameters (path ++ [0]) x
   Syntax.Unary _ x -> associationParameters (path ++ [0]) x
   Syntax.Binary _ x y -> associationParameters (path ++ [0]) x ++ associationParameters (path ++ [1]) y
   Syntax.Restricted _ body clauses -> associationParameters (path ++ [0]) body
@@ -375,6 +403,7 @@ parameters path node = case Syntax.contents node of
   Syntax.Free -> [AnonymousParameter path]
   Syntax.Tuple xs -> concat [parameters (path ++ [index]) x | (index,x) <- zip [0..] xs]
   Syntax.Apply f x -> parameters (path ++ [0]) f ++ parameters (path ++ [1]) x
+  Syntax.UniqueRelation _ x -> parameters (path ++ [0]) x
   Syntax.Unary _ x -> parameters (path ++ [0]) x
   Syntax.Restricted _ body clauses -> parameters (path ++ [0]) body
     ++ concat [parameters (path ++ [j,0]) a ++ parameters (path ++ [j,1]) b

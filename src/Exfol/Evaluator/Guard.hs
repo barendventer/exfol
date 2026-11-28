@@ -4,7 +4,7 @@
 -- constructed relations, not deferred operator expressions. Normalizing a
 -- temporary product keeps input, output, and guards in one binder scope.
 module Exfol.Evaluator.Guard
-  ( rules, construct, MaterializationFailure (..), callBearing, materialize, unary, binary, existence, outsideKnown ) where
+  ( ordered, rules, construct, MaterializationFailure (..), callBearing, materialize, unary, binary, existence, outsideKnown ) where
 
 import Exfol.Evaluator.Types
 import qualified Exfol.Evaluator.Value as Values
@@ -60,6 +60,7 @@ materialize variables term
 -- | Call-bearing relations cannot be treated as ordinary input-domain patterns:
 -- their output computation may fail. Opaque returned relation values are data.
 callBearing :: Relation -> Bool
+callBearing (PropertyRelation _ _) = False
 callBearing (KindRelation _) = False
 callBearing relation = any (\(GuardedRule a b gs) -> any Pattern.hasCalls (a:b:map snd gs)
   || any (callBearing . fst) gs) (rules relation)
@@ -89,6 +90,8 @@ unpack :: GuardedRule -> (Pattern.Term Value,Pattern.Term Value,[(Relation,Patte
 unpack (GuardedRule input output guards) = (input,output,guards)
 
 rules :: Relation -> [GuardedRule]
+rules (PropertyRelation property positive) = [pack variable variable [(PropertyRelation property (not positive),variable)]]
+  where variable = Pattern.Variable 0
 rules (KindRelation ks) = [pack variable variable [(Values.kindDomain [k | k <- Values.allKinds,k `notElem` ks],variable)]]
   where variable = Pattern.Variable 0
 rules (Guarded associations) = associations
@@ -161,6 +164,7 @@ ground (Pattern.Combine _ _ _) = Nothing
 -- closed symbolic relation values compare literally without interpreting them.
 -- A nested exclusion always refers to an older, smaller constructed value.
 outsideKnown :: Relation -> Value -> Maybe Bool
+outsideKnown (PropertyRelation property positive) value = fmap (if positive then not else id) (Values.propertyStatus property value)
 outsideKnown (KindRelation ks) value = (`notElem` ks) <$> Values.valueKind value
 outsideKnown relation _ | callBearing relation || Values.hasLogical (RelationValue relation) = Nothing
 outsideKnown _ value | Values.hasLogical value = Nothing
@@ -182,6 +186,8 @@ outsideKnown relation value
                         | otherwise = Nothing
 
 unary :: Syntax.Unary -> Relation -> Relation
+unary Syntax.Unless (PropertyRelation property positive) = PropertyRelation property (not positive)
+unary _ relation@(PropertyRelation _ _) = relation
 unary Syntax.Unless (KindRelation ks) = Values.kindDomain [k | k <- Values.allKinds,k `notElem` ks]
 unary _ relation@(KindRelation _) = relation
 unary Syntax.Unless relation = construct [pack variable variable [(relation,variable)]]
@@ -214,6 +220,7 @@ compose left right = do
 -- Failure to find a witness is unknown, never emptiness. The candidates do not
 -- replace binders in the stored association or become returned lookup results.
 existence :: Relation -> Maybe Bool
+existence (PropertyRelation _ _) = Just True
 existence (KindRelation ks) = Just (not (null ks))
 existence (TableRelation (Table background rows)) = Just (background || any (not . null) (Map.elems rows))
 existence relation@(Rules associations)
@@ -246,6 +253,7 @@ witnessedExistence relation associations
                 Nothing -> False) guards
             _ -> False
       in any works assignments
+    arities (PropertyRelation _ _) = []
     arities (KindRelation _) = []
     arities (TableRelation (Table _ rows)) = concatMap valueArities (Map.keys rows ++ concat (Map.elems rows))
     arities (Rules rs) = concat [termArities a ++ termArities b | r <- rs, let (a,b) = Pattern.sides r]
@@ -261,6 +269,7 @@ witnessedExistence relation associations
       ++ case target of
         Guarded associations' -> concat [instances nested | GuardedRule _ _ guards <- associations', (nested,_) <- guards]
         _ -> []
+    atoms (PropertyRelation _ _) = []
     atoms (KindRelation _) = []
     atoms (TableRelation (Table _ rows)) = Map.keys rows ++ concat (Map.elems rows)
     atoms (Rules rs) = concat [termAtoms a ++ termAtoms b | r <- rs, let (a,b) = Pattern.sides r]
@@ -286,6 +295,9 @@ witnessValues term = case term of
   where
     invoke (RelationValue relation) argument
       | not (callBearing relation) && not (Values.hasLogical (RelationValue relation)) && not (Values.hasLogical argument) = case relation of
+          PropertyRelation property positive -> case Values.propertyStatus property argument of
+            Just answer -> Just [argument | answer == positive]
+            Nothing -> Nothing
           KindRelation ks -> Just [argument | maybe False (`elem` ks) (Values.valueKind argument)]
           TableRelation table -> Just (Tables.outputs table argument)
           _ -> concat <$> traverse (\(GuardedRule input output guards) ->
@@ -298,3 +310,16 @@ witnessValues term = case term of
                   then Just [value] else Nothing
               _ -> Nothing) (rules relation)
     invoke _ _ = Nothing
+
+-- | Append one constructed source row with exclusions against earlier surviving
+-- rows. Each row remains a relation: multiplicity within it is preserved.
+-- Calls with undecided domains remain guards, never evidence of absence.
+-- The fold consumes finite source rows; exclusions refer only to older values.
+ordered :: [Syntax.RelationProperty] -> Relation -> Relation -> Relation
+ordered properties previous next = construct (rules previous ++
+  [GuardedRule input output (guards ++ restrictions input output)
+  | GuardedRule input output guards <- rules next])
+  where
+    restrictions input output =
+      [(previous,input) | Syntax.Functional `elem` properties]
+      ++ [(unary Syntax.Converse previous,output) | Syntax.Injective `elem` properties]

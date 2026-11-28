@@ -398,3 +398,31 @@ input returns the matching joint constraints. Calls to call-bearing targets and
 unsupported computations in explicit enclosing references remain reusable
 suspensions; arbitrary relation-pattern synthesis and unrestricted execution are
 outside this milestone.
+
+## Functional and injective relations
+
+Ordered `function` and `injective` literals, and the positive property
+domains `functions` and `injections` are implemented. Property constraints follow
+joint refinements and converse exchanges their requirements. Finite/cofinite
+checks are exact; symbolic checks are conservative and can remain suspended.
+See [semantics, source examples and termination](functional-relations.md).
+
+## Fixed-arity relational wiring
+
+[Relational wiring](../examples/relational-wiring.exfol) defines binary and ternary
+fan-out and binary product as ordinary higher-order relations. Fan-out sends one
+shared input to several relations; product sends separate tuple fields to separate
+relations. Multivalued calls produce compatible output combinations, with shared
+input constraints retained. Failure of a component eliminates that combination;
+a successfully returned empty relation remains a tuple element.
+
+The example contrasts one shared intermediate choice with independent choices in
+the two components. Functional distribution laws do not automatically extend to
+multivalued relations. Explicit application demonstrates this within the current
+bounded evaluator: eager composition with these call-bearing constructor results
+can remain suspended. Builder values and constructed results have reusable-source
+regressions, and the builders can themselves be literal relation keys.
+
+Generalized fan-out, product, finite map and folds belong in a future relation
+library. Arbitrary-length versions need suitable finite data encodings and explicit
+recursion schemes; these fixed-arity examples add no primitives or recursion.

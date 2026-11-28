@@ -100,7 +100,7 @@ main = H.hspec $ do
       work <- query env "builder(0)" >>= residual
       let ids = case E.residualContext (E.inspectResidual work) of
             E.UnrestrictedVariables ns -> ns
-            E.RefinedVariables ns _ _ _ -> ns
+            E.RefinedVariables ns _ _ _ _ -> ns
       length ids `H.shouldBe` 2
       a <- checked (Parser.parseExpression "first" "{0=>1}")
       b <- checked (Parser.parseExpression "second" "{1=>2}")
@@ -112,13 +112,13 @@ main = H.hspec $ do
       work <- query env "[builder(0),builder(0)]" >>= residual
       case E.residualContext (E.inspectResidual work) of
         E.UnrestrictedVariables ns -> length ns `H.shouldBe` 2
-        E.RefinedVariables ns _ _ _ -> length ns `H.shouldBe` 2
+        E.RefinedVariables ns _ _ _ _ -> length ns `H.shouldBe` 2
     H.it "preserves identity when an output-only operand is repeated" $ do
       env <- environment "builder={0=>?f then ?f}"
       work <- query env "builder(0)" >>= residual
       case E.residualContext (E.inspectResidual work) of
         E.UnrestrictedVariables ns -> length ns `H.shouldBe` 1
-        E.RefinedVariables ns _ _ _ -> length ns `H.shouldBe` 1
+        E.RefinedVariables ns _ _ _ _ -> length ns `H.shouldBe` 1
     H.it "preserves conjunction with a guarded output-only operand" $ do
       env <- environment "builder={?x=>?f then ?f where ?x!=0}"
       work <- query env "builder(1)" >>= residual
@@ -150,7 +150,7 @@ main = H.hspec $ do
       env <- environment "x=free"
       work <- query env "x(1)" >>= residual
       case E.residualContext (E.inspectResidual work) of
-        E.RefinedVariables [0] [] [] [(value,[Syntax.RelationKind])] ->
+        E.RefinedVariables [0] [] [] [(value,[Syntax.RelationKind])] [] ->
           E.inspectValue value `H.shouldBe` E.LogicalVariable 0
         other -> H.expectationFailure (show other)
     H.it "intersects masks through aliases and rejects incompatible kinds" $ do

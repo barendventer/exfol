@@ -27,6 +27,18 @@ main = Hspec.hspec $ do
               Evaluator.CompleteResults values -> map Evaluator.renderValue (NonEmpty.toList values)
               _ -> [Evaluator.renderOutcome result])
       evaluated `Hspec.shouldBe` Right ["[{ ?x => ?x }, 1]"]
+  Hspec.describe "Shared fan-out input constraints" $ do
+    Hspec.it "preserves correlation between both observations and their free input" $ do
+      source <- readFile "examples/relational-wiring.exfol"
+      program <- either (fail . Parser.renderError) pure (Parser.parseProgram "wiring" source)
+      env <- either (fail . Evaluator.renderError) pure (Evaluator.evaluateProgram program)
+      expression <- either (fail . Parser.renderError) pure (Parser.parseExpression "query" "[observe(unknown),unknown]")
+      result <- either (fail . Evaluator.renderError) pure (Evaluator.evaluateExpressionOutcome env expression)
+      case Evaluator.inspectOutcome result of
+        Evaluator.ConstrainedResults [] branches [] ->
+          map (Evaluator.renderValue . Evaluator.constrainedValue . Evaluator.inspectConstrained) (NonEmpty.toList branches)
+            `Hspec.shouldMatchList` ["[[\"blue\", 10], 1]","[[\"red\", 10], 1]","[[\"green\", 20], 2]"]
+        _ -> Hspec.expectationFailure (Evaluator.renderOutcome result)
   Hspec.describe "Pointwise agreement requirements" $ do
     mapM_ pointwise
       [ ("agreeAt([first, second, 1])", ["{ ?x => ?x }"])
@@ -37,7 +49,8 @@ main = Hspec.hspec $ do
 
 examples :: [(String, String)]
 examples =
-  [ ("keys-after-transforms", "matches kind domains and alpha-renamed builders as literal keys after transformations")
+  [ ("relational-wiring", "fixed-arity fan-out, product and correlated composition")
+  , ("keys-after-transforms", "matches kind domains and alpha-renamed builders as literal keys after transformations")
   , ("transport-kind-and-builder", "transports kind domains and operation builders as opaque higher-order data")
   , ("all-value-positions", "all value positions")
   , ("relation-results", "relation results")

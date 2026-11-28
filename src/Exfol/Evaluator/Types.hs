@@ -54,6 +54,7 @@ data ValueView where
   LogicalVariable :: Int -> ValueView
   GuardedRules :: [(TermView, TermView, [(Value,TermView)])] -> ValueView
   SymbolicRules :: [(TermView, TermView)] -> ValueView
+  PropertyDomainValue :: Syntax.RelationProperty -> Bool -> ValueView
   KindDomainValue :: [Syntax.ValueKind] -> ValueView
   RelationTable :: Bool -> [(Value, [Value])] -> ValueView
   deriving (Eq, Show)
@@ -79,6 +80,7 @@ pattern Table background rows <- (Tables.view -> (background,rows))
 {-# COMPLETE Table #-}
 
 data Relation where
+  PropertyRelation :: Syntax.RelationProperty -> Bool -> Relation
   KindRelation :: [Syntax.ValueKind] -> Relation
   TableRelation :: Table -> Relation
   Rules :: [Pattern.Rule Value] -> Relation
@@ -107,7 +109,7 @@ data EvaluationError where
 -- are already evaluated values or nested work, never source names or thunks.
 -- This is a stopped computation, not a constructed relation with deferred then.
 data ComputationView where
-  RefinedComputation :: [(Int, Value)] -> [(Value,Value)] -> [(Value,[Syntax.ValueKind])] -> ComputationView -> ComputationView
+  RefinedComputation :: [(Int, Value)] -> [(Value,Value)] -> [(Value,[Syntax.ValueKind])] -> [(Value,Syntax.RelationProperty)] -> ComputationView -> ComputationView
   ValueOperand :: Value -> ComputationView
   OutsideComputation :: ComputationView -> ComputationView -> ComputationView -> ComputationView
   LookupComputation :: ComputationView -> ComputationView -> ComputationView
@@ -119,7 +121,7 @@ data ComputationView where
 -- | Read-only session variables and joint equality refinements for stopped work.
 -- Rule-local binders are not included. Richer formulas remain separate solver data.
 data ResidualContextView where
-  RefinedVariables :: [Int] -> [(Int, Value)] -> [(Value,Value)] -> [(Value,[Syntax.ValueKind])] -> ResidualContextView
+  RefinedVariables :: [Int] -> [(Int, Value)] -> [(Value,Value)] -> [(Value,[Syntax.ValueKind])] -> [(Value,Syntax.RelationProperty)] -> ResidualContextView
   UnrestrictedVariables :: [Int] -> ResidualContextView
   deriving (Eq, Show)
 
@@ -152,17 +154,18 @@ data ConstrainedView = ConstrainedView
   , constrainedRefinements :: [(Int, Value)]
   , constrainedDisequalities :: [(Value,Value)]
   , constrainedKinds :: [(Value,[Syntax.ValueKind])]
+  , constrainedProperties :: [(Value,Syntax.RelationProperty)]
   } deriving (Eq, Show)
 
 -- A private acyclic substitution, retained joint disequalities and outer-kind
 -- masks. Masks are intersected after substitution; no component is independently
--- mutable solver state. Future relation properties belong in this joint context,
+-- mutable solver state. Relation properties belong in this joint context,
 -- rather than introducing additional runtime value kinds.
-data Refinements = Refinements (Map.Map Int Value) [(Value,Value)] [(Value,[Syntax.ValueKind])]
+data Refinements = Refinements (Map.Map Int Value) [(Value,Value)] [(Value,[Syntax.ValueKind])] [(Value,Syntax.RelationProperty)]
   deriving (Eq, Ord, Show)
 
 -- Unsolved descriptions preserve repeated equations and all exclusions.
-data Context = Context [(Int,Value)] [(Value,Value)] [(Value,[Syntax.ValueKind])]
+data Context = Context [(Int,Value)] [(Value,Value)] [(Value,[Syntax.ValueKind])] [(Value,Syntax.RelationProperty)]
 
 -- | Optional explanation for an eliminated branch, outside semantic relations
 -- and constraints. The computation retains the conflicting operands as evidence.

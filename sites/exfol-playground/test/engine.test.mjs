@@ -448,3 +448,61 @@ test('positive membership preserves unresolved captured domain keys',()=>{
   assert.equal(first.kind,'incomplete');
   assert.equal(inspect('',first.source).source,first.source);
 });
+
+test('function literals select the first matching source row',()=>{
+  const result=inspect('f=function {1=>2;1=>3;?x=>?x}','[f(1),f(5)]');
+  assert.equal(result.kind,'complete');
+  assert.deepEqual(result.values.map(value=>value.display),['[2, 5]']);
+});
+test('property-constrained free relations retain positive source and identity',()=>{
+  const result=inspect('r=free where r in functions,r in injections','[r,r]');
+  assert.equal(result.kind,'constrained');
+  assert.match(result.source,/in functions/);
+  assert.match(result.source,/in injections/);
+  const first=inspect('',result.source);
+  assert.equal(first.kind,'constrained');
+  assert.equal(inspect('',first.source).source,first.source);
+});
+test('function checks refuse an existing multivalued relation',()=>{
+  const result=inspect('r={0=>1;0=>2}','functions(r)');
+  assert.equal(result.kind,'failure');
+});
+test('injective checks retain no colliding output pair',()=>{
+  const result=inspect('','injections({0=>1;2=>1})');
+  assert.equal(result.kind,'failure');
+});
+test('unproved functionality remains a reusable stopped computation',()=>{
+  const result=inspect('f={?x=>?x(?x)}','(f where f in functions)');
+  assert.equal(result.kind,'incomplete');
+  const first=inspect('',result.source);
+  assert.equal(first.kind,'incomplete');
+  assert.equal(inspect('',first.source).source,first.source);
+});
+test('converse exchanges constraints without completing its unknown operand',()=>{
+  const result=inspect('r=free','((converse r) where (converse r) in injections)');
+  assert.equal(result.kind,'incomplete');
+  assert.match(result.source,/in functions/);
+  const first=inspect('',result.source);
+  assert.equal(first.kind,'incomplete');
+  assert.equal(inspect('',first.source).source,first.source);
+});
+test('later assignments must satisfy stored function constraints',()=>{
+  const result=inspect('r=free where r in functions accept={?x=>[] where ?x=r} use=accept({0=>1;0=>2})','r');
+  assert.equal(result.kind,'error');
+});
+
+test('injective literals exclude previously covered outputs',()=>{
+  const result=inspect('r=injective {1=>7;2=>7;3=>8}','[r(1),r(3)]');
+  assert.equal(result.kind,'complete');
+  assert.deepEqual(result.values.map(v=>v.display),['[7, 8]']);
+  assert.equal(inspect('r=injective {1=>7;2=>7;3=>8}','r(2)').kind,'failure');
+});
+test('function literals preserve within-row multiplicity without certifying it',()=>{
+  const source='r=function {0=>({1=>2;1=>3})(1);0=>4}';
+  const result=inspect(source,'r(0)');
+  assert.equal(result.kind,'complete');
+  assert.deepEqual(result.values.map(v=>v.display),['2','3']);
+  assert.equal(inspect(source,'functions(r)').kind,'failure');
+  const first=inspect('',inspect(source,'r').source);
+  assert.equal(inspect('',first.source).source,first.source);
+});

@@ -52,7 +52,7 @@ asciiLetter :: Parser Char
 asciiLetter = Parse.oneOf (['a'..'z'] ++ ['A'..'Z'])
 
 reserved :: [String]
-reserved = ["kinds", "true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert", "where", "let", "in"]
+reserved = ["kinds", "true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "injective", "functions", "injections", "this", "assert", "where", "let", "in"]
 
 keyword :: String -> Parser ()
 keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy identifierCharacter))
@@ -154,8 +154,11 @@ chain operand word operator = Parse.chainl1 operand $ do
     (Syntax.Binary operator left right)
 
 prefix :: Parser (Syntax.Located Syntax.Expression)
-prefix = located prefixed <|> application
+prefix = located uniqueRelation <|> located prefixed <|> application
   where
+    uniqueRelation = do
+      property <- (keyword "function" *> pure Syntax.Functional) <|> (keyword "injective" *> pure Syntax.Injective)
+      Syntax.UniqueRelation property <$> prefix
     prefixed = do
       operator <- (keyword "if" *> pure Syntax.If)
         <|> (keyword "unless" *> pure Syntax.Unless)
@@ -177,7 +180,9 @@ application = atom >>= suffix
 atom :: Parser (Syntax.Located Syntax.Expression)
 atom = between "(" ")" (restricted Nothing) <|> located value
   where
-    value = (keyword "kinds" *> (Syntax.KindDomain <$> between "[" "]" (kind `Parse.sepBy` symbol ",")))
+    value = (keyword "functions" *> pure (Syntax.PropertyDomain Syntax.Functional))
+      <|> (keyword "injections" *> pure (Syntax.PropertyDomain Syntax.Injective))
+      <|> (keyword "kinds" *> (Syntax.KindDomain <$> between "[" "]" (kind `Parse.sepBy` symbol ",")))
       <|> Parse.try (keyword "tag" *> (Syntax.TagLiteral <$> stringLiteral))
       <|> (keyword "true" *> pure (Syntax.Boolean True))
       <|> (keyword "false" *> pure (Syntax.Boolean False))

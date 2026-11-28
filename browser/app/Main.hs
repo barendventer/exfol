@@ -89,13 +89,14 @@ constrainedResult result = let view = Evaluator.inspectConstrained result in obj
   [("value", object
     [("display", string (Evaluator.renderConstrainedValue result))
     ,("structure", string (show (Evaluator.inspectValue (Evaluator.constrainedValue view))))])
-  ,("constraints", string (refinementsText (Evaluator.constrainedRefinements view) (Evaluator.constrainedDisequalities view) (Evaluator.constrainedKinds view)))]
+  ,("constraints", string (refinementsText (Evaluator.constrainedRefinements view) (Evaluator.constrainedDisequalities view) (Evaluator.constrainedKinds view) (Evaluator.constrainedProperties view)))]
 
-refinementsText :: [(Int, Evaluator.Value)] -> [(Evaluator.Value,Evaluator.Value)] -> [(Evaluator.Value,[Syntax.ValueKind])] -> String
-refinementsText bindings exclusions kinds = List.intercalate ", "
+refinementsText :: [(Int, Evaluator.Value)] -> [(Evaluator.Value,Evaluator.Value)] -> [(Evaluator.Value,[Syntax.ValueKind])] -> [(Evaluator.Value,Syntax.RelationProperty)] -> String
+refinementsText bindings exclusions kinds properties = List.intercalate ", "
   (["?v" ++ show identifier ++ " = " ++ term result | (identifier,result) <- bindings]
     ++ [term x ++ " != " ++ term y | (x,y) <- exclusions]
-    ++ [term subject ++ " has kinds " ++ show ks | (subject,ks) <- kinds])
+    ++ [term subject ++ " has kinds " ++ show ks | (subject,ks) <- kinds]
+    ++ [term subject ++ " has property " ++ show property | (subject,property) <- properties])
   where
     term value' = case Evaluator.inspectValue value' of
       Evaluator.LogicalVariable n -> "?v" ++ show n
@@ -109,7 +110,7 @@ residual pending = let view = Evaluator.inspectResidual pending in object
   ,("diagnostics", array (map (string . diagnosticText) (Evaluator.residualDiagnostics view)))]
 
 contextText :: Evaluator.ResidualContextView -> String
-contextText (Evaluator.RefinedVariables _ bindings exclusions kinds) = refinementsText bindings exclusions kinds
+contextText (Evaluator.RefinedVariables _ bindings exclusions kinds properties) = refinementsText bindings exclusions kinds properties
 contextText (Evaluator.UnrestrictedVariables identifiers) =
   "Unrestricted: " ++ List.intercalate ", " ["?v" ++ show identifier | identifier <- identifiers]
 

@@ -127,8 +127,11 @@ suite alone inside the pinned shell with:
 cabal test higher-order-tests --offline --test-show-details=direct
 ```
 
-Current x86_64-linux Nix test results: all 19 native suites pass, including all
-current higher-order acceptance cases, 73 doctests and process-boundary CLI tests.
+Current pinned x86_64-linux native test results: all 20 suites pass, including
+current higher-order acceptance cases, 77 doctests and process-boundary CLI tests.
+The property suite covers every finite relation on two values and every finite
+exception set from two inputs to three outputs over an identity background.
+The new property implementation has not yet been checked by `nix flake check`.
 The supported slice includes literal relation keys, captures, composition/overlay
 builders and bounded parameterized application/output mapping. Calls into
 call-bearing targets remain residual. Strict/permissive source forms for

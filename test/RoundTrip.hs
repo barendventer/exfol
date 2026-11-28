@@ -25,7 +25,16 @@ data Example = Example String Bool [String]
 
 examples :: [Example]
 examples =
-  [ Example "higher-order-registry" False ["main({[?f,?g]=>?f then ?g})","(converse main)(2)","(converse main)(3)","main({0=>1})"]
+  [ Example "fanout-builder" False ["main([{0=>1;0=>2},{0=>3}])(0)","main([{0=>{}},{0=>3}])(0)","main([{0=>1},{}])(0)"]
+  , Example "product-builder" False ["main([{0=>1},{2=>3}])([0,2])","main([{0=>1},{2=>3}])([2,0])"]
+  , Example "fanout-value" False ["main(1)","main(2)"]
+  , Example "ordered-call-guards" False ["main(0)","main({?x=>?x})"]
+  , Example "injective-overlay" False ["main(1)","main(2)","main(3)","(converse main)(7)"]
+  , Example "ordered-multivalued" False ["main(0)","(converse main)(2)"]
+  , Example "property-domains" False ["main(functions)","main(injections)","main(unless functions)","(converse main)(1)"]
+  , Example "functional-overlay" False ["main(1)","main(4)","(converse main)(2)"]
+  , Example "property-capture" False ["main({0=>1})(5)","main({0=>1;0=>2})(5)"]
+  , Example "higher-order-registry" False ["main({[?f,?g]=>?f then ?g})","(converse main)(2)","(converse main)(3)","main({0=>1})"]
   , Example "keys-after-transforms" False ["main(kinds [relation])","main(kinds [relation,integer])","main({[?a,?b]=>?a then ?b})","main(kinds [boolean])","(converse main)(3)"]
   , Example "transport-kind-and-builder" False ["main"]
   , Example "ground" False ["main"]
@@ -70,9 +79,13 @@ main :: IO ()
 main = H.hspec $ do
   H.describe "Reusable inspection round-trip invariant" $ mapM_ roundTrip examples
   H.describe "Reusable joint solution spaces through CLI source" $
-    mapM_ solutionRoundTrip ["kind-free","kind-alternatives","kind-captures","restricted-free","joint-free","alternatives-free","unrestricted-free","shared-captures","restricted-captures","correlated-captures","nested-shared-captures","relation-synthesis"]
+    mapM_ solutionRoundTrip ["property-free","property-captured-free","kind-free","kind-alternatives","kind-captures","restricted-free","joint-free","alternatives-free","unrestricted-free","shared-captures","restricted-captures","correlated-captures","nested-shared-captures","relation-synthesis"]
   H.describe "Reusable stopped computations" $ mapM_ residualRoundTrip
-    [ ("lookup", "x=free", "x(1)")
+    [ ("ordered-call-exclusion", "r=function {?x=>?x(?x);0=>9}", "r(0)")
+    , ("property-refined-undecided", "r=free where r in functions f={?x=>?x(?x)}", "(r where r=f)")
+    , ("property-undecided", "f={?x=>?x(?x)}", "(f where f in functions)")
+    , ("property-converse", "r=free", "((converse r) where (converse r) in injections)")
+    , ("lookup", "x=free", "x(1)")
     , ("tuple-sharing", "x=free", "[x(1),x]")
     , ("unknown-combination", "f={[?a,?b]=>?a then ?b} x=free", "f([x,{1=>2}])")
     , ("output-combination", "f={0=>?a then ?b}", "f(0)")
@@ -128,7 +141,7 @@ main = H.hspec $ do
     -- aliasing an existing session ID. Find its reconstructed root explicitly.
     let ids = case E.residualContext (E.inspectResidual restoredWork) of
           E.UnrestrictedVariables ns -> ns
-          E.RefinedVariables ns _ _ _ -> ns
+          E.RefinedVariables ns _ _ _ _ -> ns
     case ids of
       [identifier] -> do
         restoredResult <- checked (E.resumeResidual restoredWork [(identifier,identity)])
@@ -232,7 +245,7 @@ roundTrip (Example name allowsEmpty probes) = H.it name $ do
           -- A read must restore existing identities, not execute another new.
           evaluateSource Fresh.unavailable source
         checkBehavior environment = mapM_ (\probe -> do
-          expression <- checked (Parser.parseExpression "probe" probe)
+          expression <- checked (Parser.parseExpression (path ++ ":query") probe)
           expected <- checked (E.evaluateExpressionOutcome originalEnvironment expression)
           let output = E.renderOutcome expected ++ "\n"
           cli ["inspect",path,probe] `H.shouldReturn` (Exit.ExitSuccess,output,"")

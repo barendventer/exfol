@@ -1,5 +1,36 @@
 [
   {
+    "id": "functional-relations",
+    "title": "Ordered relations and property constraints",
+    "description": "Construct input/output exclusions with function and injective; separately constrain relation properties.",
+    "source": "# A function literal overlays source rows in order before storing the relation.\nchoose = function { 1 => \"first\"; 1 => \"shadowed\"; ?x => ?x }\nassert choose(1) == \"first\"\nassert choose(5) == 5\n\n# Property domains check existing relations without changing their rows.\nmulti = { 1 => 2; 1 => 3 }\nassert empty functions(multi)\nassert empty injections({ 1 => 2; 3 => 2 })\n\n# Both properties give a bijection between this relation's domain and range.\nswap = injective function { true => false; false => true }\nassert (converse swap) == swap\n\n# Membership constrains a free relation without inventing its associations.\nr = free where r in functions, r in injections\nalias = r\nsame = { [?a, ?a] => [] }\nchosen = same([alias, swap])\nassert r == swap\n\n# Association-local property requirements propagate into callers as well.\nacceptFunction = { ?f => ?f where ?f in functions }\nassert empty acceptFunction(multi)\nassert acceptFunction(swap) == swap\nmain = [choose(1), choose(5), r(true)]\n",
+    "queries": [
+      "main",
+      "choose",
+      "swap",
+      "acceptFunction",
+      "functions(choose)",
+      "injective {1=>7;2=>7;3=>8}",
+      "function {0=>({1=>2;1=>3})(1);0=>4}"
+    ]
+  },
+  {
+    "id": "relational-wiring",
+    "title": "Fan-out and product builders",
+    "description": "Fixed-arity higher-order relations, multivalued combinations, and shared versus independent choices.",
+    "source": "# Fixed-arity library-style builders: no new primitive or recursion is needed.\nfanout = {[?f, ?g] => {?x => [?f(?x), ?g(?x)]}}\nfanout3 = {[?f, ?g, ?h] => {?x => [?f(?x), ?g(?x), ?h(?x)]}}\nproduct = {[?f, ?g] => {[?x, ?y] => [?f(?x), ?g(?y)]}}\n\ncolors = {1=>\"red\"; 1=>\"blue\"; 2=>\"green\"}\nscores = {1=>10; 2=>20}\nlabels = {1=>true; 2=>false}\nobserve = fanout([colors, scores])\nseparate = product([colors, scores])\nassert observe(1) == {0=>[\"red\",10]; 0=>[\"blue\",10]}(0)\nassert fanout3([colors,scores,labels])(2) == [\"green\",20,false]\nassert separate([2,1]) == [\"green\",10]\nassert empty observe(3)\nassert empty fanout([colors,{}])(1)\nassert fanout([{1=>{}},scores])(1) == [{},10]\n\n# The same free input is constrained by both observations; incompatible choices\n# disappear. Inspect [observe(unknown), unknown] to see the correlated answers.\nunknown = free\n\n# A shared intermediate choice is different from two independent choices.\n# Supply h(0) explicitly: composing h with this call-bearing builder result\n# currently exceeds the eager composition fragment and remains suspended.\nh = {0=>1; 0=>2}\nf = {1=>\"a\"; 2=>\"b\"}\ng = {1=>10; 2=>20}\nshared = fanout([f,g])\nindependent = fanout([h then f,h then g])\nassert shared(h(0)) == {0=>[\"a\",10]; 0=>[\"b\",20]}(0)\nassert independent(0) == {0=>[\"a\",10]; 0=>[\"a\",20]; 0=>[\"b\",10]; 0=>[\"b\",20]}(0)\n# The builders themselves remain inspectable values usable as literal keys.\nregistry = {fanout=>\"fanout\"; product=>\"product\"}\nassert registry({[?a,?b]=>{?v=>[?a(?v),?b(?v)]}}) == \"fanout\"\nmain = [observe(2), separate([2,1]), registry(product)]\n",
+    "queries": [
+      "main",
+      "fanout",
+      "product",
+      "observe(1)",
+      "[observe(unknown),unknown]",
+      "shared(h(0))",
+      "independent(0)",
+      "h then shared"
+    ]
+  },
+  {
     "id": "higher-order",
     "title": "Higher-order relations together",
     "description": "Compose, map outputs, use builders as literal keys, and infer an input where two relations agree.",
@@ -152,7 +183,7 @@
   {
     "id": "overlay",
     "title": "Overlay & failure",
-    "description": "Else keeps the left relation’s behavior wherever it is defined; then performs relational composition.",
+    "description": "Else keeps the left relation\u2019s behavior wherever it is defined; then performs relational composition.",
     "source": "first = { 1 => \"left\" }\nsecond = { 1 => \"shadowed\"; 2 => \"fallback\" }\ncombined = first else second\n",
     "queries": [
       "combined",

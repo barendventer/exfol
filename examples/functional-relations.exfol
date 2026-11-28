@@ -1,0 +1,26 @@
+# A function literal overlays source rows in order before storing the relation.
+choose = function { 1 => "first"; 1 => "shadowed"; ?x => ?x }
+assert choose(1) == "first"
+assert choose(5) == 5
+
+# Property domains check existing relations without changing their rows.
+multi = { 1 => 2; 1 => 3 }
+assert empty functions(multi)
+assert empty injections({ 1 => 2; 3 => 2 })
+
+# Both properties give a bijection between this relation's domain and range.
+swap = injective function { true => false; false => true }
+assert (converse swap) == swap
+
+# Membership constrains a free relation without inventing its associations.
+r = free where r in functions, r in injections
+alias = r
+same = { [?a, ?a] => [] }
+chosen = same([alias, swap])
+assert r == swap
+
+# Association-local property requirements propagate into callers as well.
+acceptFunction = { ?f => ?f where ?f in functions }
+assert empty acceptFunction(multi)
+assert acceptFunction(swap) == swap
+main = [choose(1), choose(5), r(true)]

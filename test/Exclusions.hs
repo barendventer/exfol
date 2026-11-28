@@ -29,7 +29,7 @@ views :: E.EvaluationOutcome -> [(String,[(Int,String)],[(String,String)])]
 views result = case E.inspectOutcome result of
   E.ConstrainedResults _ results _ ->
     [(E.renderValue value,[(n,E.renderValue term) | (n,term) <- bindings],[(E.renderValue a,E.renderValue b) | (a,b) <- exclusions])
-    | item <- NonEmpty.toList results, let E.ConstrainedView value bindings exclusions _ = E.inspectConstrained item]
+    | item <- NonEmpty.toList results, let E.ConstrainedView value bindings exclusions _ _ = E.inspectConstrained item]
   _ -> []
 
 main :: IO ()
@@ -138,7 +138,7 @@ main = H.hspec $ do
       result <- query "[(unless f)(x), x(0)]"
       case E.inspectOutcome result of
         E.IncompleteResults [] residuals -> case E.residualContext (E.inspectResidual (NonEmpty.head residuals)) of
-          E.RefinedVariables _ [] exclusions _ -> length exclusions `H.shouldBe` 2
+          E.RefinedVariables _ [] exclusions _ _ -> length exclusions `H.shouldBe` 2
           other -> H.expectationFailure (show other)
         other -> H.expectationFailure (show other)
       E.equalOutcomeRepresentations result (E.stripOutcomeDiagnostics result) `H.shouldBe` True

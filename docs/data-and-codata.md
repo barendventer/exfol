@@ -47,9 +47,10 @@ captures its own arguments. Visitors are ordinary relations whose inputs match
 the tag and fields. With `yes = { ?x => ?x }`, applying a constructed node to
 `yes` recovers `[Cases.caseX, a, b, c]`. Recursive fields remain constructed values;
 recursive visitation is an explicit operation, not automatic eager unfolding.
-This desugaring parses but cannot execute yet: nested captures and parameterized
-calls remain higher-order acceptance requirements. Declaration sugar has no
-chosen concrete grammar. This encoding does not automatically prove membership,
+The desugaring uses the implemented nested captures and bounded parameterized
+calls. Call-free visitors can execute; recursive visitors and calls into
+call-bearing targets can remain suspended under the current execution boundary.
+Declaration sugar has no chosen concrete grammar. This encoding does not automatically prove membership,
 induction principles, or termination of arbitrary visitors.
 
 ## Finite structural encodings demonstrate that data is representable

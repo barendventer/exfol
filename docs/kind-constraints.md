@@ -55,8 +55,8 @@ property requirements remain residual. Captured variables cannot stand in for
 rigid formal markers in coverage proofs; refinement must resolve them first.
 Association clauses require a constructed closed domain relation, like existing
 `outside` targets; source-expression clauses can retain unknown-domain work.
-Future function/injectivity domain predicates can use this syntax once their
-solver support exists. They are not implemented by adding this spelling.
+`functions` and `injections` use this syntax for additional relation-property
+requirements. See [functional relations](functional-relations.md).
 
 Inferred kind requirements print directly as `in kinds [...]`, including those
 on enclosing parameters. Other exact complement forms also print positive
@@ -70,11 +70,10 @@ constraints. A future new built-in category must not silently broaden a saved
 explicit mask. Complement expressions themselves denote complement in the value
 universe of the language version interpreting them.
 
-Functionality and injectivity are future additional properties of relations,
-not new outer value kinds. Their combination denotes a bijection between the
-relation's intrinsic domain and range. Converse exchanges the two obligations;
-a nonfunctional relation is still a relation. Neither modifier is implemented by
-this kind-mask extension.
+Functionality and injectivity are additional properties of relations, not new
+outer value kinds. Their combination denotes a bijection between the relation's
+intrinsic domain and range. Converse exchanges the two obligations; a
+nonfunctional relation is still a relation.
 
 ## Representation and termination
 

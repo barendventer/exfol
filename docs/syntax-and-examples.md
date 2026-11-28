@@ -34,7 +34,8 @@ not standalone source programs.
   failure. Source ranges are retained in the syntax tree. Name resolution,
   capture validation, fresh-tag allocation, empty assertions,
   and constraint solving are separate passes.
-- `function` and `this` are reserved but have no implemented syntax forms yet.
+- `function { … }`, `injective { … }`, `functions` and `injections` are implemented;
+  see [functional relations](functional-relations.md). `this` has no evaluation semantics.
   `this` is reserved for possible lexical self-reference, not as a payload key. Quotation,
   quasiquotation and imports/exports are not
   implemented. Nonrecursive `let name = initializer in body` expressions are supported. Symbolic builders use ordinary relation syntax, not special forms.
@@ -84,7 +85,9 @@ clauses. Ground entries with the same input contribute all their outputs. The
 evaluator also accepts a symbolic identity row alongside ground entries, combining
 them as a set. First-order tuple and repeated-variable patterns are also supported. General
 constrained patterns and exclusion analysis remain planned. Use explicit `else` to express precedence. Semicolons separate associations. The
-`function` declaration syntax remains undecided. Empty declarations are specified
+`function { … }` adds input exclusions against earlier rows; `injective { … }`
+adds output exclusions. Combined modifiers share one ordered row boundary.
+Neither checks whole-relation uniqueness; use explicit property constraints. Empty declarations are specified
 below; other syntax remains provisional.
 
 ## Anonymous free variables

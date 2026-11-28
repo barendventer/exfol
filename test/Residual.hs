@@ -69,7 +69,7 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
       [pending] -> do
         let view = E.inspectResidual pending
         case E.residualContext view of
-          E.RefinedVariables [0] [] [] [(subject,[Syntax.RelationKind])] -> E.inspectValue subject `Hspec.shouldBe` E.LogicalVariable 0
+          E.RefinedVariables [0] [] [] [(subject,[Syntax.RelationKind])] [] -> E.inspectValue subject `Hspec.shouldBe` E.LogicalVariable 0
           other -> Hspec.expectationFailure (show other)
         case stripContext (E.residualComputation view) of
           E.LookupComputation (E.ValueOperand target) (E.ValueOperand input) -> do
@@ -106,7 +106,7 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
       [pending] -> do
         let view = E.inspectResidual pending
         case E.residualContext view of
-          E.RefinedVariables [0] [] [] [(subject,[Syntax.RelationKind])] -> E.inspectValue subject `Hspec.shouldBe` E.LogicalVariable 0
+          E.RefinedVariables [0] [] [] [(subject,[Syntax.RelationKind])] [] -> E.inspectValue subject `Hspec.shouldBe` E.LogicalVariable 0
           other -> Hspec.expectationFailure (show other)
         case stripContext (E.residualComputation view) of
           E.TupleComputation [a, b] -> a `Hspec.shouldBe` b
@@ -200,7 +200,7 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
       Right (result, updated) -> case snd (parts result) of
         [pending] -> do
           case E.residualContext (E.inspectResidual pending) of
-            E.RefinedVariables [1] [] [] [(subject,[Syntax.RelationKind])] -> E.inspectValue subject `Hspec.shouldBe` E.LogicalVariable 1
+            E.RefinedVariables [1] [] [] [(subject,[Syntax.RelationKind])] [] -> E.inspectValue subject `Hspec.shouldBe` E.LogicalVariable 1
             other -> Hspec.expectationFailure (show other)
           next <- success (expression "seed(0)")
           let fromSnapshot = E.evaluateExpressionOutcome (E.residualEnvironment pending) next
@@ -306,5 +306,5 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
 
 -- Semantic restrictions are checked separately from the saved operation shape.
 stripContext :: E.ComputationView -> E.ComputationView
-stripContext (E.RefinedComputation _ _ _ child) = stripContext child
+stripContext (E.RefinedComputation _ _ _ _ child) = stripContext child
 stripContext work = work

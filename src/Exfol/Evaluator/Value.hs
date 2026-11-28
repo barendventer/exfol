@@ -7,7 +7,7 @@ module Exfol.Evaluator.Value
   ( inspectValue, renderConstrainedValue, renderContextValue, equalRepresentations
   , matchingEquality, equalResultSets, applyEqualityPolicy, compareValues, compareResults
   , groundTerm, asTable, hasLogical, hasSymbolicRelation
-  , valueKind, kindDomain, kindSource, positiveDomain, renderExclusion, allKinds, asRules, fromRules, impossibleTerm, normalizeTerm, unique, empty, inspectTerm
+  , propertyStatus, propertySource, dualProperty, valueKind, kindDomain, kindSource, positiveDomain, renderExclusion, allKinds, asRules, fromRules, impossibleTerm, normalizeTerm, unique, empty, inspectTerm
   , identity, renderValue, renderWithVariables, logicalIds, renderError ) where
 
 import Exfol.Evaluator.Types
@@ -42,6 +42,7 @@ inspectValue value = case value of
   Tag uuid -> TagValue uuid
   Tuple elements -> TupleValues elements
   Logical identifier -> LogicalVariable identifier
+  RelationValue (PropertyRelation property positive) -> PropertyDomainValue property positive
   RelationValue (KindRelation ks) -> KindDomainValue ks
   RelationValue (Guarded rules) -> GuardedRules
     [(inspectTerm input, inspectTerm output, [(RelationValue relation,inspectTerm term) | (relation,term) <- guards])
@@ -174,6 +175,7 @@ asTable (TableRelation table) = Just table
 asTable (Rules _) = Nothing
 asTable (Guarded _) = Nothing
 asTable (KindRelation _) = Nothing
+asTable (PropertyRelation _ _) = Nothing
 
 -- | Session variables inside captures count; association-local binders do not.
 hasLogical :: Value -> Bool
@@ -200,6 +202,7 @@ hasSymbolicRelation _ = False
 asRules :: Relation -> Maybe [Pattern.Rule Value]
 asRules (Guarded _) = Nothing
 asRules (KindRelation _) = Nothing
+asRules (PropertyRelation _ _) = Nothing
 asRules (Rules rules) = Just rules
 asRules (TableRelation (Table diagonal table))
   | not diagonal = Just [Pattern.rule (groundTerm x) (groundTerm y) | (x, ys) <- Map.toList table, y <- ys]
@@ -323,12 +326,14 @@ kindSource ks = "kinds [" ++ List.intercalate ", " (map name (unique ks)) ++ "]"
 -- literal relation-key identity, not just equivalence of guard behavior.
 positiveDomain :: Relation -> Maybe Relation
 positiveDomain relation = case relation of
+  PropertyRelation property positive -> Just (PropertyRelation property (not positive))
   KindRelation excluded -> Just (kindDomain [kind | kind <- allKinds,kind `notElem` excluded])
   TableRelation table@(Table True rows) | all null (Map.elems rows) ->
     Just (TableRelation (Tables.unary Syntax.Unless table))
   Guarded [GuardedRule (Pattern.Variable i) (Pattern.Variable j) [(excluded,Pattern.Variable k)]]
     | i == j && j == k -> case excluded of
         KindRelation _ -> Nothing
+        PropertyRelation _ _ -> Nothing
         TableRelation _ -> Nothing
         _ -> Just excluded
   _ -> Nothing
@@ -367,6 +372,7 @@ renderValueAt names depth value = case value of
   Tag (Core.TagId uuid) -> "tag \"" ++ UUID.toString uuid ++ "\""
   Tuple elements -> "[" ++ List.intercalate ", " (map (renderValueAt names depth) elements) ++ "]"
   Logical identifier -> if depth == 0 then names identifier else "^(" ++ names identifier ++ ")"
+  RelationValue (PropertyRelation property positive) -> (if positive then "" else "unless ") ++ propertySource property
   RelationValue (KindRelation ks) -> kindSource ks
   RelationValue (Guarded rules) -> "{ " ++ List.intercalate "; "
     [renderTerm names depth input ++ " => " ++ renderTerm names depth output ++ (if null guards then "" else " where " ++ List.intercalate ", "
@@ -399,3 +405,91 @@ renderError (EvaluationError spanOfError message) =
 
 -- $setup
 -- >>> import Exfol.Evaluator (evaluateProgram)
+
+-- | Positive property domains are distinct from the modifier that constructs a
+-- first-match function. Both predicates are identity restrictions on relations.
+propertySource :: Syntax.RelationProperty -> String
+propertySource Syntax.Functional = "functions"
+propertySource Syntax.Injective = "injections"
+
+dualProperty :: Syntax.RelationProperty -> Syntax.RelationProperty
+dualProperty Syntax.Functional = Syntax.Injective
+dualProperty Syntax.Injective = Syntax.Functional
+
+-- | Conservative uniqueness proof over finite syntax. Tables are checked
+-- exactly, including identity exceptions. First-order rules use fresh copies
+-- and pairwise input unification; equal specialized outputs establish uniqueness.
+-- Exclusions can remove conflicts, so a failed proof for guarded rules is unknown.
+-- No represented body is executed and no recursive proof search is performed.
+--
+-- >>> propertyStatus Syntax.Functional (RelationValue identity)
+-- Just True
+-- >>> propertyStatus Syntax.Injective (RelationValue empty)
+-- Just True
+-- >>> propertyStatus Syntax.Functional (Logical 0)
+-- Nothing
+-- >>> propertyStatus Syntax.Functional (Integer 5)
+-- Just False
+propertyStatus :: Syntax.RelationProperty -> Value -> Maybe Bool
+propertyStatus _ (Logical _) = Nothing
+propertyStatus property (RelationValue relation) = case relation of
+  KindRelation _ -> Just True
+  PropertyRelation _ _ -> Just True
+  TableRelation (Table background rows)
+    | hasLogical (RelationValue relation) -> Nothing
+    | otherwise -> Just $ case property of
+        Syntax.Functional -> all ((<= 1) . length) (Map.elems rows)
+        Syntax.Injective ->
+          let pairs = [(a,b) | (a,bs) <- Map.toList rows,b <- bs]
+              distinct = and [a == c || b /= d | (a,b) <- pairs,(c,d) <- pairs]
+              backgroundSafe = not background || all (\(a,b) -> a == b || Map.member b rows) pairs
+          in distinct && backgroundSafe
+  Rules rows -> check False [(a,b) | row <- rows,let (a,b) = Pattern.sides row]
+  Guarded rows ->
+    let pairs = [(first,second) | first <- rows,second <- rows]
+        decision (GuardedRule a b gs,GuardedRule c d hs)
+          | property == Syntax.Functional && (excludes a gs c || excludes c hs a) = Just True
+          | otherwise = check True [(a,b),(c,d)]
+    in if all ((== Just True) . decision) pairs then Just True else Nothing
+  where
+    excludes own guards input = any (\(excluded,argument) -> argument == own && coversInput excluded input) guards
+    coversInput excluded input = not (hasLogical (RelationValue excluded)) && case excluded of
+      TableRelation (Table False rows) -> any (\key -> groundTerm key == input) (Map.keys rows)
+      Rules rows -> any (\row -> case Pattern.match (Pattern.rule (fst (Pattern.sides row)) (Pattern.Product [])) (rigid input) of Just _ -> True; Nothing -> False) rows
+      Guarded rows -> any (\(GuardedRule a _ gs) -> null gs && case Pattern.match (Pattern.rule a (Pattern.Product [])) (rigid input) of Just _ -> True; Nothing -> False) rows
+      _ -> False
+    rigid (Pattern.Variable n) = Pattern.Atom (Logical n)
+    rigid (Pattern.Product xs) = Pattern.Product (map rigid xs)
+    rigid x = x
+    check guarded rows
+      | all (== Just True) decisions = Just True
+      | not guarded && Just False `elem` decisions = Just False
+      | otherwise = Nothing
+      where
+        oriented = [case property of Syntax.Functional -> (a,b); Syntax.Injective -> (b,a) | (a,b) <- rows]
+        decisions = [pair first second | first <- oriented,second <- oriented]
+    pair (a,b) (c,d)
+      | any unsupported [a,b,c,d] = Nothing
+      | otherwise =
+          let offset = 1 + maximum (-1 : Pattern.variableIds a ++ Pattern.variableIds b)
+              fresh = Pattern.rename (+offset)
+          in case Pattern.unifyWith matchingEquality Map.empty [(a,fresh c)] of
+            Nothing -> Just True
+            Just (bindings,[]) ->
+              let left = Pattern.substitute bindings b
+                  right = Pattern.substitute bindings (fresh d)
+              in if left == right then Just True
+                 else case (closed left,closed right) of
+                   (Just x,Just y) -> case matchingEquality x y of
+                     Pattern.DifferentAtoms -> Just False
+                     _ -> Nothing
+                   _ | a == c && b == d && any (`notElem` Pattern.variableIds a) (Pattern.variableIds b) -> Just False
+                     | otherwise -> Nothing
+            _ -> Nothing
+    unsupported term = case Pattern.firstOrder term of
+      Nothing -> True
+      Just _ -> any hasLogical (Pattern.atoms term)
+    closed (Pattern.Atom value) = Just value
+    closed (Pattern.Product xs) = Tuple <$> traverse closed xs
+    closed _ = Nothing
+propertyStatus _ _ = Just False

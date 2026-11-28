@@ -174,3 +174,10 @@ test-suite pattern-scope-tests
   main-is: PatternScopes.hs
   other-modules: Exfol.Pattern, Exfol.Syntax
   build-depends: base >=4.17 && <5, containers >=0.6 && <0.9, hspec >=2.11 && <3
+
+test-suite property-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Properties.hs
+  build-depends: hspec >=2.11 && <3, base >=4.17 && <5, exfol

@@ -28,7 +28,7 @@ resume (Residual work environment diagnostics) assignments = do
     pure [(identifier,value) | value <- values]) assignments
   concat <$> traverse (\equations -> do
     branches <- Monad.foldM (\branches (identifier,value) ->
-      concat <$> traverse (Contexts.attachContext (Refinements (Map.singleton identifier value) [] [])) branches)
+      concat <$> traverse (Contexts.attachContext (Refinements (Map.singleton identifier value) [] [] [])) branches)
       [Pending work diagnostics] equations
     concat <$> traverse continue branches) (sequence choices)
   where
@@ -45,8 +45,8 @@ resume (Residual work environment diagnostics) assignments = do
     -- is returned as Pending; it is never fed back into this traversal.
     runWork computation = case computation of
       ValueOperand value -> pure [Ready value]
-      RefinedComputation bindings exclusions kinds child ->
-        Contexts.withOperands [Contexts.makeResult (Tuple []) (Refinements (Map.fromList bindings) exclusions kinds), Pending child []] $ \operands ->
+      RefinedComputation bindings exclusions kinds properties child ->
+        Contexts.withOperands [Contexts.makeResult (Tuple []) (Refinements (Map.fromList bindings) exclusions kinds properties), Pending child []] $ \operands ->
           case operands of
             [Ready _, Pending specialized _] -> runWork specialized
             _ -> pure [Pending computation diagnostics]

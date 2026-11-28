@@ -16,11 +16,10 @@
   contexts retain their correlations rather than unioning independent variables.
   Canonical source must preserve the exact allowed set; extending the language's
   value categories must not silently widen saved constraints.
-- Future `function` and `injective` constraints refine relation membership with
-  right-uniqueness and left-uniqueness respectively. Converse exchanges these
-  requirements. Neither property is a new built-in value kind, and rejecting
-  functionality does not imply that a value is nonrelational. Undecided property
-  obligations remain constraints; they never authorize an unproved success.
+- `functions` and `injections` constrain right- and left-unique relations,
+  respectively, independently of outer value kinds. Converse exchanges these
+  requirements. Undecided checks remain symbolic; they never authorize unproved
+  success. See [functional relations](functional-relations.md).
 
 - Source-level equality assertions are the first completed immediate priority,
   in a terminating supported fragment, so expected results can be expressed in
@@ -114,20 +113,16 @@
   Codata may similarly use fresh observation selectors and relations, but an
   explicit suspension/unfolding protocol is still needed for infinite behavior.
   Relation converse alone does not turn inductive construction into codata.
-- Retain the planned `function` keyword: the constructed relation must have at
-  most one output for each input (right-uniqueness). The original design includes
-  first-match commitment, not merely an assertion that an existing relation is
-  functional. Define the source ordering and commitment boundary explicitly;
-  ordinary relation literals remain unordered sets. Specify how a selected rule
-  with multiple possible outputs is handled: selecting one rule alone does not
-  establish functionality. Syntax and implementation remain pending.
-- Consider a dual modifier requiring at most one input for each output
-  (left-uniqueness), equivalently functionality of the converse. `injective` is
-  the provisional keyword; its conflict policy remains open. Requiring both
-  properties gives a bijection between the intrinsic domain and range. Totality
-  and coverage of larger sets are separate, relative requirements. Keep this candidate distinct from the accepted
-  `function` requirement. All mandatory checks must terminate, with unproved
-  checks subject to the provisional error policy below.
+- `function { … }` and `injective { … }` construct ordered input and output
+  exclusions against earlier surviving rows. Combined modifiers apply both at
+  the same row boundary. Neither asserts uniqueness; multiplicity inside a row,
+  including that produced by calls, is preserved. Unresolved earlier success
+  remains a guard, not permission to fall through. Already constructed relations
+  have no source order, so modifiers require literal syntax.
+- Explicit `in functions` and `in injections` constraints check or refine the
+  separate uniqueness properties. Their conjunction denotes a bijection between
+  the intrinsic domain and range. Symbolic proofs remain conservative and
+  strictly terminating. See [the implemented boundary](functional-relations.md).
 - Bare `assert left == right` compares evaluated value representations literally,
   without invoking a semantic equality solver or interpreting symbolic requests.
   It compares complete result sets, ignoring duplicate representations and order.

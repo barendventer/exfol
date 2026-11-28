@@ -1,0 +1,35 @@
+# Fixed-arity library-style builders: no new primitive or recursion is needed.
+fanout = {[?f, ?g] => {?x => [?f(?x), ?g(?x)]}}
+fanout3 = {[?f, ?g, ?h] => {?x => [?f(?x), ?g(?x), ?h(?x)]}}
+product = {[?f, ?g] => {[?x, ?y] => [?f(?x), ?g(?y)]}}
+
+colors = {1=>"red"; 1=>"blue"; 2=>"green"}
+scores = {1=>10; 2=>20}
+labels = {1=>true; 2=>false}
+observe = fanout([colors, scores])
+separate = product([colors, scores])
+assert observe(1) == {0=>["red",10]; 0=>["blue",10]}(0)
+assert fanout3([colors,scores,labels])(2) == ["green",20,false]
+assert separate([2,1]) == ["green",10]
+assert empty observe(3)
+assert empty fanout([colors,{}])(1)
+assert fanout([{1=>{}},scores])(1) == [{},10]
+
+# The same free input is constrained by both observations; incompatible choices
+# disappear. Inspect [observe(unknown), unknown] to see the correlated answers.
+unknown = free
+
+# A shared intermediate choice is different from two independent choices.
+# Supply h(0) explicitly: composing h with this call-bearing builder result
+# currently exceeds the eager composition fragment and remains suspended.
+h = {0=>1; 0=>2}
+f = {1=>"a"; 2=>"b"}
+g = {1=>10; 2=>20}
+shared = fanout([f,g])
+independent = fanout([h then f,h then g])
+assert shared(h(0)) == {0=>["a",10]; 0=>["b",20]}(0)
+assert independent(0) == {0=>["a",10]; 0=>["a",20]; 0=>["b",10]; 0=>["b",20]}(0)
+# The builders themselves remain inspectable values usable as literal keys.
+registry = {fanout=>"fanout"; product=>"product"}
+assert registry({[?a,?b]=>{?v=>[?a(?v),?b(?v)]}}) == "fanout"
+main = [observe(2), separate([2,1]), registry(product)]

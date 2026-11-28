@@ -55,6 +55,8 @@ applyRaw :: Monad m => Syntax.Located a -> Alternative -> Alternative -> Evaluat
 applyRaw node target input =
   let work = LookupComputation (Results.alternativeWork target) (Results.alternativeWork input)
   in case (target, input) of
+    (Ready (RelationValue (PropertyRelation property True)), Ready value) -> Contexts.constrainProperty property value value
+    (Ready (RelationValue relation@(PropertyRelation _ False)), Ready value) -> outside node (Ready (RelationValue (Guards.unary Syntax.Unless relation))) (Ready value) (Ready value)
     (Ready (RelationValue (KindRelation ks)), Ready value) -> Contexts.constrainKinds ks value value
     (Ready (RelationValue relation@(Guarded _)), Ready value) -> lookupGuarded node relation value
     (Ready (RelationValue relation), Ready value)
@@ -113,6 +115,7 @@ unaryRaw node operator operand =
     Ready (RelationValue relation) | Guards.callBearing relation && operator /= Syntax.Converse ->
       pure (stopped node work "Undetermined domain of a call-bearing relation")
     Ready (RelationValue relation) -> case (operator, relation) of
+      (_, PropertyRelation _ _) -> pure (Ready (RelationValue (Guards.unary operator relation)))
       (_, KindRelation _) -> pure (Ready (RelationValue (Guards.unary operator relation)))
       (Syntax.If, Rules rules) -> pure (Ready (RelationValue (Values.fromRules [Pattern.rule x x | rule <- rules, let (x, _) = Pattern.sides rule])))
       (Syntax.Converse, Rules rules) -> pure (Ready (RelationValue (Values.fromRules [Pattern.rule y x | rule <- rules, let (x, y) = Pattern.sides rule])))
@@ -153,6 +156,7 @@ stopped node work reason = Pending work [StopDiagnostic (Syntax.location node) r
 -- Concrete lookup either fails or yields known-success values. Output-only
 -- variables are unrestricted but successful; never confuse them with residuals.
 lookupConcrete :: Monad m => Relation -> Value -> Evaluation m [Value]
+lookupConcrete (PropertyRelation property positive) input = pure [input | Values.propertyStatus property input == Just positive]
 lookupConcrete (KindRelation ks) input = pure [input | maybe False (`elem` ks) (Values.valueKind input)]
 lookupConcrete (TableRelation table) input = pure (Tables.outputs table input)
 lookupConcrete (Guarded _) _ = Runtime.constraintFailure "Guarded lookup must retain its context"
@@ -292,6 +296,15 @@ evaluateTemplate node term
 -- request to select one of the domain relation's outputs. Reuse conservative
 -- complement/exclusion solving so an unproved obligation stays suspended.
 membership :: Monad m => Syntax.Located a -> Alternative -> Alternative -> Alternative -> Evaluation m [Alternative]
+membership node input@(Pending (UnaryComputation Syntax.Converse (ValueOperand value)) _) domain@(Ready (RelationValue (PropertyRelation property True))) output = do
+  -- Converse exchanges right- and left-uniqueness. Retain the converse itself
+  -- as stopped work: knowing its property does not construct its associations.
+  constraints <- Contexts.constrainProperty (Values.dualProperty property) value (Tuple [])
+  concat <$> traverse (\constraint -> Contexts.withOperands [constraint,output] $ \operands -> case operands of
+    [_,result] -> pure [pending (OutsideComputation
+      (ValueOperand (RelationValue (Guards.unary Syntax.Unless (PropertyRelation property True))))
+      (Results.alternativeWork input) (Results.alternativeWork result)) [input,domain,result]]
+    _ -> Runtime.failure node "Invalid private converse-property arity") constraints
 membership node input domain output = do
   validateRelation node domain
   complements <- unaryAlternative node Syntax.Unless domain
@@ -316,6 +329,7 @@ outside node target input output = case (target,input,output) of
     resolved relation value result = case (equalityDomain relation,value) of
       (Just equalDomain,Tuple [a,b]) -> Contexts.constrain (not equalDomain) a b result
       _ -> case relation of
+        PropertyRelation property False -> Contexts.constrainProperty property value result
         KindRelation ks -> Contexts.constrainKinds [k | k <- Values.allKinds,k `notElem` ks] value result
         TableRelation (Table background rows) | Values.hasLogical value ->
           if background then concat <$> traverse (\key -> Contexts.constrain True value key result)

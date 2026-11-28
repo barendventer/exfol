@@ -1,0 +1,4 @@
+r = free where r in functions
+accept = {?x => [] where ?x = r}
+conflict = accept({0=>1;0=>2})
+main = true
