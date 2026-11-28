@@ -60,6 +60,7 @@ materialize variables term
 -- | Call-bearing relations cannot be treated as ordinary input-domain patterns:
 -- their output computation may fail. Opaque returned relation values are data.
 callBearing :: Relation -> Bool
+callBearing (KindRelation _) = False
 callBearing relation = any (\(GuardedRule a b gs) -> any Pattern.hasCalls (a:b:map snd gs)
   || any (callBearing . fst) gs) (rules relation)
 
@@ -88,6 +89,8 @@ unpack :: GuardedRule -> (Pattern.Term Value,Pattern.Term Value,[(Relation,Patte
 unpack (GuardedRule input output guards) = (input,output,guards)
 
 rules :: Relation -> [GuardedRule]
+rules (KindRelation ks) = [pack variable variable [(Values.kindDomain [k | k <- Values.allKinds,k `notElem` ks],variable)]]
+  where variable = Pattern.Variable 0
 rules (Guarded associations) = associations
 rules (Rules associations) = [pack input output [] | rule <- associations, let (input,output) = Pattern.sides rule]
 rules (TableRelation (Table True rows)) | Map.null rows = [pack (Pattern.Variable 0) (Pattern.Variable 0) []]
@@ -104,12 +107,21 @@ construct associations
       [Pattern.rule input output | association <- surviving, let (input,output,_) = unpack association]
   | otherwise = Guarded (Values.unique surviving)
   where
-    surviving = [pack (Values.normalizeTerm input) (Values.normalizeTerm output) [(r,Values.normalizeTerm x) | (r,x) <- guards] | association <- associations,
-      let (input,output,original) = unpack association,
+    surviving = [pack (Values.normalizeTerm input) (Values.normalizeTerm output) (Values.unique [(r,Values.normalizeTerm x) | (r,x) <- guards]) | association <- associations,
+      let (input,output,rawGuards) = unpack association,
+      let original = mergeKindGuards rawGuards,
       not (any Values.impossibleTerm (map Values.normalizeTerm (input:output:map snd original))),
       not (any (\(relation,argument) -> covers relation argument) original),
       let guards = [(relation,argument) | (relation,argument) <- original, outsideTerm relation argument /= Just True]]
     guardsOf association = let (_,_,guards) = unpack association in guards
+
+-- Domain exclusions of the same outer kind mask conjoin by set union.
+-- This also detects contradictory memberships without enumerating their values.
+mergeKindGuards :: [(Relation,Pattern.Term Value)] -> [(Relation,Pattern.Term Value)]
+mergeKindGuards guards = Values.unique (ordinary ++ [(Values.kindDomain ks,argument) | (argument,ks) <- Map.toAscList masks])
+  where
+    ordinary = [(relation,argument) | (relation,argument) <- guards,case relation of KindRelation _ -> False; _ -> True]
+    masks = Map.fromListWith (\a b -> Values.unique (a ++ b)) [(argument,ks) | (KindRelation ks,argument) <- guards]
 
 -- A successful syntactic match against rigid parameter markers establishes
 -- coverage for every assignment. Failed rigid matching does not disprove it.
@@ -147,6 +159,7 @@ ground (Pattern.Combine _ _ _) = Nothing
 -- closed symbolic relation values compare literally without interpreting them.
 -- A nested exclusion always refers to an older, smaller constructed value.
 outsideKnown :: Relation -> Value -> Maybe Bool
+outsideKnown (KindRelation ks) value = (`notElem` ks) <$> Values.valueKind value
 outsideKnown relation _ | callBearing relation = Nothing
 outsideKnown _ value | Values.hasLogical value = Nothing
 outsideKnown (TableRelation table) value = Just (null (Tables.outputs table value))
@@ -167,6 +180,8 @@ outsideKnown relation value
                         | otherwise = Nothing
 
 unary :: Syntax.Unary -> Relation -> Relation
+unary Syntax.Unless (KindRelation ks) = Values.kindDomain [k | k <- Values.allKinds,k `notElem` ks]
+unary _ relation@(KindRelation _) = relation
 unary Syntax.Unless relation = construct [pack variable variable [(relation,variable)]]
   where variable = Pattern.Variable 0
 unary operator relation = construct [case operator of
@@ -197,6 +212,7 @@ compose left right = do
 -- Failure to find a witness is unknown, never emptiness. The candidates do not
 -- replace binders in the stored association or become returned lookup results.
 existence :: Relation -> Maybe Bool
+existence (KindRelation ks) = Just (not (null ks))
 existence (TableRelation (Table background rows)) = Just (background || any (not . null) (Map.elems rows))
 existence relation@(Rules associations)
   | not (callBearing relation) = Just (not (null associations))
@@ -228,6 +244,7 @@ witnessedExistence relation associations
                 Nothing -> False) guards
             _ -> False
       in any works assignments
+    arities (KindRelation _) = []
     arities (TableRelation (Table _ rows)) = concatMap valueArities (Map.keys rows ++ concat (Map.elems rows))
     arities (Rules rs) = concat [termArities a ++ termArities b | r <- rs, let (a,b) = Pattern.sides r]
     arities (Guarded rs) = concat [concatMap termArities (a:b:map snd gs) ++ concatMap (arities . fst) gs | GuardedRule a b gs <- rs]
@@ -242,6 +259,7 @@ witnessedExistence relation associations
       ++ case target of
         Guarded associations' -> concat [instances nested | GuardedRule _ _ guards <- associations', (nested,_) <- guards]
         _ -> []
+    atoms (KindRelation _) = []
     atoms (TableRelation (Table _ rows)) = Map.keys rows ++ concat (Map.elems rows)
     atoms (Rules rs) = concat [termAtoms a ++ termAtoms b | r <- rs, let (a,b) = Pattern.sides r]
     atoms (Guarded rs) = concat [concatMap termAtoms (a:b:map snd gs) ++ concatMap (atoms . fst) gs | GuardedRule a b gs <- rs]
@@ -266,6 +284,7 @@ witnessValues term = case term of
   where
     invoke (RelationValue relation) argument
       | not (callBearing relation) && not (Values.hasLogical (RelationValue relation)) && not (Values.hasLogical argument) = case relation of
+          KindRelation ks -> Just [argument | maybe False (`elem` ks) (Values.valueKind argument)]
           TableRelation table -> Just (Tables.outputs table argument)
           _ -> concat <$> traverse (\(GuardedRule input output guards) ->
             case Pattern.match (Pattern.rule input (Pattern.Product (output:map snd guards))) (Values.groundTerm argument) of

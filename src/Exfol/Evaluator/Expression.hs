@@ -84,6 +84,7 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
   Syntax.Name parts -> resolve parts
   Syntax.Parameter name -> parameter (NamedParameter name)
   Syntax.Enclosing _ -> Runtime.failure node "An enclosing reference requires an enclosing association"
+  Syntax.KindDomain ks -> pure [Ready (RelationValue (Values.kindDomain ks))]
   Syntax.Free -> parameter (AnonymousParameter path)
   Syntax.TagLiteral text -> pure . Ready <$> Runtime.restoreTag node text
   Syntax.Let name initializer body -> do
@@ -154,13 +155,13 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
   Syntax.Unary operator operand -> do
     values <- evaluate 0 operand
     concat <$> traverse (\value -> Contexts.withOperands [value] $ \operands -> case operands of
-      [operandValue] -> Operations.validateRelation node operandValue >> fmap pure (Operations.unaryAlternative node operator operandValue)
+      [operandValue] -> Operations.validateRelation node operandValue >> Operations.unaryAlternative node operator operandValue
       _ -> Runtime.failure node "Internal operand arity mismatch") values
   Syntax.Binary operator left right -> do
     first <- evaluate 0 left
     second <- evaluate 1 right
     concat <$> traverse (\(f,g) -> Contexts.withOperands [f,g] $ \operands -> case operands of
-      [leftValue,rightValue] -> mapM_ (Operations.validateRelation node) operands >> fmap pure (Operations.binaryAlternative node operator leftValue rightValue)
+      [leftValue,rightValue] -> mapM_ (Operations.validateRelation node) operands >> Operations.binaryAlternative node operator leftValue rightValue
       _ -> Runtime.failure node "Internal operand arity mismatch") [(f, g) | f <- first, g <- second]
   where
     finish branches = do
@@ -283,7 +284,9 @@ buildAssociation node input output conditions = case Pattern.unifyWith compariso
       let unresolved = [(Guards.unary Syntax.Unless equality,Pattern.Product [a,b]) | (a,b) <- pending]
           specializedInput = Pattern.substitute bindings input
           specializedOutput = Pattern.substitute bindings output
-      pure [GuardedRule specializedInput specializedOutput (guards ++ unresolved)
+      let requirements = [(Values.kindDomain [k | k <- Values.allKinds,k /= Syntax.RelationKind],argument)
+            | argument <- Values.unique (concatMap primitiveOperands [specializedInput,specializedOutput])]
+      pure [GuardedRule specializedInput specializedOutput (guards ++ unresolved ++ requirements)
         | not (any Values.impossibleTerm (specializedInput : specializedOutput : map snd (guards ++ unresolved)))]
   where
     comparison = Values.matchingEquality
@@ -296,6 +299,16 @@ buildAssociation node input output conditions = case Pattern.unifyWith compariso
     guardOf _ = Runtime.failure node "outside requires a closed relation value as its first argument"
 
 
+
+-- Only computations in this association impose requirements here. A nested
+-- relation is data; its own associations carry their local/captured conditions.
+primitiveOperands :: Pattern.Term Value -> [Pattern.Term Value]
+primitiveOperands term = case term of
+  Pattern.Combine _ a b -> a:b:concatMap primitiveOperands [a,b]
+  Pattern.Invoke a b -> a:concatMap primitiveOperands [a,b]
+  Pattern.Product xs -> concatMap primitiveOperands xs
+  Pattern.Capture x -> map Pattern.capture (primitiveOperands x)
+  _ -> []
 
 conditionSides :: Syntax.Condition -> (Syntax.Located Syntax.Expression,Syntax.Located Syntax.Expression)
 conditionSides condition = case condition of

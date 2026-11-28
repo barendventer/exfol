@@ -32,7 +32,7 @@
     },
     {
       "name": "keyword.declaration.exfol",
-      "match": "\\b(?:empty|new|free|assert|let|in)\\b"
+      "match": "\\b(?:empty|new|free|kinds|assert|let|in)\\b"
     },
     {
       "name": "keyword.operator.word.exfol",

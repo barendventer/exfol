@@ -1,0 +1,1 @@
+x=free pick={0=>kinds [relation];0=>kinds [integer]} main=pick(0)(x)

@@ -3,6 +3,7 @@ module Main (main) where
 import qualified Data.List.NonEmpty as NonEmpty
 import qualified Exfol.Evaluator as E
 import qualified Exfol.Parser as Parser
+import qualified Exfol.Syntax as Syntax
 import qualified Test.Hspec as H
 
 checked :: Show e => Either e a -> IO a
@@ -98,7 +99,7 @@ main = H.hspec $ do
       work <- query env "builder(0)" >>= residual
       let ids = case E.residualContext (E.inspectResidual work) of
             E.UnrestrictedVariables ns -> ns
-            E.RefinedVariables ns _ _ -> ns
+            E.RefinedVariables ns _ _ _ -> ns
       length ids `H.shouldBe` 2
       a <- checked (Parser.parseExpression "first" "{0=>1}")
       b <- checked (Parser.parseExpression "second" "{1=>2}")
@@ -110,13 +111,13 @@ main = H.hspec $ do
       work <- query env "[builder(0),builder(0)]" >>= residual
       case E.residualContext (E.inspectResidual work) of
         E.UnrestrictedVariables ns -> length ns `H.shouldBe` 2
-        E.RefinedVariables ns _ _ -> length ns `H.shouldBe` 2
+        E.RefinedVariables ns _ _ _ -> length ns `H.shouldBe` 2
     H.it "preserves identity when an output-only operand is repeated" $ do
       env <- environment "builder={0=>?f then ?f}"
       work <- query env "builder(0)" >>= residual
       case E.residualContext (E.inspectResidual work) of
         E.UnrestrictedVariables ns -> length ns `H.shouldBe` 1
-        E.RefinedVariables ns _ _ -> length ns `H.shouldBe` 1
+        E.RefinedVariables ns _ _ _ -> length ns `H.shouldBe` 1
     H.it "preserves conjunction with a guarded output-only operand" $ do
       env <- environment "builder={?x=>?f then ?f where ?x!=0}"
       work <- query env "builder(1)" >>= residual
@@ -131,3 +132,59 @@ main = H.hspec $ do
       zero <- checked (Parser.parseExpression "refine" "0")
       rejected <- checked (E.resumeResidual work [(0,zero)])
       E.outcomeExistence rejected `H.shouldBe` E.CertainlyEmpty
+
+  H.describe "Propagated built-in kind constraints" $ do
+    H.it "returns a successful relation-restricted variable without inventing associations" $ do
+      env <- environment "x=free"
+      result <- query env "kinds [relation](x)"
+      E.outcomeExistence result `H.shouldBe` E.CertainlyNonempty
+      case E.inspectOutcome result of
+        E.ConstrainedResults [] values [] -> do
+          let view = E.inspectConstrained (NonEmpty.head values)
+          E.inspectValue (E.constrainedValue view) `H.shouldBe` E.LogicalVariable 0
+          map (\(value,ks) -> (E.inspectValue value,ks)) (E.constrainedKinds view)
+            `H.shouldBe` [(E.LogicalVariable 0,[Syntax.RelationKind])]
+        other -> H.expectationFailure (show other)
+    H.it "retains inferred target membership alongside a stopped lookup" $ do
+      env <- environment "x=free"
+      work <- query env "x(1)" >>= residual
+      case E.residualContext (E.inspectResidual work) of
+        E.RefinedVariables [0] [] [] [(value,[Syntax.RelationKind])] ->
+          E.inspectValue value `H.shouldBe` E.LogicalVariable 0
+        other -> H.expectationFailure (show other)
+    H.it "intersects masks through aliases and rejects incompatible kinds" $ do
+      env <- environment "x=free alias=x"
+      result <- query env "[kinds [relation](x),kinds [integer](alias)]"
+      E.outcomeExistence result `H.shouldBe` E.CertainlyEmpty
+    H.it "retains masks on source bindings and specializes them with equality" $
+      outputs "x=free r=kinds [relation](x) eq={[?a,?a]=>true} checked=eq([r,{0=>1}]) main=[r,x]"
+        `H.shouldReturn` ["[{ 0 => 1 }, { 0 => 1 }]"]
+    H.it "checks the finite boolean domain against retained disequalities" $ do
+      env <- environment "x=free"
+      result <- query env "(kinds [boolean](x) where x!=true,x!=false)"
+      E.outcomeExistence result `H.shouldBe` E.CertainlyEmpty
+    H.it "preserves a remaining boolean solution without choosing it" $ do
+      env <- environment "x=free"
+      result <- query env "(kinds [boolean](x) where x!=true)"
+      E.outcomeExistence result `H.shouldBe` E.CertainlyNonempty
+      rebuiltSource <- checked (E.renderSourceOutcome result)
+      rebuilt <- query env rebuiltSource
+      E.renderSourceOutcome rebuilt `H.shouldBe` Right rebuiltSource
+    H.it "supports the nonrelation complement as an ordinary domain relation" $
+      outputs "nonrelations=unless kinds [relation] assert empty nonrelations({}) main=nonrelations([1,2])"
+        `H.shouldReturn` ["[1, 2]"]
+    H.it "proves disjoint kind-domain composition empty" $
+      outputs "empty disjoint=kinds [integer] then kinds [text] assert disjoint=={} main=true"
+        `H.shouldReturn` ["true"]
+    H.it "keeps kinds correlated across independent alternatives" $ do
+      env <- environment "x=free pick={0=>kinds [relation];0=>kinds [integer]}"
+      result <- query env "pick(0)(x)"
+      case E.inspectOutcome result of
+        E.ConstrainedResults [] branches [] ->
+          map (map snd . E.constrainedKinds . E.inspectConstrained) (NonEmpty.toList branches)
+            `H.shouldMatchList` [[[Syntax.IntegerKind]],[[Syntax.RelationKind]]]
+        other -> H.expectationFailure (show other)
+    H.it "does not allocate tags as satisfiability witnesses" $ do
+      env <- environment "x=free"
+      result <- query env "kinds [tag](x)"
+      E.outcomeExistence result `H.shouldBe` E.CertainlyNonempty

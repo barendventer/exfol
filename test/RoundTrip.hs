@@ -57,6 +57,7 @@ examples =
   , Example "overlay-builder" False ["main([{1=>false},{1=>true;2=>true}])(1)","main([{}, {?x=>?x}])(2)"]
   , Example "apply-builder" False ["main([{0=>1},0])","main([{0=>{}},0])","main([[],0])"]
   , Example "map-builder" False ["main([{0=>1;0=>2},{1=>true;2=>false}])(0)","main([{0=>1},{}])(0)"]
+  , Example "kind-domains" False ["main(0)","main({})","main([])","(unless main)(0)","(converse main)({})"]
   , Example "capture-input" False ["main(5)(5)","main(5)(9)"]
   ]
 
@@ -64,7 +65,7 @@ main :: IO ()
 main = H.hspec $ do
   H.describe "Reusable inspection round-trip invariant" $ mapM_ roundTrip examples
   H.describe "Reusable joint solution spaces through CLI source" $
-    mapM_ solutionRoundTrip ["restricted-free","joint-free","alternatives-free","unrestricted-free","shared-captures","restricted-captures","correlated-captures","nested-shared-captures","relation-synthesis"]
+    mapM_ solutionRoundTrip ["kind-free","kind-alternatives","kind-captures","restricted-free","joint-free","alternatives-free","unrestricted-free","shared-captures","restricted-captures","correlated-captures","nested-shared-captures","relation-synthesis"]
   H.describe "Reusable stopped computations" $ mapM_ residualRoundTrip
     [ ("lookup", "x=free", "x(1)")
     , ("tuple-sharing", "x=free", "[x(1),x]")
@@ -73,6 +74,7 @@ main = H.hspec $ do
     , ("guarded-combination", "f={?x=>?a then ?b where ?x!=0}", "f(1)")
     , ("self-application", "f={?x=>?x(?x)}", "f(f)")
     , ("growing-self-application", "g={[?f,?x]=>?f([?f,[?x]])}", "g([g,0])")
+    , ("kind-constrained-call", "x=free r=kinds [relation](x)", "r(1)")
     , ("two-variables", "x=free y=free", "[x(y),x,y]")
     , ("unary", "x=free", "converse x")
     , ("binary", "x=free", "x then {1=>2}")
@@ -118,7 +120,7 @@ main = H.hspec $ do
     -- aliasing an existing session ID. Find its reconstructed root explicitly.
     let ids = case E.residualContext (E.inspectResidual restoredWork) of
           E.UnrestrictedVariables ns -> ns
-          E.RefinedVariables ns _ _ -> ns
+          E.RefinedVariables ns _ _ _ -> ns
     case ids of
       [identifier] -> do
         restoredResult <- checked (E.resumeResidual restoredWork [(identifier,identity)])
@@ -184,11 +186,12 @@ solutionRoundTrip name = H.it name $ do
     writeFile path ("main = " ++ once)
     cli ["source",path,"main"] `H.shouldReturn` (Exit.ExitSuccess,once,"")
     -- Concrete required uses distinguish the retained restrictions/correlations.
-    let ordinaryInputs = if name == "joint-free" then ["[1,1]","[1,2]","[0,1]"]
+    let ordinaryInputs = if name `elem` ["kind-free","kind-alternatives"] then ["{0=>1}","5","true","[]"]
+          else if name == "joint-free" then ["[1,1]","[1,2]","[0,1]"]
           else if name == "alternatives-free" then ["[1,10]","[2,20]","[1,20]"] else ["0","1","2"]
         probes = if name == "relation-synthesis"
           then ["main(\"A\")", "main(\"B\")", "main(\"C\")", "main(\"D\")", "main(\"E\")"]
-          else if name `elem` ["shared-captures","restricted-captures","correlated-captures","nested-shared-captures"]
+          else if name `elem` ["shared-captures","restricted-captures","correlated-captures","nested-shared-captures","kind-captures"]
           then ["{[1,1]=>true}([main(0),main(1)])", "{[1,2]=>true}([main(0),main(1)])", "{0=>true}(main(0))"]
           else ["{ " ++ input ++ " => true }(main)" | input <- ordinaryInputs]
     mapM_ (\query -> do

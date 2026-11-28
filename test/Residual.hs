@@ -68,8 +68,10 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
     case snd (parts result) of
       [pending] -> do
         let view = E.inspectResidual pending
-        E.residualContext view `Hspec.shouldBe` E.UnrestrictedVariables [0]
-        case E.residualComputation view of
+        case E.residualContext view of
+          E.RefinedVariables [0] [] [] [(subject,[Syntax.RelationKind])] -> E.inspectValue subject `Hspec.shouldBe` E.LogicalVariable 0
+          other -> Hspec.expectationFailure (show other)
+        case stripContext (E.residualComputation view) of
           E.LookupComputation (E.ValueOperand target) (E.ValueOperand input) -> do
             E.inspectValue target `Hspec.shouldBe` E.LogicalVariable 0
             E.renderValue input `Hspec.shouldBe` "1"
@@ -93,7 +95,7 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
     result <- success (outcome shared "[x(1), x]")
     E.outcomeExistence result `Hspec.shouldBe` E.ExistenceUndetermined
     case snd (parts result) of
-      [pending] -> case E.residualComputation (E.inspectResidual pending) of
+      [pending] -> case stripContext (E.residualComputation (E.inspectResidual pending)) of
         E.TupleComputation [E.LookupComputation _ _, E.ValueOperand input] ->
           E.inspectValue input `Hspec.shouldBe` E.LogicalVariable 0
         other -> Hspec.expectationFailure (show other)
@@ -103,8 +105,10 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
     case snd (parts result) of
       [pending] -> do
         let view = E.inspectResidual pending
-        E.residualContext view `Hspec.shouldBe` E.UnrestrictedVariables [0]
-        case E.residualComputation view of
+        case E.residualContext view of
+          E.RefinedVariables [0] [] [] [(subject,[Syntax.RelationKind])] -> E.inspectValue subject `Hspec.shouldBe` E.LogicalVariable 0
+          other -> Hspec.expectationFailure (show other)
+        case stripContext (E.residualComputation view) of
           E.TupleComputation [a, b] -> a `Hspec.shouldBe` b
           other -> Hspec.expectationFailure (show other)
       other -> Hspec.expectationFailure (show other)
@@ -115,7 +119,7 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
     result <- success (outcome shared "accept(x(1))")
     E.outcomeExistence result `Hspec.shouldBe` E.ExistenceUndetermined
     case snd (parts result) of
-      [pending] -> case E.residualComputation (E.inspectResidual pending) of
+      [pending] -> case stripContext (E.residualComputation (E.inspectResidual pending)) of
         E.LookupComputation _ (E.LookupComputation _ _) -> pure ()
         other -> Hspec.expectationFailure (show other)
       other -> Hspec.expectationFailure (show other)
@@ -171,7 +175,7 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
     case actual of
       Right (result, updated) -> do
         case snd (parts result) of
-          [pending] -> case E.residualComputation (E.inspectResidual pending) of
+          [pending] -> case stripContext (E.residualComputation (E.inspectResidual pending)) of
             E.TupleComputation [_, E.ValueOperand tag] ->
               E.renderValue tag `Hspec.shouldBe` "tag \"00000000-0000-0000-0000-000000000001\""
             other -> Hspec.expectationFailure (show other)
@@ -195,7 +199,9 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
     case evaluated of
       Right (result, updated) -> case snd (parts result) of
         [pending] -> do
-          E.residualContext (E.inspectResidual pending) `Hspec.shouldBe` E.UnrestrictedVariables [1]
+          case E.residualContext (E.inspectResidual pending) of
+            E.RefinedVariables [1] [] [] [(subject,[Syntax.RelationKind])] -> E.inspectValue subject `Hspec.shouldBe` E.LogicalVariable 1
+            other -> Hspec.expectationFailure (show other)
           next <- success (expression "seed(0)")
           let fromSnapshot = E.evaluateExpressionOutcome (E.residualEnvironment pending) next
               fromUpdated = E.evaluateExpressionOutcome updated next
@@ -297,3 +303,8 @@ main = Hspec.hspec $ Hspec.describe "Residual-result contract" $ do
     result <- success (outcome (shared ++ " f = { [?a, ?a] => 1; ?b => 2 }") "f([x, [x]])")
     map E.renderValue (fst (parts result)) `Hspec.shouldBe` ["2"]
     snd (parts result) `Hspec.shouldSatisfy` null
+
+-- Semantic restrictions are checked separately from the saved operation shape.
+stripContext :: E.ComputationView -> E.ComputationView
+stripContext (E.RefinedComputation _ _ _ child) = stripContext child
+stripContext work = work

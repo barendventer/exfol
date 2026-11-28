@@ -1,0 +1,4 @@
+x = free
+r = kinds [relation](x)
+eq = {[?a, ?a] => true}
+conflict = eq([r, 5])

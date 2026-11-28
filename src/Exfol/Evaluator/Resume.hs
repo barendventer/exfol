@@ -28,7 +28,7 @@ resume (Residual work environment diagnostics) assignments = do
     pure [(identifier,value) | value <- values]) assignments
   concat <$> traverse (\equations -> do
     branches <- Monad.foldM (\branches (identifier,value) ->
-      concat <$> traverse (Contexts.attachContext (Refinements (Map.singleton identifier value) [])) branches)
+      concat <$> traverse (Contexts.attachContext (Refinements (Map.singleton identifier value) [] [])) branches)
       [Pending work diagnostics] equations
     concat <$> traverse continue branches) (sequence choices)
   where
@@ -45,8 +45,8 @@ resume (Residual work environment diagnostics) assignments = do
     -- is returned as Pending; it is never fed back into this traversal.
     runWork computation = case computation of
       ValueOperand value -> pure [Ready value]
-      RefinedComputation bindings exclusions child ->
-        Contexts.withOperands [Contexts.makeResult (Tuple []) (Refinements (Map.fromList bindings) exclusions), Pending child []] $ \operands ->
+      RefinedComputation bindings exclusions kinds child ->
+        Contexts.withOperands [Contexts.makeResult (Tuple []) (Refinements (Map.fromList bindings) exclusions kinds), Pending child []] $ \operands ->
           case operands of
             [Ready _, Pending specialized _] -> runWork specialized
             _ -> pure [Pending computation diagnostics]
@@ -62,11 +62,11 @@ resume (Residual work environment diagnostics) assignments = do
         Nothing -> Pending (TupleComputation (map Results.alternativeWork operands)) (concatMap Results.alternativeDiagnostics operands)]
       UnaryComputation operator child -> combine [child] $ \operands -> case operands of
         [operand] | Operations.refutedRelation operand -> pure []
-                  | otherwise -> fmap pure (Operations.unaryAlternative node operator operand)
+                  | otherwise -> Operations.unaryAlternative node operator operand
         _ -> Runtime.failure node "Invalid private unary arity"
       BinaryComputation operator left right -> combine [left,right] $ \operands -> case operands of
         [first,second] | any Operations.refutedRelation operands -> pure []
-                       | otherwise -> fmap pure (Operations.binaryAlternative node operator first second)
+                       | otherwise -> Operations.binaryAlternative node operator first second
         _ -> Runtime.failure node "Invalid private binary arity"
     combine children action = do
       alternatives <- traverse runWork children

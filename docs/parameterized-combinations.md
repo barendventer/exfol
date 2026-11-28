@@ -81,18 +81,11 @@ on call-bearing relations remain undecided because an input-pattern match does n
 prove that the output computation succeeds. Broader call execution remains future
 work, requiring its own termination argument.
 
-## Operand-kind propagation (required, not yet implemented)
+## Operand-kind propagation
 
-Known nonrelation operands are refuted today. Unknown operands are still retained
-as computations without a positive relation-kind constraint. The next solver
-extension must retain that requirement in the branch's joint solution space,
-propagate it through aliases and captures, reject incompatible assignments, and
-reconstruct it as usable source. Merely knowing that an operand is some relation
-does not make its unknown composition or lookup a completed result.
-
-Use finite allowed sets of built-in value kinds. “Not a relation” is the set of
-nonrelation kinds; narrower ground-kind constraints use the same mechanism.
-Logical variables are holes over these categories, not another category.
-Function/injectivity requirements will be additional properties of relations,
-with converse exchanging them. Their negations must not be confused with
-nonrelation membership. Concrete constraint syntax remains to be settled.
+Relation membership is now retained in the branch's joint solution space and
+propagated through aliases, captures, required binding uses and reconstruction.
+Known nonrelations refute that branch. Unknown relations retain their allowed-kind
+mask alongside any stopped computation, without choosing associations or claiming
+completion. See [kind constraints](kind-constraints.md) for syntax, complements,
+finite Boolean exhaustion and the conservative witness boundary.

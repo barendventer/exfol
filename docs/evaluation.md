@@ -385,3 +385,8 @@ including nested capture and reconstructible construction snapshots. Parameteriz
 application and output mapping work within the documented call-free target
 boundary; nested call-bearing targets stay residual. Supplied known nonrelation
 operands refute template branches, while unknown operands remain symbolic.
+
+Built-in `kinds [...]` domains retain positive masks on symbolic variables.
+Primitive operand usage propagates these masks through joint contexts, aliases
+and captures. See [kind constraints](kind-constraints.md) for explicit syntax,
+reconstructible inspection, finite Boolean exhaustion and conservative tag solving.

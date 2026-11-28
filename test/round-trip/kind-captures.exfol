@@ -1,0 +1,1 @@
+x=free required=kinds [relation](x) main={0=>required;1=>required}

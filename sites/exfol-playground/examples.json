@@ -1,5 +1,20 @@
 [
   {
+    "id": "kind-constraints",
+    "title": "Relation-kind constraints",
+    "description": "Restrict free variables to relations without choosing their associations. Primitive usage propagates the same requirement.",
+    "source": "# Restrict a variable without specifying any of a relation's associations.\nrelations = kinds [relation]\nnonrelations = unless relations\nr = relations(free)\nalias = r\n\n# Explicit clauses and primitive usage retain the same kind requirement.\ns = free where outside(unless kinds [relation], s)\ncompose = {[?first, ?second] => ?first then ?second}\n\n# Inspect r for a successful constrained variable, or r(1) for stopped work.\n# Inspect compose([r, {1=>2}]) to see constraints alongside a suspension.\nassert empty relations(5)\nassert relations({}) == {}\nassert nonrelations([1, 2]) == [1, 2]\nempty disjoint = kinds [integer] then kinds [text]\nassert disjoint == {}\nmain = [relations({0 => 1}), nonrelations(5)]\n",
+    "queries": [
+      "r",
+      "s",
+      "r(1)",
+      "compose([r, {1=>2}])",
+      "kinds [integer](r)",
+      "nonrelations([1,2])",
+      "main"
+    ]
+  },
+  {
     "id": "residuals",
     "title": "Symbolic results & stopped work",
     "description": "A free output is a successful value. A lookup that depends on it may stop. The mixed query has a known result alongside unresolved work.",

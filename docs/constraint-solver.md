@@ -112,3 +112,10 @@ discharge. Remaining structural exclusions stay symbolic even when a finite
 witness establishes existence. `solutionBranches` reports each branch's proof
 status separately from its formula. See [domain exclusions](domain-exclusions.md)
 for the witness construction, termination argument, and finite/cofinite adapter.
+
+## Runtime kind-mask adapter
+
+The evaluator extends joint contexts with finite allowed built-in value-kind
+sets. Masks are intersected after structural equality solving and validated with
+retained disequalities; they do not change the generic kernel's opaque atom
+semantics. See [the algorithm and termination boundary](kind-constraints.md).

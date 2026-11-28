@@ -12,10 +12,10 @@ for(const example of examples) {
     assert.notEqual(result.kind, 'error', result.output);
   });
 }
-const source=examples[0].source;
+const source=examples.find(example => example.id === 'residuals').source;
 test('unrestricted output is complete and successful',()=>{const r=inspect(source,'x');assert.equal(r.kind,'complete');assert.equal(r.existence,'certainly nonempty');assert.match(r.values[0].display,/\?v0/);});
 test('out-of-domain lookup proves failure',()=>{const r=inspect(source,'accept(2)');assert.equal(r.kind,'failure');assert.equal(r.existence,'certainly empty');assert.deepEqual(r.values,[]);});
-test('unknown target retains residual and scope',()=>{const r=inspect(source,'x(1)');assert.equal(r.kind,'incomplete');assert.equal(r.existence,'undetermined');assert.equal(r.values.length,0);assert.match(r.residuals[0].context,/Unrestricted: \?v0/);});
+test('unknown target retains residual and scope',()=>{const r=inspect(source,'x(1)');assert.equal(r.kind,'incomplete');assert.equal(r.existence,'undetermined');assert.equal(r.values.length,0);assert.match(r.residuals[0].context,/\?v0.*RelationKind/);});
 test('mixed branches preserve unconditional and constrained success',()=>{const r=inspect(source,'accept(choices(0))');assert.equal(r.kind,'constrained');assert.equal(r.existence,'certainly nonempty');assert.equal(r.values[0].display,'true');assert.equal(r.constrained.length,1);assert.equal(r.residuals.length,0);});
 test('empty relation is a successful value',()=>{const r=inspect('','{}');assert.equal(r.kind,'complete');assert.equal(r.values[0].display,'{}');});
 test('false is a successful value',()=>{const r=inspect('','false');assert.equal(r.kind,'complete');assert.equal(r.values[0].display,'false');});
@@ -364,7 +364,7 @@ test('curried composition preserves lexical operand captures',()=>{
 test('undetermined output-only combination retains scope in reusable source',()=>{
   const original=inspect('builder={0=>?f then ?g}','builder(0)');
   assert.equal(original.kind,'incomplete');
-  assert.match(original.residuals[0].context,/Unrestricted:/);
+  assert.match(original.residuals[0].context,/RelationKind/);
   const first=inspect('',original.source);
   assert.equal(first.kind,'incomplete');
   assert.equal(inspect('',first.source).source,first.source);
@@ -396,4 +396,18 @@ test('bounded application supports mapping outputs',()=>{
   const result=inspect('mapOutputs={[?f,?g]=>{?x=>?g(?f(?x))}} mapped=mapOutputs([{0=>1;0=>2},{1=>true;2=>false}])','mapped(0)');
   assert.equal(result.kind,'complete');
   assert.deepEqual(result.values.map(value=>value.display),['false','true']);
+});
+
+test('relation-kind membership stays symbolic and reconstructible',()=>{
+  const result=inspect('x=free','kinds [relation](x)');
+  assert.equal(result.kind,'constrained');
+  assert.equal(result.constrained.length,1);
+  assert.match(result.constrained[0].constraints,/RelationKind/);
+  const first=inspect('',result.source);
+  assert.equal(first.kind,'constrained');
+  assert.equal(inspect('',first.source).source,first.source);
+});
+test('incompatible kind requirements refute the shared variable',()=>{
+  const result=inspect('x=free','[kinds [relation](x),kinds [integer](x)]');
+  assert.equal(result.kind,'failure');
 });

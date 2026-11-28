@@ -571,3 +571,14 @@ See [reusable stopped computations](residual-source.md): a refusal must expose
 ordinary reconstructible source with saved operands, scope, constraints and
 resolved effects. Single residuals and per-alternative output are implemented;
 a single expression combining mixed completed/stopped alternatives remains open.
+
+## Built-in kind domains
+
+`kinds [relation]` is an identity restriction accepting only relation values.
+Other names are `boolean`, `integer`, `text`, `tag` and `tuple`; lists denote
+allowed sets. Applying such a domain to a free variable retains a constraint,
+without selecting a value. `unless kinds [relation]` accepts nonrelations.
+Use `where outside(unless kinds [relation], r)` for an explicit attached clause.
+Primitive usage infers the same restrictions on unknown operands. See
+[kind constraints](kind-constraints.md) and the
+[executable example](../examples/kind-constraints.exfol).

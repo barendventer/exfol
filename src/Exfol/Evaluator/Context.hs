@@ -4,7 +4,7 @@
 -- Solved contexts preserve complete joint alternatives; witnesses never replace
 -- roots. This layer specializes data but never executes or retries source work.
 module Exfol.Evaluator.Context
-  ( noRefinements, constrain, solveRule, excludeKeys, attachContext
+  ( noRefinements, constrainKinds, constrain, solveRule, excludeKeys, attachContext
   , withOperands, projectLocals, dischargeAmbient, makeResult ) where
 
 import Exfol.Evaluator.Types
@@ -21,7 +21,7 @@ import qualified Data.Maybe as Maybe
 import qualified Exfol.Evaluator.Table as Tables
 
 noRefinements :: Refinements
-noRefinements = Refinements Map.empty []
+noRefinements = Refinements Map.empty [] []
 
 -- | One finite equation or disequality, preserving the entire symbolic output.
 -- Uses the existing occurs-checked solver; undecided atom comparisons stay pending.
@@ -102,7 +102,7 @@ excludeKeys keys input = do
   solved <- solveContext ids bundle
   case solved of
     Just branches -> pure [makeResult value context | ([value],context) <- branches]
-    Nothing -> pure [pendingContext (Context [] [(input,key) | key <- keys]) (ValueOperand input) []]
+    Nothing -> pure [pendingContext (Context [] [(input,key) | key <- keys] []) (ValueOperand input) []]
 
 -- Tuples and session variables stay structural. Relation values with captures
 -- remain opaque to this first-order solver; the decoded capture dependency check
@@ -142,7 +142,7 @@ solveContext callerIds context =
           bindings = Map.fromList [(original, specialized) | (original,term) <- zip callerIds callers,
             let specialized = value term, specialized /= Logical original]
       pure $ if acyclic bindings
-        then Just (map value values, Refinements bindings (Values.unique [(value x,value y) | (x,y) <- exclusions]))
+        then Just (map value values, Refinements bindings (Values.unique [(value x,value y) | (x,y) <- exclusions]) [])
         else Nothing
     decode _ = Runtime.constraintFailure "Invalid private solved-context root layout"
     disequality (Constraint.DisequalityView x y) = Just (x,y)
@@ -153,21 +153,21 @@ solveContext callerIds context =
       Constraint.TupleView xs -> concatMap variables xs
 
 makeResult :: Value -> Refinements -> Alternative
-makeResult value context@(Refinements bindings exclusions)
-  | Map.null bindings && null exclusions = Ready value
+makeResult value context@(Refinements bindings exclusions kinds)
+  | Map.null bindings && null exclusions && null kinds = Ready value
   | otherwise = Constrained value context
 
 asContext :: Refinements -> Context
-asContext (Refinements bindings exclusions) = Context (Map.toAscList bindings) exclusions
+asContext (Refinements bindings exclusions kinds) = Context (Map.toAscList bindings) exclusions kinds
 
 contextOf :: Alternative -> Context
 contextOf (Constrained _ context) = asContext context
-contextOf (Pending (RefinedComputation bindings exclusions _) _) = Context bindings exclusions
-contextOf _ = Context [] []
+contextOf (Pending (RefinedComputation bindings exclusions kinds _) _) = Context bindings exclusions kinds
+contextOf _ = Context [] [] []
 
 pendingContext :: Context -> ComputationView -> [StopDiagnostic] -> Alternative
-pendingContext (Context [] []) work diagnostics = Pending work diagnostics
-pendingContext (Context bindings exclusions) work diagnostics = Pending (RefinedComputation bindings exclusions work) diagnostics
+pendingContext (Context [] [] []) work diagnostics = Pending work diagnostics
+pendingContext (Context bindings exclusions kinds) work diagnostics = Pending (RefinedComputation bindings exclusions kinds work) diagnostics
 
 -- | The structural solver sees relation captures as opaque data. Its decoded
 -- substitutions must also pass an occurs check through those captures. A finite
@@ -180,10 +180,11 @@ acyclic bindings = all (visit []) (Map.keys bindings)
 
 -- Solved substitutions have passed both the structural and capture occurs checks.
 refineValue :: Refinements -> Value -> Value
-refineValue context@(Refinements bindings _) value = case value of
+refineValue context@(Refinements bindings _ _) value = case value of
   Logical n -> maybe value (refineValue context) (Map.lookup n bindings)
   Tuple xs -> Tuple (map (refineValue context) xs)
   RelationValue relation -> RelationValue $ case relation of
+    KindRelation ks -> Values.kindDomain ks
     TableRelation (Table background rows) -> tableToRelation background rows
     Rules rows -> Values.fromRules [Pattern.rule (term a) (term b) | row <- rows,let (a,b) = Pattern.sides row]
     Guarded rows -> Guards.construct [GuardedRule (term a) (term b) [(nested r,term x) | (r,x) <- gs] | GuardedRule a b gs <- rows]
@@ -196,7 +197,7 @@ refineValue context@(Refinements bindings _) value = case value of
 
 refineWork :: Refinements -> ComputationView -> ComputationView
 refineWork context work = case work of
-  RefinedComputation _ _ child -> refineWork context child
+  RefinedComputation _ _ _ child -> refineWork context child
   ValueOperand value -> ValueOperand (refineValue context value)
   OutsideComputation target input output -> OutsideComputation (refineWork context target) (refineWork context input) (refineWork context output)
   LookupComputation target input -> LookupComputation (refineWork context target) (refineWork context input)
@@ -208,20 +209,29 @@ refineWork context work = case work of
 -- Branches never update the environment or another alternative's constraints.
 mergeContexts :: Monad m => [Context] -> Evaluation m (Either Context [Refinements])
 mergeContexts contexts
-  | null equations && null exclusions = pure (Right [noRefinements])
+  | null equations && null exclusions && null kinds = pure (Right [noRefinements])
   | otherwise = do
       result <- solveContext ids bundle
       case result of
         Just branches -> do
-          if null branches then Runtime.recordElimination
-            (RefinedComputation (concat [bindings | Context bindings _ <- contexts]) exclusions (ValueOperand (Tuple [])))
-            "Joint refinements have no compatible assignment" else pure ()
-          pure (Right [context | (_,context) <- branches])
-        Nothing -> pure (Left (Context (concat [bindings | Context bindings _ <- contexts]) exclusions))
+          let checked = [answer | (_,context) <- branches, Just answer <- [normalizeKinds context kinds]]
+              proved = [context | (Just True,context) <- checked]
+              unknown = [context | (Nothing,context) <- checked]
+          if not (null unknown) then pure (Left combined)
+          else do
+            if null proved then Runtime.recordElimination
+              (RefinedComputation bindings exclusions kinds (ValueOperand (Tuple [])))
+              "Joint refinements have no compatible assignment" else pure ()
+            pure (Right proved)
+        Nothing -> pure (Left combined)
   where
-    equations = [(Logical n,value) | Context bindings _ <- contexts, (n,value) <- bindings]
-    exclusions = concat [pairs | Context _ pairs <- contexts]
-    ids = Results.workVariables (TupleComputation [ValueOperand value | (a,b) <- equations ++ exclusions, value <- [a,b]])
+    bindings = concat [bs | Context bs _ _ <- contexts]
+    equations = [(Logical n,value) | (n,value) <- bindings]
+    exclusions = concat [pairs | Context _ pairs _ <- contexts]
+    kinds = concat [ks | Context _ _ ks <- contexts]
+    combined = Context bindings exclusions kinds
+    ids = Results.workVariables (TupleComputation ([ValueOperand value | (a,b) <- equations ++ exclusions, value <- [a,b]]
+      ++ [ValueOperand value | (value,_) <- kinds]))
     bundle = Constraint.build $ do
       variables <- traverse (const Constraint.fresh) ids
       let names = Map.fromList (zip ids variables)
@@ -229,6 +239,53 @@ mergeContexts contexts
       pure ([Constraint.tuple (map Constraint.parameter variables), Constraint.tuple []],
         Constraint.allOf ([Constraint.equal (term a) (term b) | (a,b) <- equations]
           ++ [Constraint.different (term a) (term b) | (a,b) <- exclusions]))
+
+-- | Restrict an outer constructor without choosing any payload or association.
+-- The context merger intersects masks after scoped equality substitution.
+constrainKinds :: Monad m => [Syntax.ValueKind] -> Value -> Value -> Evaluation m [Alternative]
+constrainKinds ks value output = attachContext (Refinements Map.empty [] [(value,Values.unique ks)]) (Ready output)
+
+-- Finite mask intersection plus bounded witness validation. Witnesses prove
+-- existence only and are never substituted into the symbolic solution space.
+-- Boolean-only masks have a complete finite enumeration; other masks may remain
+-- undecided if the finite candidate search does not establish a witness.
+normalizeKinds :: Refinements -> [(Value,[Syntax.ValueKind])] -> Maybe (Maybe Bool,Refinements)
+normalizeKinds context [] = Just (Just True,context)
+normalizeKinds context@(Refinements bindings exclusions _) restrictions = do
+  masks <- foldl combine (Just Map.empty) restrictions
+  let retained = [(Logical n,ks) | (n,ks) <- Map.toAscList masks,ks /= Values.allKinds]
+      result = Refinements bindings exclusions retained
+      ids = Values.unique (Map.keys masks ++ concat [Values.logicalIds a ++ Values.logicalIds b | (a,b) <- exclusions])
+      -- Every candidate is constructed data. No source effect, evaluator call,
+      -- or fresh nominal symbol is performed during this proof search.
+      count = 1 + length ids + sum [size a + size b | (a,b) <- exclusions]
+      choices n = concatMap (candidates count) (Map.findWithDefault Values.allKinds n masks)
+      assignments = sequence [map ((,) n) (choices n) | n <- ids]
+      decisions = [map (\(a,b) -> Values.matchingEquality (refineValue witness a) (refineValue witness b)) exclusions
+        | assignment <- assignments, let witness = Refinements (Map.fromList assignment) [] []]
+      witnessed = null exclusions || any (all (== Pattern.DifferentAtoms)) decisions
+      finite = all (== [Syntax.BooleanKind]) [Map.findWithDefault Values.allKinds n masks | n <- ids]
+      refuted = finite && all (elem Pattern.EqualAtoms) decisions
+  pure (if witnessed then Just True else if refuted then Just False else Nothing,result)
+  where
+    combine accumulated (value,ks) = do
+      masks <- accumulated
+      case refineValue context value of
+        Logical n -> let allowed = [k | k <- Values.unique ks,k `elem` Map.findWithDefault Values.allKinds n masks]
+                     in if null allowed then Nothing else Just (Map.insert n allowed masks)
+        known -> if maybe False (`elem` ks) (Values.valueKind known) then Just masks else Nothing
+    size value = 1 + case value of
+      Tuple xs -> sum (map size xs)
+      _ -> 0
+    candidates count kind = case kind of
+      Syntax.BooleanKind -> [Boolean False,Boolean True]
+      Syntax.IntegerKind -> [Integer n | n <- [0..toInteger count]]
+      Syntax.TextKind -> [Text (replicate n 'x') | n <- [0..count]]
+      Syntax.TupleKind -> [Tuple (replicate n (Tuple [])) | n <- [0..count]]
+      Syntax.RelationKind -> [RelationValue (Values.fromRules [Pattern.rule (Pattern.Atom (Integer n)) (Pattern.Atom (Integer n))]) | n <- [0..toInteger count]]
+      -- Tag-only existence without exclusions is immediate. For disequalities,
+      -- absent supplied tag witnesses, remain conservative rather than allocate.
+      Syntax.TagKind -> []
 
 attachContext :: Monad m => Refinements -> Alternative -> Evaluation m [Alternative]
 attachContext incoming branch = do
@@ -267,12 +324,12 @@ withOperands operands action = do
 -- already specialize roots, so their defining equations can be existentially
 -- hidden. Retain disequalities (and stopped work) rather than guess a projection.
 projectLocals :: [Int] -> Alternative -> Alternative
-projectLocals locals (Constrained value (Refinements bindings exclusions)) =
-  makeResult value (Refinements (foldr Map.delete bindings locals) exclusions)
+projectLocals locals (Constrained value (Refinements bindings exclusions kinds)) =
+  makeResult value (Refinements (foldr Map.delete bindings locals) exclusions kinds)
 projectLocals _ branch = branch
 
 dischargeAmbient :: [Refinements] -> Alternative -> Alternative
-dischargeAmbient contexts branch@(Constrained value context@(Refinements _ exclusions))
-  | context `elem` contexts && (null exclusions || not (Values.hasLogical value)) = Ready value
+dischargeAmbient contexts branch@(Constrained value context@(Refinements _ exclusions kinds))
+  | context `elem` contexts && ((null exclusions && null kinds) || not (Values.hasLogical value)) = Ready value
   | otherwise = branch
 dischargeAmbient _ branch = branch

@@ -5,8 +5,13 @@
 -- Derived equality here is syntax equality, not extensional/alpha equality.
 module Exfol.Syntax
   ( Position (..), Span (..), Located (..), Program (..)
-  , Declaration (..), Expression (..), Association (..), Condition (..), Unary (..), Binary (..)
+  , Declaration (..), Expression (..), Association (..), Condition (..), ValueKind (..), Unary (..), Binary (..)
   ) where
+
+-- | Closed runtime value categories. Variables range over these categories;
+-- they are not an additional kind. Enum order defines canonical kind-set source.
+data ValueKind = BooleanKind | IntegerKind | TextKind | TagKind | TupleKind | RelationKind
+  deriving (Eq, Ord, Enum, Bounded, Show)
 
 -- | One-based source line and column.
 data Position where
@@ -47,6 +52,7 @@ data Expression where
   -- | Resolve a structural expression in the enclosing association scope.
   Enclosing :: Located Expression -> Expression
   -- | Anonymous logical variable; each occurrence is independent.
+  KindDomain :: [ValueKind] -> Expression
   Free :: Expression
   -- | Restore an existing nominal identity, without allocating a new one.
   TagLiteral :: String -> Expression

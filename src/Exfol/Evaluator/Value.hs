@@ -7,7 +7,7 @@ module Exfol.Evaluator.Value
   ( inspectValue, renderConstrainedValue, renderContextValue, equalRepresentations
   , matchingEquality, equalResultSets, applyEqualityPolicy, compareValues, compareResults
   , groundTerm, asTable, hasLogical, hasSymbolicRelation
-  , asRules, fromRules, impossibleTerm, normalizeTerm, unique, empty, inspectTerm
+  , valueKind, kindDomain, kindSource, allKinds, asRules, fromRules, impossibleTerm, normalizeTerm, unique, empty, inspectTerm
   , identity, renderValue, renderWithVariables, logicalIds, renderError ) where
 
 import Exfol.Evaluator.Types
@@ -42,6 +42,7 @@ inspectValue value = case value of
   Tag uuid -> TagValue uuid
   Tuple elements -> TupleValues elements
   Logical identifier -> LogicalVariable identifier
+  RelationValue (KindRelation ks) -> KindDomainValue ks
   RelationValue (Guarded rules) -> GuardedRules
     [(inspectTerm input, inspectTerm output, [(RelationValue relation,inspectTerm term) | (relation,term) <- guards])
     | GuardedRule input output guards <- rules]
@@ -172,6 +173,7 @@ asTable :: Relation -> Maybe Table
 asTable (TableRelation table) = Just table
 asTable (Rules _) = Nothing
 asTable (Guarded _) = Nothing
+asTable (KindRelation _) = Nothing
 
 -- | Session variables inside captures count; association-local binders do not.
 hasLogical :: Value -> Bool
@@ -197,6 +199,7 @@ hasSymbolicRelation _ = False
 -- Convert the exact table fragment when no negative exceptions are necessary.
 asRules :: Relation -> Maybe [Pattern.Rule Value]
 asRules (Guarded _) = Nothing
+asRules (KindRelation _) = Nothing
 asRules (Rules rules) = Just rules
 asRules (TableRelation (Table diagonal table))
   | not diagonal = Just [Pattern.rule (groundTerm x) (groundTerm y) | (x, ys) <- Map.toList table, y <- ys]
@@ -257,7 +260,7 @@ normalizeTerm term = case term of
   Pattern.Nested rows -> Pattern.Nested (unique [Pattern.scoped x y guards
     | row <- rows, let (a,b,gs) = Pattern.scopedSides row,
       let x = normalizeTerm a, let y = normalizeTerm b,
-      let guards = [(r,normalizeTerm argument) | (r,argument) <- gs],
+      let guards = unique [(r,normalizeTerm argument) | (r,argument) <- gs],
       not (any impossibleTerm (x:y:map snd guards))])
   _ -> term
 
@@ -277,6 +280,43 @@ renderTerm names depth term = case term of
 
 unique :: Ord a => [a] -> [a]
 unique = Set.toAscList . Set.fromList
+
+-- | A finite mask over outer value constructors. Tuple payloads and relation
+-- associations are unrestricted; logical variables deliberately have no kind.
+valueKind :: Value -> Maybe Syntax.ValueKind
+valueKind value = case value of
+  Boolean _ -> Just Syntax.BooleanKind
+  Integer _ -> Just Syntax.IntegerKind
+  Text _ -> Just Syntax.TextKind
+  Tag _ -> Just Syntax.TagKind
+  Tuple _ -> Just Syntax.TupleKind
+  RelationValue _ -> Just Syntax.RelationKind
+  Logical _ -> Nothing
+
+allKinds :: [Syntax.ValueKind]
+allKinds = [minBound .. maxBound]
+
+-- | Construct a canonical first-class domain restriction.
+--
+-- >>> renderValue (RelationValue (kindDomain [Syntax.RelationKind, Syntax.RelationKind]))
+-- "kinds [relation]"
+-- >>> renderValue (RelationValue (kindDomain []))
+-- "{}"
+kindDomain :: [Syntax.ValueKind] -> Relation
+kindDomain ks | null canonical = empty
+              | canonical == allKinds = identity
+              | otherwise = KindRelation canonical
+  where canonical = unique ks
+
+kindSource :: [Syntax.ValueKind] -> String
+kindSource ks = "kinds [" ++ List.intercalate ", " (map name (unique ks)) ++ "]"
+  where
+    name Syntax.BooleanKind = "boolean"
+    name Syntax.IntegerKind = "integer"
+    name Syntax.TextKind = "text"
+    name Syntax.TagKind = "tag"
+    name Syntax.TupleKind = "tuple"
+    name Syntax.RelationKind = "relation"
 
 empty :: Relation
 empty = TableRelation Tables.empty
@@ -302,6 +342,7 @@ renderValueAt names depth value = case value of
   Tag (Core.TagId uuid) -> "tag \"" ++ UUID.toString uuid ++ "\""
   Tuple elements -> "[" ++ List.intercalate ", " (map (renderValueAt names depth) elements) ++ "]"
   Logical identifier -> if depth == 0 then names identifier else "^(" ++ names identifier ++ ")"
+  RelationValue (KindRelation ks) -> kindSource ks
   RelationValue (Guarded rules) -> "{ " ++ List.intercalate "; "
     [renderTerm names depth input ++ " => " ++ renderTerm names depth output ++ (if null guards then "" else " where " ++ List.intercalate ", "
       ["outside(" ++ renderValueAt names (depth+1) (RelationValue relation) ++ ", " ++ renderTerm names depth argument ++ ")" | (relation,argument) <- guards])

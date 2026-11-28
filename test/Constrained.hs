@@ -26,7 +26,7 @@ conditional :: E.EvaluationOutcome -> [(String,[(Int,String)])]
 conditional result = case E.inspectOutcome result of
   E.ConstrainedResults _ values _ ->
     [(E.renderValue value,[(n,E.renderValue restriction) | (n,restriction) <- bindings])
-      | item <- NonEmpty.toList values, let E.ConstrainedView value bindings _ = E.inspectConstrained item]
+      | item <- NonEmpty.toList values, let E.ConstrainedView value bindings _ _ = E.inspectConstrained item]
   _ -> []
 
 main :: IO ()
@@ -86,7 +86,7 @@ main = H.hspec $ H.describe "Constrained lookup and composition" $ do
     E.outcomeExistence result `H.shouldBe` E.ExistenceUndetermined
     case E.inspectOutcome result of
       E.IncompleteResults [] residuals -> case E.residualContext (E.inspectResidual (NonEmpty.head residuals)) of
-        E.RefinedVariables _ bindings _ -> [(n,E.renderValue value) | (n,value) <- bindings] `H.shouldBe` [(0,"5")]
+        E.RefinedVariables _ bindings _ _ -> [(n,E.renderValue value) | (n,value) <- bindings] `H.shouldBe` [(0,"5")]
         other -> H.expectationFailure (show other)
       other -> H.expectationFailure (show other)
   H.it "does not mutate the lexical environment when refining an inspection" $ do

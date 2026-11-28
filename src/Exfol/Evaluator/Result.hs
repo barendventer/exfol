@@ -19,7 +19,7 @@ import qualified Exfol.Syntax as Syntax
 
 -- | Read the complete value and joint restrictions of one successful branch.
 inspectConstrained :: ConstrainedResult -> ConstrainedView
-inspectConstrained (ConstrainedResult value (Refinements bindings exclusions)) = ConstrainedView value (Map.toAscList bindings) exclusions
+inspectConstrained (ConstrainedResult value (Refinements bindings exclusions kinds)) = ConstrainedView value (Map.toAscList bindings) exclusions kinds
 
 -- | Classify the stored alternatives without retrying or solving any work.
 inspectOutcome :: EvaluationOutcome -> OutcomeView
@@ -43,7 +43,7 @@ outcomeExistence (EvaluationOutcome values constrained residuals _)
 inspectResidual :: Residual -> ResidualView
 inspectResidual (Residual work _ diagnostics) =
   ResidualView work (case work of
-    RefinedComputation bindings exclusions _ -> RefinedVariables (workVariables work) bindings exclusions
+    RefinedComputation bindings exclusions kinds _ -> RefinedVariables (workVariables work) bindings exclusions kinds
     _ -> UnrestrictedVariables (workVariables work)) diagnostics
 
 -- | The original lexical bindings and latest UUID/logical allocation context.
@@ -100,8 +100,8 @@ workVariables :: ComputationView -> [Int]
 workVariables = Values.unique . walk
   where
     walk work = case work of
-      RefinedComputation bindings exclusions child -> map fst bindings ++ concatMap (valueVariables . snd) bindings
-        ++ concat [valueVariables x ++ valueVariables y | (x,y) <- exclusions] ++ walk child
+      RefinedComputation bindings exclusions kinds child -> map fst bindings ++ concatMap (valueVariables . snd) bindings
+        ++ concat [valueVariables x ++ valueVariables y | (x,y) <- exclusions] ++ concatMap (valueVariables . fst) kinds ++ walk child
       ValueOperand value -> valueVariables value
       OutsideComputation target input output -> walk target ++ walk input ++ walk output
       LookupComputation target input -> walk target ++ walk input
@@ -121,10 +121,10 @@ renderSourceOutcome (EvaluationOutcome values constrained residuals _)
   | not (null residuals) = Left "Several result alternatives require separate reusable expressions; use renderSourceBranches"
   | otherwise = Right (foldr (\n body -> "let s" ++ show (names Map.! n) ++ " = free in " ++ body) constructed ids)
   where
-    alternatives = [ConstrainedResult value (Refinements Map.empty []) | value <- values] ++ constrained
-    referenced (ConstrainedResult value (Refinements bindings exclusions)) =
+    alternatives = [ConstrainedResult value (Refinements Map.empty [] []) | value <- values] ++ constrained
+    referenced (ConstrainedResult value (Refinements bindings exclusions kinds)) =
       Values.logicalIds value ++ Map.keys bindings ++ concatMap Values.logicalIds (Map.elems bindings)
-        ++ concat [Values.logicalIds a ++ Values.logicalIds b | (a,b) <- exclusions]
+        ++ concat [Values.logicalIds a ++ Values.logicalIds b | (a,b) <- exclusions] ++ concatMap (Values.logicalIds . fst) kinds
     ids = List.nub (concatMap referenced alternatives)
     names = Map.fromList (zip ids [0 :: Int ..])
     variableName n = "?s" ++ show (names Map.! n)
@@ -132,13 +132,14 @@ renderSourceOutcome (EvaluationOutcome values constrained residuals _)
     input = "[" ++ List.intercalate ", " (map variableName ids) ++ "]"
     argument = "[" ++ List.intercalate ", " ["s" ++ show (names Map.! n) | n <- ids] ++ "]"
     constructed = "({ " ++ List.intercalate "; " (Values.unique (map row alternatives)) ++ " })(" ++ argument ++ ")"
-    row (ConstrainedResult value (Refinements bindings exclusions)) =
+    row (ConstrainedResult value (Refinements bindings exclusions kinds)) =
       let equation n x
             | Values.hasLogical x && Values.hasSymbolicRelation x =
                 "outside(unless {[?equal, ?equal] => []}, [" ++ variableName n ++ ", " ++ showValue x ++ "])"
             | otherwise = variableName n ++ " = " ++ showValue x
           clauses = [equation n x | (n,x) <- Map.toAscList bindings]
             ++ [showValue a ++ " != " ++ showValue b | (a,b) <- exclusions]
+            ++ ["outside(unless " ++ Values.kindSource ks ++ ", " ++ showValue subject ++ ")" | (subject,ks) <- kinds]
       in input ++ " => " ++ showValue value ++ if null clauses then "" else " where " ++ List.intercalate ", " clauses
 
 -- | Reusable expressions for every branch. An interrupted branch is emitted as
@@ -181,10 +182,11 @@ renderResidualSource (Residual work _ _) =
       TupleComputation xs -> "[" ++ List.intercalate ", " (map renderWork xs) ++ "]"
       UnaryComputation operator x -> unaryName operator ++ " (" ++ renderWork x ++ ")"
       BinaryComputation operator a b -> "(" ++ renderWork a ++ ") " ++ binaryName operator ++ " (" ++ renderWork b ++ ")"
-      RefinedComputation bindings exclusions child ->
+      RefinedComputation bindings exclusions kinds child ->
         "(" ++ renderWork child ++ " where " ++ List.intercalate ", "
           ([equation n x | (n,x) <- bindings]
-            ++ ["outside(({ [?p0, ?p0] => [] }), ([" ++ operand a ++ ", " ++ operand b ++ "]))" | (a,b) <- exclusions]) ++ ")"
+            ++ ["outside(({ [?p0, ?p0] => [] }), ([" ++ operand a ++ ", " ++ operand b ++ "]))" | (a,b) <- exclusions]
+            ++ ["outside(unless " ++ Values.kindSource ks ++ ", " ++ operand subject ++ ")" | (subject,ks) <- kinds]) ++ ")"
       OutsideComputation target argumentWork output ->
         "(" ++ renderWork output ++ " where outside((" ++ renderWork target
           ++ "), (" ++ renderWork argumentWork ++ ")))"
@@ -201,8 +203,8 @@ renderOutcome outcome = case inspectOutcome outcome of
   ProvedFailure -> "failure: no outputs"
   ConstrainedResults values constrained residuals ->
     "constrained (" ++ existence ++ "): known " ++ rendered values
-      ++ concat ["\n  value: " ++ Values.renderConstrainedValue result ++ "\n  where: " ++ renderRefinements bindings exclusions
-        | result <- NonEmpty.toList constrained, let ConstrainedView _ bindings exclusions = inspectConstrained result]
+      ++ concat ["\n  value: " ++ Values.renderConstrainedValue result ++ "\n  where: " ++ renderRefinements bindings exclusions kinds
+        | result <- NonEmpty.toList constrained, let ConstrainedView _ bindings exclusions kinds = inspectConstrained result]
       ++ concatMap renderResidual residuals
   CompleteResults values -> "complete: " ++ rendered (NonEmpty.toList values)
   IncompleteResults values residuals ->
@@ -218,22 +220,23 @@ renderOutcome outcome = case inspectOutcome outcome of
       let view = inspectResidual residual
           context = case residualContext view of
             UnrestrictedVariables ids -> "unrestricted [" ++ List.intercalate ", " ["?v" ++ show v | v <- ids] ++ "]"
-            RefinedVariables _ bindings exclusions -> renderRefinements bindings exclusions
+            RefinedVariables _ bindings exclusions kinds -> renderRefinements bindings exclusions kinds
       in "\n  pending: " ++ renderWork (residualComputation view)
         ++ "\n  context: " ++ context
         ++ concat ["\n  stopped: " ++ Values.renderError (EvaluationError spanOfStop reason)
                   | StopDiagnostic spanOfStop reason <- residualDiagnostics view]
     renderWork work = case work of
-      RefinedComputation bindings exclusions child -> renderWork child ++ " where " ++ renderRefinements bindings exclusions
+      RefinedComputation bindings exclusions kinds child -> renderWork child ++ " where " ++ renderRefinements bindings exclusions kinds
       ValueOperand value -> Values.renderValue value
       OutsideComputation target input output -> "outside(" ++ renderWork target ++ ", " ++ renderWork input ++ ") yielding " ++ renderWork output
       LookupComputation target input -> "lookup(" ++ renderWork target ++ ", " ++ renderWork input ++ ")"
       TupleComputation xs -> "[" ++ List.intercalate ", " (map renderWork xs) ++ "]"
       UnaryComputation operator operand -> unaryName operator ++ " (" ++ renderWork operand ++ ")"
       BinaryComputation operator left right -> "(" ++ renderWork left ++ ") " ++ binaryName operator ++ " (" ++ renderWork right ++ ")"
-    renderRefinements bindings exclusions = List.intercalate ", "
+    renderRefinements bindings exclusions kinds = List.intercalate ", "
       (["?v" ++ show n ++ " = " ++ Values.renderContextValue value | (n,value) <- bindings]
-        ++ [Values.renderContextValue x ++ " != " ++ Values.renderContextValue y | (x,y) <- exclusions])
+        ++ [Values.renderContextValue x ++ " != " ++ Values.renderContextValue y | (x,y) <- exclusions]
+        ++ [Values.renderContextValue value ++ " in " ++ Values.kindSource ks | (value,ks) <- kinds])
     unaryName Syntax.If = "if"
     unaryName Syntax.Unless = "unless"
     unaryName Syntax.Converse = "converse"

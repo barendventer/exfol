@@ -32,10 +32,30 @@ validateRelation _ (Ready (Logical _)) = pure () -- its category is not determin
 validateRelation node (Constrained value _) = validateRelation node (Ready value)
 validateRelation _ (Pending _ _) = pure ()
 validateRelation node _ = Runtime.failure node "Expected a relation"
+-- Preserve operand-domain membership in each joint branch, including when the
+-- operation itself must stop. A pending operand is not yet a returned value.
+relationOperands :: Monad m => [Alternative] -> ([Alternative] -> Evaluation m [Alternative]) -> Evaluation m [Alternative]
+relationOperands operands action = do
+  choices <- traverse require operands
+  concat <$> traverse (\items -> Contexts.withOperands items action) (sequence choices)
+  where
+    require branch = Contexts.withOperands [branch] $ \items -> case items of
+      [Ready value] -> Contexts.constrainKinds [Syntax.RelationKind] value value
+      [pendingValue] -> pure [pendingValue]
+      _ -> pure []
+
 apply :: Monad m => Syntax.Located a -> Alternative -> Alternative -> Evaluation m [Alternative]
-apply node target input =
+apply node target input = relationOperands [target] $ \targets -> case targets of
+  [callee] -> Contexts.withOperands [callee,input] $ \operands -> case operands of
+    [relation,value] -> applyRaw node relation value
+    _ -> Runtime.failure node "Invalid private application arity"
+  _ -> Runtime.failure node "Invalid private target arity"
+
+applyRaw :: Monad m => Syntax.Located a -> Alternative -> Alternative -> Evaluation m [Alternative]
+applyRaw node target input =
   let work = LookupComputation (Results.alternativeWork target) (Results.alternativeWork input)
   in case (target, input) of
+    (Ready (RelationValue (KindRelation ks)), Ready value) -> Contexts.constrainKinds ks value value
     (Ready (RelationValue relation@(Guarded _)), Ready value) -> lookupGuarded node relation value
     (Ready (RelationValue relation), Ready value)
       | Values.hasLogical value || Values.hasLogical (RelationValue relation) || nestedInputs relation || openTemplates relation -> lookupUnrestricted node relation value
@@ -81,13 +101,19 @@ lookupUnrestricted node relation input =
                  concat <$> traverse (Contexts.attachContext context) results) branches)
            [rule | (rule,MayMatch) <- classified]
          pure (known ++ concat conditional)
-unaryAlternative :: Monad m => Syntax.Located a -> Syntax.Unary -> Alternative -> Evaluation m Alternative
-unaryAlternative node operator operand =
+unaryAlternative :: Monad m => Syntax.Located a -> Syntax.Unary -> Alternative -> Evaluation m [Alternative]
+unaryAlternative node operator operand = relationOperands [operand] $ \operands -> case operands of
+  [value] -> fmap pure (unaryRaw node operator value)
+  _ -> Runtime.failure node "Invalid private unary arity"
+
+unaryRaw :: Monad m => Syntax.Located a -> Syntax.Unary -> Alternative -> Evaluation m Alternative
+unaryRaw node operator operand =
   let work = UnaryComputation operator (Results.alternativeWork operand)
   in case operand of
     Ready (RelationValue relation) | Guards.callBearing relation && operator /= Syntax.Converse ->
       pure (stopped node work "Undetermined domain of a call-bearing relation")
     Ready (RelationValue relation) -> case (operator, relation) of
+      (_, KindRelation _) -> pure (Ready (RelationValue (Guards.unary operator relation)))
       (Syntax.If, Rules rules) -> pure (Ready (RelationValue (Values.fromRules [Pattern.rule x x | rule <- rules, let (x, _) = Pattern.sides rule])))
       (Syntax.Converse, Rules rules) -> pure (Ready (RelationValue (Values.fromRules [Pattern.rule y x | rule <- rules, let (x, y) = Pattern.sides rule])))
       (_, Rules _) -> pure (Ready (RelationValue (Guards.unary operator relation)))
@@ -95,8 +121,13 @@ unaryAlternative node operator operand =
       (_, TableRelation table) -> pure (Ready (RelationValue (TableRelation (Tables.unary operator table))))
     Ready (Logical _) -> pure (stopped node work "Unsupported: relation operation on a symbolic target needs residual constraints")
     _ -> pure (pending work [operand])
-binaryAlternative :: Monad m => Syntax.Located a -> Syntax.Binary -> Alternative -> Alternative -> Evaluation m Alternative
-binaryAlternative node operator left right =
+binaryAlternative :: Monad m => Syntax.Located a -> Syntax.Binary -> Alternative -> Alternative -> Evaluation m [Alternative]
+binaryAlternative node operator left right = relationOperands [left,right] $ \operands -> case operands of
+  [first,second] -> fmap pure (binaryRaw node operator first second)
+  _ -> Runtime.failure node "Invalid private binary arity"
+
+binaryRaw :: Monad m => Syntax.Located a -> Syntax.Binary -> Alternative -> Alternative -> Evaluation m Alternative
+binaryRaw node operator left right =
   let work = BinaryComputation operator (Results.alternativeWork left) (Results.alternativeWork right)
   in case (left, right) of
     (Ready (RelationValue f), Ready (RelationValue g)) -> case (f, g, operator) of
@@ -122,6 +153,7 @@ stopped node work reason = Pending work [StopDiagnostic (Syntax.location node) r
 -- Concrete lookup either fails or yields known-success values. Output-only
 -- variables are unrestricted but successful; never confuse them with residuals.
 lookupConcrete :: Monad m => Relation -> Value -> Evaluation m [Value]
+lookupConcrete (KindRelation ks) input = pure [input | maybe False (`elem` ks) (Values.valueKind input)]
 lookupConcrete (TableRelation table) input = pure (Tables.outputs table input)
 lookupConcrete (Guarded _) _ = Runtime.constraintFailure "Guarded lookup must retain its context"
 lookupConcrete (Rules rules) input = traverse Runtime.instantiateOutput
@@ -232,7 +264,7 @@ evaluateTemplate node term
       Pattern.Combine op a b -> operands [a,b] $ \values -> do
         case values of
           [Ready left,Ready right] | not (relationOperand left && relationOperand right) -> pure []
-          [left,right] -> fmap pure (binaryAlternative node op left right)
+          [left,right] -> binaryAlternative node op left right
           _ -> Runtime.failure node "Invalid private combination arity"
       Pattern.Product xs -> operands xs $ \values -> pure [case traverse ready values of
         Just items -> Ready (Tuple items)
@@ -273,6 +305,7 @@ outside node target input output = case (target,input,output) of
     resolved relation value result = case (equalityDomain relation,value) of
       (Just equalDomain,Tuple [a,b]) -> Contexts.constrain (not equalDomain) a b result
       _ -> case relation of
+        KindRelation ks -> Contexts.constrainKinds [k | k <- Values.allKinds,k `notElem` ks] value result
         TableRelation (Table background rows) | Values.hasLogical value ->
           if background then concat <$> traverse (\key -> Contexts.constrain True value key result)
             [key | (key,outputs) <- Map.toList rows,null outputs]

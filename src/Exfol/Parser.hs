@@ -52,7 +52,7 @@ asciiLetter :: Parser Char
 asciiLetter = Parse.oneOf (['a'..'z'] ++ ['A'..'Z'])
 
 reserved :: [String]
-reserved = ["true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert", "where", "let", "in"]
+reserved = ["kinds", "true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "this", "assert", "where", "let", "in"]
 
 keyword :: String -> Parser ()
 keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy identifierCharacter))
@@ -176,7 +176,8 @@ application = atom >>= suffix
 atom :: Parser (Syntax.Located Syntax.Expression)
 atom = between "(" ")" (restricted Nothing) <|> located value
   where
-    value = Parse.try (keyword "tag" *> (Syntax.TagLiteral <$> stringLiteral))
+    value = (keyword "kinds" *> (Syntax.KindDomain <$> between "[" "]" (kind `Parse.sepBy` symbol ",")))
+      <|> Parse.try (keyword "tag" *> (Syntax.TagLiteral <$> stringLiteral))
       <|> (keyword "true" *> pure (Syntax.Boolean True))
       <|> (keyword "false" *> pure (Syntax.Boolean False))
       <|> (keyword "new" *> pure Syntax.Fresh)
@@ -188,6 +189,14 @@ atom = between "(" ")" (restricted Nothing) <|> located value
       <|> (Syntax.Tuple <$> between "[" "]" (expression `Parse.sepBy` symbol ","))
       <|> (Syntax.Relation <$> between "{" "}" (association `Parse.sepEndBy` symbol ";"))
       <|> (Syntax.Name <$> identifier `Parse.sepBy1` symbol ".")
+
+kind :: Parser Syntax.ValueKind
+kind = (keyword "boolean" *> pure Syntax.BooleanKind)
+  <|> (keyword "integer" *> pure Syntax.IntegerKind)
+  <|> (keyword "text" *> pure Syntax.TextKind)
+  <|> (keyword "tag" *> pure Syntax.TagKind)
+  <|> (keyword "tuple" *> pure Syntax.TupleKind)
+  <|> (keyword "relation" *> pure Syntax.RelationKind)
 
 association :: Parser (Syntax.Located Syntax.Association)
 association = located $ do

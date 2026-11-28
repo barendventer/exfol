@@ -1,0 +1,18 @@
+# Restrict a variable without specifying any of a relation's associations.
+relations = kinds [relation]
+nonrelations = unless relations
+r = relations(free)
+alias = r
+
+# Explicit clauses and primitive usage retain the same kind requirement.
+s = free where outside(unless kinds [relation], s)
+compose = {[?first, ?second] => ?first then ?second}
+
+# Inspect r for a successful constrained variable, or r(1) for stopped work.
+# Inspect compose([r, {1=>2}]) to see constraints alongside a suspension.
+assert empty relations(5)
+assert relations({}) == {}
+assert nonrelations([1, 2]) == [1, 2]
+empty disjoint = kinds [integer] then kinds [text]
+assert disjoint == {}
+main = [relations({0 => 1}), nonrelations(5)]

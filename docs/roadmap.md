@@ -62,7 +62,7 @@ order is:
 4. **Higher-order closure — in progress.** Closed relation transport and literal
    keys, scoped captures and parameterized composition/overlay are implemented.
    Bounded parameterized application and output mapping pass all current acceptance
-   tests. Next implement propagated primitive-domain constraints (4d.4), without
+   tests. Propagated primitive-domain constraints (4d.4) are implemented, without
    excluding admitted value families. Preserve reconstructible
    representations throughout so higher-order results meet the same round-trip laws.
    See the objectives under milestone 2 below.
@@ -427,10 +427,11 @@ and completion criteria:
     direct and growing self-application.
   - **4d.3. Output mapping:** nested captures support output mapping, including
     deduplication, failed branches and multivalued results.
-  - **4d.4. Positive primitive-domain constraints — next.** Store and propagate
+  - **4d.4. Positive primitive-domain constraints — implemented.** Store and propagate
     an unresolved operand's relation membership, rather than only refuting known
     nonrelations. Use finite allowed built-in value-kind sets; relation complement
-    is all nonrelation kinds. Source syntax is to be settled before implementation.
+    is all nonrelation kinds. `kinds [relation]` supplies a first-class domain restriction; see
+    [kind constraints](kind-constraints.md).
     Preserve joint branch contexts, aliases, captures, import freshening and both
     round-trip laws. Explicit declarations and inferred primitive requirements
     must use the same representation. Membership alone does not complete a lookup
