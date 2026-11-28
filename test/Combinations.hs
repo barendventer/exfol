@@ -1,6 +1,7 @@
 module Main (main) where
 
 import qualified Data.List.NonEmpty as NonEmpty
+import qualified Data.List as List
 import qualified Exfol.Evaluator as E
 import qualified Exfol.Parser as Parser
 import qualified Exfol.Syntax as Syntax
@@ -188,3 +189,29 @@ main = H.hspec $ do
       env <- environment "x=free"
       result <- query env "kinds [tag](x)"
       E.outcomeExistence result `H.shouldBe` E.CertainlyNonempty
+
+  H.describe "Finite kind-mask reference checks" $ do
+    mapM_ (\allowed -> H.it ("membership for " ++ kindExpression allowed) $ do
+      env <- environment ""
+      mapM_ (\(kind,value) -> do
+        result <- query env ("(" ++ kindExpression allowed ++ ")(" ++ value ++ ")")
+        let expected = if kind `elem` allowed then E.CertainlyNonempty else E.CertainlyEmpty
+        (value,E.outcomeExistence result) `H.shouldBe` (value,expected)) representatives)
+      (List.subsequences [minBound .. maxBound])
+    mapM_ (\(left,right) -> H.it ("composition/overlay for " ++ show (left,right)) $ do
+      env <- environment ""
+      mapM_ (\(operator,allowed) -> mapM_ (\(kind,value) -> do
+        result <- query env ("((" ++ kindExpression left ++ ") " ++ operator ++ " (" ++ kindExpression right ++ "))(" ++ value ++ ")")
+        let expected = if kind `elem` allowed then E.CertainlyNonempty else E.CertainlyEmpty
+        (operator,value,E.outcomeExistence result) `H.shouldBe` (operator,value,expected)) representatives)
+        [("then",[kind | kind <- left,kind `elem` right]),("else",List.nub (left ++ right))])
+      [(left,right) | left <- selectedMasks,right <- selectedMasks]
+
+kindExpression :: [Syntax.ValueKind] -> String
+kindExpression kinds = "kinds [" ++ List.intercalate ", " [name | (kind,name) <- zip [minBound .. maxBound] ["boolean","integer","text","tag","tuple","relation"],kind `elem` kinds] ++ "]"
+
+representatives :: [(Syntax.ValueKind,String)]
+representatives = zip [minBound .. maxBound] ["true","0","\"text\"","tag \"00000000-0000-0000-0000-000000000001\"","[]","{}"]
+
+selectedMasks :: [[Syntax.ValueKind]]
+selectedMasks = [[],[Syntax.RelationKind],[Syntax.IntegerKind],[Syntax.IntegerKind,Syntax.RelationKind],[minBound .. maxBound]]
