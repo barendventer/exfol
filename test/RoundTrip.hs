@@ -25,7 +25,8 @@ data Example = Example String Bool [String]
 
 examples :: [Example]
 examples =
-  [ Example "ground" False ["main"]
+  [ Example "transport-kind-and-builder" False ["main"]
+  , Example "ground" False ["main"]
   , Example "finite" False ["main(1)", "main(2)", "main(3)"]
   , Example "composed" False ["main(1)", "main(2)", "main(4)"]
   , Example "identity" False ["main(0)", "main([])", "main({})", "main({1=>2})"]

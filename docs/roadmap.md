@@ -408,10 +408,12 @@ and completion criteria:
   simultaneous parent-ID permutation and specialization of captured guards while
   preserving child locals. The general Core remains
   unchecked. Transport of already closed values need not wait for captures.
-- **4b. Relation-value transport — closed-value pass implemented.** Return,
+- **4b. Relation-value transport — admitted-value slice complete.** Return,
   duplicate and pass symbolic relations through identity without evaluating them
   or requiring semantic equality. Preserve their nested binder scopes and the
-  source round-trip invariant, including shared captured logical contexts.
+  source round-trip invariant, including shared captured logical contexts. Tests
+  include compound values containing kind domains, guarded rules, empty relation
+  values and operation builders, through identity, converse and composition.
 - **4c. Relation-valued keys — literal closed-value pass implemented.** Use total
   literal comparison of constructed canonical representations. Associations are
   unordered and duplicate-free; alpha-renaming is association-local; tuple order
@@ -462,7 +464,7 @@ and completion criteria:
   slice includes its own round-trip tests and termination argument; serialization
   is not postponed until this final integration step.
 
-The current implementation passes all 25 higher-order acceptance tests within the
+The current implementation passes all current higher-order acceptance tests within the
 bounded execution slice. This does not enable unrestricted higher-order execution.
 
 Binder-safety milestone for the general Core representation: the current raw `Association` permits incorrect binder

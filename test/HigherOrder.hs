@@ -23,7 +23,8 @@ main = Hspec.hspec $ do
 
 examples :: [(String, String)]
 examples =
-  [ ("all-value-positions", "all value positions")
+  [ ("transport-kind-and-builder", "transports kind domains and operation builders as opaque higher-order data")
+  , ("all-value-positions", "all value positions")
   , ("relation-results", "relation results")
   , ("singleton-associations", "singleton associations")
   , ("extensional-relation-key", "extensional relation key")

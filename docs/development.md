@@ -118,7 +118,7 @@ require a graphical session. Editor launch has not been validated on this host.
 ## Validation status
 
 `higher-order-tests` is an executable acceptance suite for relation values,
-composition, captures and bounded parameterized application. All 25 cases pass.
+composition, captures and bounded parameterized application. All current cases pass.
 Fixtures are also parsed by `parser-tests`; new unsupported requirements must
 remain ordinary failures rather than pending or expected errors. Run the acceptance
 suite alone inside the pinned shell with:
@@ -127,8 +127,8 @@ suite alone inside the pinned shell with:
 cabal test higher-order-tests --offline --test-show-details=direct
 ```
 
-Current x86_64-linux Nix test results: all 18 native suites pass, including all
-25 higher-order acceptance cases, 72 doctests and process-boundary CLI tests.
+Current x86_64-linux Nix test results: all 19 native suites pass, including all
+current higher-order acceptance cases, 72 doctests and process-boundary CLI tests.
 The supported slice includes literal relation keys, captures, composition/overlay
 builders and bounded parameterized application/output mapping. Calls into
 call-bearing targets remain residual. Strict/permissive source forms for

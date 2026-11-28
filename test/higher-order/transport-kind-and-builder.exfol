@@ -1,0 +1,11 @@
+# Returning a relation as data never executes its body or selects its inputs.
+id = {?value => ?value}
+compose = {[?first, ?second] => ?first then ?second}
+guarded = {?x => [?x, ?x] where ?x != 0}
+values = [kinds [relation], compose, guarded, {}, {0 => compose}]
+assert id(values) == values
+box = {values => values}
+assert id(box)(values) == values
+assert (converse box)(values) == values
+assert (box then id)(values) == values
+main = true

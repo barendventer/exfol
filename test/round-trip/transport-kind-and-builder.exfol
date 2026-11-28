@@ -1,0 +1,2 @@
+compose = {[?first, ?second] => ?first then ?second}
+main = [kinds [relation], compose, {?x => [?x, ?x] where ?x != 0}, {}, {0 => compose}]
