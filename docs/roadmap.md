@@ -399,12 +399,14 @@ relation values from either association position.
 The closure requirement is unified, but these capabilities have separate tests
 and completion criteria:
 
-- **4a. Scope-safe nested associations — evaluator first pass implemented.**
+- **4a. Scope-safe nested associations — evaluator slice complete.**
   Existing private rules derive and canonicalize local binders jointly across
   input, output and constraints. Nested terms represent
   local versus enclosing references explicitly and scope-aware transformations
   preserve their distinction. Tests cover dangling references, accidental capture, shared captures,
-  output-only/constraint-only binders and freshening. The general Core remains
+  output-only/constraint-only binders and freshening. Direct kernel tests verify
+  simultaneous parent-ID permutation and specialization of captured guards while
+  preserving child locals. The general Core remains
   unchecked. Transport of already closed values need not wait for captures.
 - **4b. Relation-value transport — closed-value pass implemented.** Return,
   duplicate and pass symbolic relations through identity without evaluating them

@@ -165,3 +165,12 @@ test-suite combination-tests
   hs-source-dirs: test
   main-is: Combinations.hs
   build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3
+
+-- Direct tests of the private scope kernel, without exposing it to consumers.
+test-suite pattern-scope-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test src
+  main-is: PatternScopes.hs
+  other-modules: Exfol.Pattern, Exfol.Syntax
+  build-depends: base >=4.17 && <5, containers >=0.6 && <0.9, hspec >=2.11 && <3
