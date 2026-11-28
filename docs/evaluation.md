@@ -390,3 +390,11 @@ Built-in `kinds [...]` domains retain positive masks on symbolic variables.
 Primitive operand usage propagates these masks through joint contexts, aliases
 and captures. See [kind constraints](kind-constraints.md) for explicit syntax,
 reconstructible inspection, finite Boolean exhaustion and conservative tag solving.
+
+The bounded higher-order milestone is complete for the admitted syntax. See the
+[combined example](../examples/higher-order.exfol): relation builders are usable
+as literal keys, output maps deduplicate results, and concordance with a free
+input returns the matching joint constraints. Calls to call-bearing targets and
+unsupported computations in explicit enclosing references remain reusable
+suspensions; arbitrary relation-pattern synthesis and unrestricted execution are
+outside this milestone.

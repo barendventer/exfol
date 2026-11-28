@@ -5,6 +5,7 @@ module Main (main) where
 
 import qualified Control.Monad.Trans.State.Strict as State
 import qualified Data.UUID as UUID
+import qualified Data.List.NonEmpty as NonEmpty
 import qualified Exfol.Evaluator as Evaluator
 import qualified Exfol.Fresh as Fresh
 import qualified Exfol.Parser as Parser
@@ -13,6 +14,19 @@ import qualified Test.Hspec as Hspec
 main :: IO ()
 main = Hspec.hspec $ do
   Hspec.describe "Higher-order association requirements" $ mapM_ example examples
+  Hspec.describe "Combined higher-order programs" $ do
+    Hspec.it "infers a common agreeing input without claiming relation equality" $ do
+      source <- readFile "examples/higher-order.exfol"
+      let evaluated = do
+            program <- either (Left . Parser.renderError) Right (Parser.parseProgram "higher-order" source)
+            env <- either (Left . Evaluator.renderError) Right (Evaluator.evaluateProgram program)
+            query <- either (Left . Parser.renderError) Right (Parser.parseExpression "query" "[concordantAt([left,right,unknown]), unknown]")
+            result <- either (Left . Evaluator.renderError) Right (Evaluator.evaluateExpressionOutcome env query)
+            Right (case Evaluator.inspectOutcome result of
+              Evaluator.ConstrainedResults known branches [] -> map Evaluator.renderValue known ++ map (Evaluator.renderValue . Evaluator.constrainedValue . Evaluator.inspectConstrained) (NonEmpty.toList branches)
+              Evaluator.CompleteResults values -> map Evaluator.renderValue (NonEmpty.toList values)
+              _ -> [Evaluator.renderOutcome result])
+      evaluated `Hspec.shouldBe` Right ["[{ ?x => ?x }, 1]"]
   Hspec.describe "Pointwise agreement requirements" $ do
     mapM_ pointwise
       [ ("agreeAt([first, second, 1])", ["{ ?x => ?x }"])

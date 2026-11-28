@@ -1,0 +1,6 @@
+yes={?x=>?x}
+eq={[?x,?x]=>yes}
+compose={[?first,?second]=>?first then ?second}
+mapOutputs={[?source,?transform]=>{?input=>?transform(?source(?input))}}
+concordantAt={[?first,?second,?input]=>eq([?first(?input),?second(?input)])}
+main={compose=>1;mapOutputs=>2;concordantAt=>3}

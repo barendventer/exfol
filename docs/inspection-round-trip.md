@@ -159,3 +159,10 @@ See [reusable stopped computations](residual-source.md): a refusal must expose
 ordinary reconstructible source with saved operands, scope, constraints and
 resolved effects. Single residuals and per-alternative output are implemented;
 a single expression combining mixed completed/stopped alternatives remains open.
+
+The completed bounded higher-order regression matrix also transports kind domains
+and operation builders inside compound values, uses those values as keys after
+converse/composition, and reconstructs a registry keyed by compose/map/concordance
+builders. Explicit enclosing computations preserve refusal on read, including
+when their saved operands are now closed. All admitted forms retain the same
+meaning-preservation and canonical-second-round-trip requirements.

@@ -56,16 +56,15 @@ order is:
 3. **Constrained reusable inspection — first-order pass complete.** Attached
    `where` clauses, pre-restricted `free` declarations, readable closed values,
    and CLI `source` reconstructible solution spaces are implemented. Round-trip
-   tests check meaning preservation and stable scoped reconstruction. Extend the
-   guarantee alongside higher-order closure; this does not complete the full
-   higher-order Show/Read requirement. See milestone 4b.
-4. **Higher-order closure — in progress.** Closed relation transport and literal
-   keys, scoped captures and parameterized composition/overlay are implemented.
-   Bounded parameterized application and output mapping pass all current acceptance
-   tests. Propagated primitive-domain constraints (4d.4) are implemented, without
-   excluding admitted value families. Preserve reconstructible
-   representations throughout so higher-order results meet the same round-trip laws.
-   See the objectives under milestone 2 below.
+   tests cover admitted higher-order values, joint kind constraints and refused
+   computations too. The same invariant applies to future extensions. See 4b.
+4. **Higher-order closure — bounded milestone complete.** Admitted values can
+   occupy either side of associations, including symbolic relations and builders.
+   Scoped captures, literal keys, composition/overlay, bounded application/output
+   mapping, positive kind constraints and combined demonstrations pass their
+   acceptance and round-trip tests. Unsupported execution retains symbolic work;
+   this is not unrestricted higher-order evaluation or relation-pattern synthesis.
+   See the completed objectives below.
 5. **Functional relations.** Implement the `function` requirement and first-match
    policy; investigate its dual separately.
 6. **Data sugar.** Elaborate visitor constructors to relations and fresh tags,
@@ -84,8 +83,8 @@ order is:
 Inductive data support is important to Exfol's usefulness and is an immediate
 experimental objective, not merely a speculative extension. These priorities may
 share implementation work. Equality assertions are available without waiting for
-completion of a general symbolic solver. Higher-order closure is next and must
-extend the first-order reconstruction guarantee.
+completion of a general symbolic solver. The bounded higher-order milestone
+extends the reconstruction guarantee; functional relations are the next priority.
 
 ## Evaluator maintenance foundation (implemented)
 
@@ -423,7 +422,7 @@ and completion criteria:
   and duplicates canonicalize; operation-builder binders alpha-normalize even
   after transformations, while tuple key order remains significant. See
   [the equality and scope decision](relation-value-equality.md).
-- **4d. Parameterized operations — bounded first pass implemented.**
+- **4d. Parameterized operations — bounded milestone complete.**
   - **4d.1. Relation constructors:** supplied operands work with `then` and `else`,
     including multivalued/cofinite/guarded operands, nested captures and resumable
     output-only operands. Results are constructed eagerly when operands are known.
@@ -464,7 +463,10 @@ and completion criteria:
   retain their evaluation boundary during reconstruction; unsupported capture
   computations remain residual rather than executing on read. General relational
   pattern synthesis remains separate work. See [captures](captures.md).
-- **4f. Combined acceptance cases — implemented.** Multivalued composition,
+- **4f. Combined demonstrations — complete.** The executable
+  [higher-order example](../examples/higher-order.exfol) combines builders as
+  data/keys, composition, output mapping, converse and inferred concordance
+  inputs. It includes a deliberately refused call-bearing target. Multivalued composition,
   output-map deduplication and pointwise agreement pass their acceptance cases. Each earlier
   slice includes its own round-trip tests and termination argument; serialization
   is not postponed until this final integration step.

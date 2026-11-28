@@ -1,5 +1,22 @@
 [
   {
+    "id": "higher-order",
+    "title": "Higher-order relations together",
+    "description": "Compose, map outputs, use builders as literal keys, and infer an input where two relations agree.",
+    "source": "# Relations are inspectable values, keys and results, including these builders.\nyes = {?x => ?x}\neq = {[?x, ?x] => yes}\napply = {[?relation, ?input] => ?relation(?input)}\ncompose = {[?first, ?second] => ?first then ?second}\nmapOutputs = {[?source, ?transform] => {?input => ?transform(?source(?input))}}\nconcordantAt = {[?first, ?second, ?input] => eq([?first(?input), ?second(?input)])}\n\nleft = {1 => \"red\"; 1 => \"orange\"; 2 => \"blue\"; 3 => \"red\"}\nright = {1 => \"red\"; 2 => \"green\"; 4 => \"red\"}\npalette = {\"red\" => 10; \"orange\" => 10; \"blue\" => 20}\ncomposed = compose([left, palette])\nmapped = mapOutputs([left, palette])\n\n# Both paths produce 10, and the duplicate collapses in the result set.\nassert composed(1) == 10\nassert mapped(1) == composed(1)\nassert mapped(2) == 20\nassert empty mapped(4)\nassert (converse composed)(10) == {0 => 1; 0 => 3}(0)\n\n# Literal comparison recognizes alpha-renamed builder definitions as keys.\nregistry = {compose => \"composer\"; mapOutputs => \"mapper\"}\nassert registry({[?f, ?g] => ?f then ?g}) == \"composer\"\nassert registry(mapOutputs) == \"mapper\"\n\n# Agreement is existential over outputs and only concerns the common domain.\n# It does not establish equality of the relations or of their whole output sets.\nassert concordantAt([left, right, 1]) == yes\nassert empty concordantAt([left, right, 2])\nassert empty concordantAt([left, right, 3])\nunknown = free\n# Query concordantAt([left, right, unknown]) to infer unknown = 1.\n# Query apply([mapped, 1]) for a faithfully suspended call-bearing target.\nmain = [composed(1), mapped(1), registry(mapOutputs), concordantAt([left, right, 1])]\n",
+    "queries": [
+      "main",
+      "composed",
+      "mapped",
+      "mapped(1)",
+      "registry",
+      "registry(mapOutputs)",
+      "concordantAt([left,right,unknown])",
+      "[concordantAt([left,right,unknown]),unknown]",
+      "apply([mapped,1])"
+    ]
+  },
+  {
     "id": "kind-constraints",
     "title": "Relation-kind constraints",
     "description": "Restrict free variables to relations without choosing their associations. Primitive usage propagates the same requirement.",

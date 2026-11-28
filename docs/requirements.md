@@ -122,10 +122,10 @@
   with multiple possible outputs is handled: selecting one rule alone does not
   establish functionality. Syntax and implementation remain pending.
 - Consider a dual modifier requiring at most one input for each output
-  (left-uniqueness), equivalently functionality of the converse. Its keyword and
-  whether it checks a property or resolves conflicts remain open. Requiring both
-  properties gives a partial injective function; neither property requires
-  totality or surjectivity. Keep this candidate distinct from the accepted
+  (left-uniqueness), equivalently functionality of the converse. `injective` is
+  the provisional keyword; its conflict policy remains open. Requiring both
+  properties gives a bijection between the intrinsic domain and range. Totality
+  and coverage of larger sets are separate, relative requirements. Keep this candidate distinct from the accepted
   `function` requirement. All mandatory checks must terminate, with unproved
   checks subject to the provisional error policy below.
 - Bare `assert left == right` compares evaluated value representations literally,

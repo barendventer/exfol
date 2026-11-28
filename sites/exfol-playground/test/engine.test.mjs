@@ -411,3 +411,12 @@ test('incompatible kind requirements refute the shared variable',()=>{
   const result=inspect('x=free','[kinds [relation](x),kinds [integer](x)]');
   assert.equal(result.kind,'failure');
 });
+
+test('saved enclosing-call refusal survives reconstruction',()=>{
+  const source='builder={[?f,?x]=>{?ignored=>^(?f(?x))}}';
+  const original=inspect(source,'builder([{0=>1},0])');
+  assert.equal(original.kind,'incomplete');
+  const first=inspect('',original.source);
+  assert.equal(first.kind,'incomplete');
+  assert.equal(inspect('',first.source).source,first.source);
+});

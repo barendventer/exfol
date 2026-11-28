@@ -1,0 +1,35 @@
+# Relations are inspectable values, keys and results, including these builders.
+yes = {?x => ?x}
+eq = {[?x, ?x] => yes}
+apply = {[?relation, ?input] => ?relation(?input)}
+compose = {[?first, ?second] => ?first then ?second}
+mapOutputs = {[?source, ?transform] => {?input => ?transform(?source(?input))}}
+concordantAt = {[?first, ?second, ?input] => eq([?first(?input), ?second(?input)])}
+
+left = {1 => "red"; 1 => "orange"; 2 => "blue"; 3 => "red"}
+right = {1 => "red"; 2 => "green"; 4 => "red"}
+palette = {"red" => 10; "orange" => 10; "blue" => 20}
+composed = compose([left, palette])
+mapped = mapOutputs([left, palette])
+
+# Both paths produce 10, and the duplicate collapses in the result set.
+assert composed(1) == 10
+assert mapped(1) == composed(1)
+assert mapped(2) == 20
+assert empty mapped(4)
+assert (converse composed)(10) == {0 => 1; 0 => 3}(0)
+
+# Literal comparison recognizes alpha-renamed builder definitions as keys.
+registry = {compose => "composer"; mapOutputs => "mapper"}
+assert registry({[?f, ?g] => ?f then ?g}) == "composer"
+assert registry(mapOutputs) == "mapper"
+
+# Agreement is existential over outputs and only concerns the common domain.
+# It does not establish equality of the relations or of their whole output sets.
+assert concordantAt([left, right, 1]) == yes
+assert empty concordantAt([left, right, 2])
+assert empty concordantAt([left, right, 3])
+unknown = free
+# Query concordantAt([left, right, unknown]) to infer unknown = 1.
+# Query apply([mapped, 1]) for a faithfully suspended call-bearing target.
+main = [composed(1), mapped(1), registry(mapOutputs), concordantAt([left, right, 1])]
