@@ -61,7 +61,7 @@ function run(mode){if(!engineReady||active)return;view.dispatch(setDiagnostics(v
   const request={id:++nextId,mode,query:$('query').value.trim(),source:view.state.doc.toString(),started:performance.now()};
   request.timer=setTimeout(()=>cancel('Stopped after 8 seconds. This playground limit proves neither success nor failure.'),8000);active=request;enableControls();
   $('status').textContent='Evaluating…';$('status').className='badge neutral';$('summary').textContent='Constructing relations and inspecting your expression.';$('elapsed').textContent='';
-  worker.postMessage({id:request.id,mode,query:request.query,source:request.source});
+  worker.postMessage({id:request.id,mode,query:request.query,source:request.source,modules:selected?.modules||{}});
 }
 function node(tag,text,className){const element=document.createElement(tag);if(text!=null)element.textContent=text;if(className)element.className=className;return element;}
 function card(title,text,style=''){const section=node('section',null,`result-card ${style}`);section.append(node('h3',title),node('pre',text));$('results').append(section);return section;}

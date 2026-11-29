@@ -115,3 +115,12 @@ A Git-based update workflow is planned so examples and evaluator builds can reac
 the hosted playground without manual source uploads. No remote-fetch mechanism
 or automatic deployment is configured yet. See `docs/roadmap.md` in the canonical
 Exfol repository for the enhancement and version-compatibility requirements.
+
+## Bundled sealed module demonstration
+
+The independent-import example supplies a precompiled artifact through the
+per-request virtual filesystem. The shared Haskell evaluator decodes and imports
+it; JavaScript does not implement freshening or constraints. The example preserves
+nominal tags and independently refines its two logical instances. Inspection keeps
+the joint refinements visible alongside the specialized outputs. Module source is
+not replayed. A general module file editor/upload interface remains future work.

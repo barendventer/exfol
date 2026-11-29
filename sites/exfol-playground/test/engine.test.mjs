@@ -8,7 +8,7 @@ const inspect = (source, query) => execute(module, {source, query});
 for(const example of examples) {
   test(`${example.id}: required definitions and assertions`, () => assert.equal(execute(module, {...example,mode:'check'}).kind,'checked'));
   for(const query of example.queries) test(`${example.id}: ${query}`, () => {
-    const result = inspect(example.source, query);
+    const result = execute(module, {...example, query});
     assert.notEqual(result.kind, 'error', result.output);
   });
 }
@@ -527,4 +527,31 @@ test('malformed lists fail through the Exfol relation rather than a host fold',(
 test('application recursion is bounded independently of self requests',()=>{
   const result=inspect('loop={?f=>[0,?f,?f]}','reduce([0,1,2,loop,loop])');
   assert.equal(result.kind,'complete');
+});
+
+const sealedModules = examples.find(example => example.id === 'sealed-modules');
+test('sealed module imports refine independently and specialize captured calls', () => {
+  const result = execute(module, {...sealedModules, query:'main'});
+  assert.equal(result.kind, 'constrained', result.output);
+  assert.equal(result.existence, 'certainly nonempty');
+  assert.equal(result.constrained[0].value.display, '[[5, 5], [6, 6]]');
+  assert.match(result.constrained[0].constraints,/= 5/);
+  assert.match(result.constrained[0].constraints,/= 6/);
+  const restored=inspect('',result.source);
+  assert.notEqual(restored.kind,'error',restored.output);
+  assert.equal(restored.source,result.source);
+});
+test('module dependency source is unnecessary and ordinary tags are preserved', () => {
+  const result = execute(module, {...sealedModules, query:'[Left.family,Right.family]'});
+  assert.equal(result.kind,'constrained',result.output);
+  const identities = [...result.constrained[0].value.display.matchAll(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)].map(match=>match[0]);
+  assert.equal(identities.length,2); assert.equal(identities[0],identities[1]);
+});
+test('missing artifacts are errors rather than failed lookup',()=>{
+  const result=inspect(sealedModules.source,'main');
+  assert.equal(result.kind,'error'); assert.match(result.output,/Missing compiled dependency/);
+});
+test('untrusted malformed module artifacts are rejected',()=>{
+  const result=execute(module,{source:'import A from "bad"',query:'true',modules:{bad:'not an artifact'}});
+  assert.equal(result.kind,'error'); assert.match(result.output,/Malformed module artifact/);
 });

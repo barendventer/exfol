@@ -6,6 +6,8 @@ module Main (main) where
 
 import qualified Data.Bits as Bits
 import qualified Data.Char as Char
+import qualified Data.Map.Strict as Map
+import qualified Exfol.ModuleArtifact as Artifact
 import qualified Data.List as List
 import qualified Data.List.NonEmpty as NonEmpty
 import qualified Data.UUID.Types as UUID
@@ -42,12 +44,16 @@ main = do
   IO.hSetEncoding IO.stdout IO.utf8
   args <- Environment.getArgs
   case args of
-    [mode, query] -> do
+    mode:query:dependencyArguments -> do
       source <- readFile "/program.exfol"
       case Parser.parseProgram "playground.exfol" source of
         Left problem -> emitError (Parser.renderError problem)
         Right program -> do
-          evaluated <- Evaluator.evaluateProgramWith fresh program
+          dependencies <- loadDependencies dependencyArguments
+          evaluated <- case dependencies of
+            Left problem -> pure (Left (Evaluator.EvaluationError
+              (Syntax.Span "<modules>" (Syntax.Position 1 1) (Syntax.Position 1 1)) problem))
+            Right modules -> Evaluator.evaluateProgramWithModules modules fresh program
           case evaluated of
             Left problem -> emitError (Evaluator.renderError problem)
             Right environment -> if mode == "check"
@@ -60,6 +66,21 @@ main = do
                     Left problem -> emitError (Evaluator.renderError problem)
                     Right (outcome, _) -> emitOutcome outcome
     _ -> emitError "Expected inspect/check mode and a query"
+
+-- Artifacts are passed in the per-request WASI filesystem. Dependency source is
+-- never evaluated. The host controls these paths, not Exfol import declarations.
+loadDependencies :: [String] -> IO (Either String (Map.Map FilePath Artifact.ModuleArtifact))
+loadDependencies = fmap (fmap Map.fromList) . pairs
+  where
+    pairs [] = pure (Right [])
+    pairs (name:path:rest) = do
+      text <- readFile path
+      remaining <- pairs rest
+      pure $ do
+        artifact <- Artifact.decodeModule text
+        entries <- remaining
+        pure ((name,artifact):entries)
+    pairs _ = pure (Left "Invalid module artifact arguments")
 
 emitError :: String -> IO ()
 emitError message = putStrLn (object [("kind", string "error"), ("output", string message)])

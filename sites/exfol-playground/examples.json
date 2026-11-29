@@ -1,5 +1,23 @@
 [
   {
+    "id": "sealed-modules",
+    "title": "Independent sealed module imports",
+    "description": "Two imports share a constructor tag but receive independent logical variables. Refining either instance also specializes its captured relations.",
+    "source": "# Bundled config was compiled separately from:\n# family=new; value=free; pair=[value,value]; read={[]=>value}; empty nothing\n# Its artifact retains the tag and joint context; imports do not replay new.\nimport Left from \"config.exfolm\"\nimport Right from \"config.exfolm\"\nleftChoice = { 5 => [] }(Left.value)\nrightChoice = { 6 => [] }(Right.value)\nassert Left.pair == [5, 5]\nassert Right.pair == [6, 6]\nassert Left.read([]) == 5\nassert Right.read([]) == 6\nassert Left.family == Right.family\nassert Left.nothing == {}\nmain = [Left.pair, Right.pair]\n",
+    "queries": [
+      "main",
+      "Left.read([])",
+      "Right.read([])",
+      "Left.family",
+      "Right.family",
+      "Left.pair",
+      "Right.pair"
+    ],
+    "modules": {
+      "config.exfolm": "(1,\"([],\\\"# Compilation seals this shared context. Each ordinary import receives an\\\\n# independent logical instance, while keeping the same nominal constructor tag.\\\\nfamily = new\\\\nvalue = free\\\\npair = [value, value]\\\\nread = { [] => value }\\\\nempty nothing\\\\n\\\",[])\",[[\"family\"],[\"nothing\"],[\"pair\"],[\"read\"],[\"value\"]],\"let s0 = free in ({ [?s0] => [tag \\\"9b2307f7-db09-48b7-9d9b-ebafa1330e97\\\", {}, [?s0, ?s0], { [] => ^(?s0) }, ?s0] })([s0])\")\n"
+    }
+  },
+  {
     "id": "functional-relations",
     "title": "Ordered relations and property constraints",
     "description": "Construct input/output exclusions with function and injective; separately constrain relation properties.",
@@ -342,7 +360,8 @@
     "queries": [
       "folded",
       "request"
-    ]
+    ],
+    "description": "An Exfol-defined list fold constructs symbolic requests; the terminating driver reduces known structure and preserves unfinished work."
   },
   {
     "id": "inductive-trees",
@@ -351,6 +370,7 @@
     "queries": [
       "folded",
       "tree"
-    ]
+    ],
+    "description": "A branching tree fold uses the same generic driver, with independent recursive requests for both children."
   }
 ]

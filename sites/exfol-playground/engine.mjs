@@ -2,14 +2,25 @@ import { WASI, File, OpenFile, PreopenDirectory } from '@bjorn3/browser_wasi_shi
 
 /** One independent session per request. A fresh WASI instance prevents accidental
  * sharing of logical IDs or mutable runtime state between editor evaluations. */
-export function execute(module, { source, query = '', mode = 'inspect' }) {
+export function execute(module, { source, query = '', mode = 'inspect', modules = {} }) {
   if (typeof source !== 'string' || source.length > 32768) throw new Error('Source limit: 32,768 characters.');
   if (typeof query !== 'string' || query.length > 4096) throw new Error('Query limit: 4,096 characters.');
   if (!['inspect', 'check'].includes(mode)) throw new Error('Unknown evaluation mode.');
+  if (!modules || typeof modules !== 'object' || Array.isArray(modules)) throw new Error('Modules must be an artifact map.');
+  const dependencies = Object.entries(modules);
+  if (dependencies.length > 16 || dependencies.reduce((n,[name,text]) => n + name.length + (typeof text === 'string' ? text.length : 1048577),0) > 1048576) throw new Error('Module artifact limit: 16 modules and 1 MiB.');
+  const files = new Map([['program.exfol', new File(new TextEncoder().encode(source))]]);
+  const dependencyArguments = [];
+  dependencies.forEach(([name,text], index) => {
+    if (typeof text !== 'string') throw new Error('Module artifact must be text.');
+    const file = `dependency${index}.exfolm`;
+    files.set(file, new File(new TextEncoder().encode(text)));
+    dependencyArguments.push(name, `/${file}`);
+  });
   const stdout = new File([]), stderr = new File([]);
-  const wasi = new WASI(['exfol-browser', mode, query, '+RTS', '-M96m', '-RTS'], ['LANG=C.UTF-8'], [
+  const wasi = new WASI(['exfol-browser', mode, query, ...dependencyArguments, '+RTS', '-M96m', '-RTS'], ['LANG=C.UTF-8'], [
     new OpenFile(new File([])), new OpenFile(stdout), new OpenFile(stderr),
-    new PreopenDirectory('/', new Map([['program.exfol', new File(new TextEncoder().encode(source))]])),
+    new PreopenDirectory('/', files),
   ], {debug: false});
   // The adapter's 0.4.2 argv sizing counts UTF-16 units. WASI requires UTF-8
   // bytes; override sizing so Unicode queries cannot overwrite adjacent argv.
