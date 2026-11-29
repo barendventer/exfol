@@ -71,28 +71,42 @@ order is:
    domains refine joint contexts and converse propagates the dual requirement.
    Table checks are exact; symbolic checks remain conservative and reconstructible.
    See [support and limitations](functional-relations.md).
-6. **Data sugar — next.** First test the visitor encoding with nullary, unary
-   and multiple-field constructors, fresh tags, nested data, and reusable source.
-   Then choose declaration syntax and elaborate it to ordinary relations and
-   declaration-scoped fresh tags, preserving behavior and diagnostic provenance.
-   Bounded higher-order support supplies the basic machinery; recursive visitors
-   still need an explicit evaluation scheme, addressed in priority 8.
-7. **Inspection and diagnostics.** Improve eliminated-branch explanations and
-   evaluate whether inspecting constructed relations makes outward-propagating
-   failures practical. Reusable semantic source rendering is covered by priority 3.
-8. **Usable inductive data families.** Demonstrate recursive constructor families
-   such as lists and trees, constructor/destructor round trips, pattern matching,
-   and useful structurally recursive operations through explicit recursion schemes
-   and a selected evaluator. Finite manually assembled examples alone do not
-   complete this priority. Preserve terminating mandatory analysis and explicit
-   residual results when evaluation cannot proceed. General induction proofs,
-   coinduction, and codata reasoning can remain later work.
+6. **Inductive data and structural evaluation — in progress.** An [Exfol-defined fold](inductive-evaluation.md) now describes recursive
+   computation as application/self request data. A generic optional reducer
+   checks decreasing self arguments and bounds arbitrary call expansion, retaining
+   unreduced requests as values. The specialized fold primitive is removed. Continue with manually
+   encoded lists using ordinary relations and fresh tags, and extend structural
+   evaluation beyond the first list fold. Test nested
+   construction, matching, malformed/unresolved structures, input constraints,
+   and reusable source before committing to declaration syntax. General induction
+   proofs remain later work. Incremental result collection is an acceptance
+   example: exclude determined outputs, build a finite list prefix, prove
+   exhaustion before returning nil, and retain a symbolic collection tail when
+   work is unresolved or a finite evaluation budget is exhausted. See
+   [the collection scenario](data-and-codata.md#incremental-result-collection-acceptance-example).
+7. **Relational foundations and compact representation checkpoint — next design
+   priority.** Specify a minimal bootstrap encoding of bits, finite structures and
+   nominal symbols. Give compact compositions/circuits reusable source and literal
+   equality without expanding their association sets. Prototype a small fixed-width
+   word with exhaustive reference tests before Word32 and Unicode scalar validation.
+   Assess the current multi-kind implementation as a specialized intermediate
+   language, with explicit lowering/reconstruction laws. Prelude Booleans and
+   `yes`/`no` are the intended direction, not implemented migrations. See
+   [the decisions and open obligations](relational-foundations.md).
+8. **Data sugar — gated by the representation checkpoint.** Keep manual list/tree
+   encodings and structural reduction experiments moving, but postpone committing
+   to declaration syntax until bootstrap sequences and compact inspection are
+   settled. Elaborate sugar to relations and declaration-scoped fresh tags.
+9. **Inspection and diagnostics.** Improve eliminated-branch explanations
+   alongside the representation and data work. Diagnostics remain useful now;
+   they need not wait for the foundation migration. Coinduction and general codata
+   reasoning remain later work.
 
 Inductive data support is important to Exfol's usefulness and is an immediate
 experimental objective, not merely a speculative extension. These priorities may
 share implementation work. Equality assertions are available without waiting for
 completion of a general symbolic solver. The bounded higher-order milestone
-extends the reconstruction guarantee. The functional-relation first pass is complete; data sugar is next.
+extends the reconstruction guarantee. The functional-relation first pass is complete; manually encoded inductive data and structural evaluation are next, ahead of declaration sugar.
 
 ## Evaluator maintenance foundation (implemented)
 
@@ -887,19 +901,25 @@ whether it preserves intermediate lookup success.
 Completion criterion: extensions document their semantic and analysis boundaries
 without weakening the boolean core's established guarantees implicitly.
 
-## Deferred concern: expansion and space
+## Compact representation is now a semantic design dependency
 
-Preserve immutable relation semantics. Consider storage reuse when exclusive
-ownership or another sound analysis proves that no alias can observe an update;
-account for nested sharing, closures, and retained versions. This is an internal
-optimization and does not introduce programmer-visible ownership mechanisms.
+The [relational-foundation investigation](relational-foundations.md) makes compact,
+reconstructible descriptions necessary before large finite arithmetic relations.
+A bit array bounds the size of a word value; it does not bound the expanded table
+of a word operation. Specify compact composition, observation, canonical literal
+comparison and round trips before relying on those operations. General semantic
+equality is not a prerequisite, and difference lists/zippers alone do not solve
+join expansion or symbolic reconstruction.
 
-Immediate compile-time relation construction may cause large results, long
-compilation, and large binaries. Revisit sharing, compression, lazy materialization,
-or runtime generation only after the initial semantics and examples work. Any such
-implementation must preserve the programmer's extensional table abstraction and
-inspection/iteration operations. This is deferred work, not a change to the
-first-pass requirement to execute `then` and `else` at compile time.
+The implemented first pass still constructs `then` and `else` eagerly. Revising
+that policy requires an explicit representation milestone with reference tests;
+it is not an already implemented optimization. Preserve relational meaning and
+overlay precedence. Keep enumeration distinct from materialization and ensure
+mandatory analysis never requires exhaustive traversal of enormous finite domains.
+
+Storage reuse remains an independent optimization justified by absence of
+observable aliasing, including nested sharing and captures. Programmer-visible
+ownership mechanisms remain outside the roadmap.
 
 ## Discussion backlog: use-case driven only
 
@@ -949,3 +969,59 @@ Fixed-arity fan-out/product are implemented as ordinary higher-order examples wi
 tests ([relational wiring](../examples/relational-wiring.exfol)). Generalized
 fan-out, finite map and folds belong in a later library over inductive data and
 explicit recursion schemes, rather than new primitive combining forms.
+
+## Effects and self-hosting direction
+
+[Explicit requests and selected handlers](effects-and-self-hosting.md) are the
+accepted effects architecture. Start later with simulated state, then text I/O;
+stream transformers and higher-level handlers belong in libraries. Self-hosting
+is eventual work over a small runtime, with independently specified host
+accelerators. No effects implementation is added to the immediate induction work.
+
+## Arithmetic and string operations backlog
+
+Specify concrete operations independently of host callbacks, including integer
+bounds/overflow, division, string indexing units and failure domains. Keep their
+symbolic representations inspectable and reconstructible. Concrete evaluation
+can precede inverse/unknown-operand solving; missing solver rules retain symbolic
+work. Host implementations should be replaceable by later Exfol library code or
+runtime primitives with the same specified semantics. This is not an immediate
+priority ahead of inductive data.
+
+## Critical path after the foundation discussion
+
+Finish and validate the current generic structural-reduction slice; do not expand
+it into host-defined numeric primitives. Next resolve the compact representation
+checkpoint, using small words and source round trips as the experiment. It may
+require revisiting eager construction and canonicalization, so committing to data
+syntax or removing primitive kinds first would create avoidable rework. Keep the
+current multi-kind implementation as a reference and possible intermediate
+language rather than scheduling a wholesale rewrite.
+
+Full symbolic algebra, IEEE arithmetic, fixed-point families and unrestricted
+entry-point execution follow a successful representation experiment. They are not
+prerequisites for Unicode scalar validation. Modules/prelude identity become a
+migration dependency, but a full module system need not block reference examples.
+Interpreters describe reductions; evaluator policies govern execution and its
+termination guarantee. This terminology applies to future work below; existing
+API/module names remain unchanged.
+
+## Prototype completion and next-version boundary
+
+Keep the existing kind system in this prototype. The next version aims to specify
+all data and computation relationally, removing primitive semantic kinds while
+allowing specialized intermediate/runtime representations. No current kind
+semantics are removed by this decision.
+
+After the current structural-reduction slice, prioritize separately compiled
+module artifacts and independent import refinement, then basic arithmetic and
+Unicode string processing. Compact bit encodings remain targeted experiments
+alongside these features, not a demand to migrate every primitive now. Require
+cross-feature reconstruction and a combined program before starting semantic
+replacement. Full algebra solving, floating point and unrestricted execution are
+not prototype exit requirements. See the [exit criteria](relational-foundations.md#version-boundary-and-prototype-exit-criteria).
+
+Use those results to specify the next core and retain this implementation as a
+reference. Extracting elaboration/artifact boundaries may begin earlier to support
+modules; the relational-foundation checkpoint above informs the next version
+rather than replacing the prototype kind system in place.

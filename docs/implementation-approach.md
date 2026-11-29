@@ -113,3 +113,14 @@ References: [Haskell tooling](https://www.haskell.org/get-started/) and
 
 See [lexical captures](captures.md) for implemented enclosing-scope references,
 shared logical captures, nonrecursive supporting bindings and their termination argument.
+
+## Candidate intermediate language
+
+The existing multi-kind evaluator remains the working prototype. The
+[relational-foundation design](relational-foundations.md) considers retaining it
+as a specialized intermediate language under relational source encodings. Do not
+remove primitive categories before specifying lowering, public reconstruction,
+literal equality and constraint preservation. Compare accelerated execution with
+small exhaustive relational references; compact arithmetic definitions must not
+be expanded into enormous tables for reflection. This investigation revisits the
+eager-materialization policy, not the meaning of `then` or `else`.

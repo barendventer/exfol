@@ -2,6 +2,38 @@
 
 ## Accepted direction
 
+- Retain primitive value kinds and their constraints for this prototype. The next
+  version aims to specify all data and computation as relations, with fresh
+  nominal symbols and transparent specialized representations. Do not remove
+  current kind semantics before the prototype demonstrates modules, basic
+  arithmetic, Unicode string processing and cross-feature reconstruction. See
+  [the version boundary](relational-foundations.md#version-boundary-and-prototype-exit-criteria).
+
+- Investigate a relation-and-fresh-symbol source foundation while retaining the
+  current multi-kind representation as a candidate intermediate language. Use
+  finite bit arrays and bit-level relations for bounded numeric domains, Unicode
+  scalars for characters, and prelude definitions for Boolean values and `yes`/`no`.
+  These are design directions, not implemented replacements for primitive kinds.
+  Compact reusable definitions are required before large finite operations;
+  observation must not require expanding billions of associations. See
+  [the design record and migration gates](relational-foundations.md).
+- Distinguish interpreter relations from evaluator execution policies. The core
+  should aggressively precompute when its terminating reasoning justifies
+  execution; symbolic refusal is not divergence. Entry points may select more
+  permissive evaluators; explicitly fueled policies can impose tighter budgets.
+  Neither untrusted execution nor asserted algebraic laws certify core checks.
+
+- Symbolic application/self requests are ordinary inspectable values. The core
+  evaluator may reduce selected request symbols but is obligated only to
+  terminate, not to complete normalization. Preserve unreduced requests as
+  defined data, separately from failed lookup and unproved evaluator obligations.
+  See [the implemented generic protocol](inductive-evaluation.md).
+
+- Aim for eventual self-hosting over a small documented runtime. Effects are
+  explicit request data interpreted by selected handlers; inspection does not
+  execute them. Preserve the trusted static boundary independently of unrestricted
+  or speculative evaluators. See [effects and self-hosting](effects-and-self-hosting.md).
+
 - Primitive domains must propagate positive constraints on unresolved operands.
   In particular, a relation-taking primitive must retain “this variable is a
   relation” without choosing its associations. Constraints are branch-local,

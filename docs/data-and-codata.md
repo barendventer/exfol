@@ -91,8 +91,9 @@ Representation alone does not establish membership in that family. A relation
 with extra fields, conflicting tags, multiple tails, or an inappropriate tail
 can still be an Exfol value without being a valid list under this encoding.
 Constructor builders, shape recognizers, structural folds, and induction rules
-need separate definitions or analysis support. General higher-order builders and
-nested captures are not implemented yet. Exfol does not automatically provide an
+need separate definitions or analysis support. Higher-order builders and nested captures are implemented within the bounded
+evaluator slice. The [Exfol-defined list fold and generic reducer](inductive-evaluation.md) now process
+visitor-encoded lists; broader validity and induction reasoning remain open. Exfol does not automatically provide an
 initial-algebra theorem or a complete recognizer for arbitrary symbolic encodings.
 
 ## Subtracting sum branches: comparison with Haskell's Void
@@ -203,3 +204,47 @@ required check remains an error under the provisional policy.
 The accepted direction is therefore **finite inductive data encodings and
 potential codata encodings**, with separate validity and execution semantics.
 It is neither codata-only nor a claim of complete inductive/coinductive reasoning.
+
+
+## Incremental result collection acceptance example
+
+Planned induction/explicit-recursion-scheme demonstration: collect a relation
+call's distinct concrete outputs into a list. This is an acceptance scenario,
+not implemented syntax or a claim that general enumeration is available.
+
+At each step, obtain a determined output, retain it as the head, exclude it from
+subsequent results, and construct the remaining collection as the tail. Return
+nil only after proving that the remainder has no outputs. When further work is
+unresolved, retain a symbolic tail describing the remaining call and exclusions:
+
+```text
+cons(a, cons(b, collect(remaining)))
+```
+
+This is a partially evaluated list-building expression, not a completed finite
+list with nil substituted for unknown work. The tail must retain scope, joint
+constraints and resolved effects, preserve meaning on reconstruction, and have a
+stable second round trip. A selected evaluator may continue it later. No dedicated
+suspension syntax or unbounded mandatory execution is implied.
+
+Acceptance cases should cover:
+
+- A finite enumerable result set is collected completely, with duplicates removed
+  and exhaustion established before the nil tail.
+- A known output plus an unresolved remaining branch produces a concrete prefix
+  and a symbolic tail, retaining the exclusion of each emitted value.
+- A potentially infinite enumerable result set stops after a finite evaluation
+  budget with a symbolic tail; each selected collector run terminates.
+- An output-only logical variable is not replaced by a witness or enumerated as
+  if it were one determined concrete output. Retain collection work when concrete
+  enumeration is unavailable.
+- Output sets have no inherent order. Without an explicit ordering policy, the
+  relational specification admits permutations rather than promising one list
+  order. Tests must not depend on incidental implementation enumeration order.
+
+Collection is not automatically a structural fold over an already given finite
+list: for a provably finite remainder, removing an output decreases its size;
+for unresolved or infinite cases, a finite execution budget supplies the bound.
+It exercises inductive list construction and explicit recursive evaluation,
+without requiring a general induction theorem prover or proving all result sets
+finite. The basic list fold remains the first structural-evaluation objective.

@@ -226,7 +226,8 @@ value-level `symbol-of`. Quotation and quasiquotation will provide expression
 construction syntax with explicit insertion; their punctuation is still open.
 The ordinary `selfExpr` builder only constructs a tagged value: the recursion
 scheme/evaluator must supply its self-reference meaning. It does not magically
-capture the defining relation. That binding protocol is still open.
+capture the defining relation. The implemented `reduce` scheme binds it to the
+explicitly supplied program relation and retains that target in refused requests.
 
 ## Boolean relations
 
@@ -530,8 +531,8 @@ relation to inspect and transform the request without executing it.
 
 The enclosing recursion scheme must associate the self request with the defining
 relation, not a spelling-dependent name. The builder itself does not capture it.
-Its behavior under substitution, composition, and content addressing remains to
-be specified.
+The generic reducer retains this target and its saved argument bound as ordinary
+data. Broader recursion schemes remain open.
 
 ## Failure, empty values, and syntax values
 
@@ -586,3 +587,11 @@ Use `where r in kinds [relation]` for an explicit attached clause.
 Primitive usage infers the same restrictions on unknown operands. See
 [kind constraints](kind-constraints.md) and the
 [executable example](../examples/kind-constraints.exfol).
+
+## Optional symbolic reduction
+
+The generic expressions `reduce([applyTag,selfTag,quoteTag,program,input])` and
+`reduce([applyTag,selfTag,quoteTag,expression])` select a terminating interpreter
+for ordinary tagged request data. `reduce` is reserved; `foldList` is an ordinary
+identifier used by the [Exfol-defined fold](../examples/inductive-lists.exfol).
+See [protocol, scope and refusal behavior](inductive-evaluation.md).

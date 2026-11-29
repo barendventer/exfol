@@ -426,3 +426,15 @@ regressions, and the builders can themselves be literal relation keys.
 Generalized fan-out, product, finite map and folds belong in a future relation
 library. Arbitrary-length versions need suitable finite data encodings and explicit
 recursion schemes; these fixed-arity examples add no primitives or recursion.
+
+## Symbolic recursion and optional reduction
+
+The generic `reduce` expression interprets application, self and literal request
+tags supplied by the caller. Refused reductions remain successful inspectable
+request data with explicit scope and saved bounds. The core need not normalize
+every request; it must terminate. See [protocol and policy](inductive-evaluation.md).
+
+The [list example](../examples/inductive-lists.exfol) defines `foldList` as an
+ordinary Exfol relation describing a recursive computation. There is no list-fold
+primitive. General induction proofs, tree schemes and result collection remain
+planned; no specialized assertion forms are added.
