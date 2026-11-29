@@ -71,28 +71,24 @@ order is:
    domains refine joint contexts and converse propagates the dual requirement.
    Table checks are exact; symbolic checks remain conservative and reconstructible.
    See [support and limitations](functional-relations.md).
-6. **Inductive data and structural evaluation — in progress.** An [Exfol-defined fold](inductive-evaluation.md) now describes recursive
-   computation as application/self request data. A generic optional reducer
-   checks decreasing self arguments and bounds arbitrary call expansion, retaining
-   unreduced requests as values. The specialized fold primitive is removed. Continue with manually
-   encoded lists using ordinary relations and fresh tags, and extend structural
-   evaluation beyond the first list fold. Test nested
-   construction, matching, malformed/unresolved structures, input constraints,
-   and reusable source before committing to declaration syntax. General induction
-   proofs remain later work. Incremental result collection is an acceptance
-   example: exclude determined outputs, build a finite list prefix, prove
-   exhaustion before returning nil, and retain a symbolic collection tail when
-   work is unresolved or a finite evaluation budget is exhausted. See
-   [the collection scenario](data-and-codata.md#incremental-result-collection-acceptance-example).
-7. **Relational foundations and compact representation checkpoint — next design
-   priority.** Specify a minimal bootstrap encoding of bits, finite structures and
-   nominal symbols. Give compact compositions/circuits reusable source and literal
-   equality without expanding their association sets. Prototype a small fixed-width
-   word with exhaustive reference tests before Word32 and Unicode scalar validation.
-   Assess the current multi-kind implementation as a specialized intermediate
-   language, with explicit lowering/reconstruction laws. Prelude Booleans and
-   `yes`/`no` are the intended direction, not implemented migrations. See
-   [the decisions and open obligations](relational-foundations.md).
+6. **Inductive data and structural evaluation — list/tree first pass implemented.**
+   Exfol-defined visitor folds construct application/self request data; the generic
+   driver evaluates checked decreasing arguments under bounded call expansion.
+   Lists and branching trees have examples and tests, including malformed input,
+   unresolved structure, backward refinement, returned relations and reconstructed
+   symbolic work. This is not a general induction prover. Incremental all-result
+   collection remains an acceptance follow-up: determined heads, proved exhaustion
+   before nil, and a symbolic tail for unfinished work. It needs an explicit
+   association-observation/enumeration contract; do not pretend one arbitrary
+   lookup result enumerates all results. See [structural evaluation](inductive-evaluation.md).
+7. **Modules — ordinary sealed imports implemented.** Versioned artifacts jointly
+   reconstruct selected exports, hidden constraints and captures. Each import has
+   fresh logical variables and preserved nominal identities. The CLI reuses exact
+   unchanged source/dependency inputs and invalidates changed inputs. Tests cover
+   diamond re-exports, cross-export alternatives, reconstruction and clean versus
+   incremental builds. Generative imports, automatic build graphs and persistent
+   declaration identities across edited-source rebuilds remain planned. See
+   [commands and boundaries](module-boundaries.md).
 8. **Data sugar — gated by the representation checkpoint.** Keep manual list/tree
    encodings and structural reduction experiments moving, but postpone committing
    to declaration syntax until bootstrap sequences and compact inspection are
@@ -106,7 +102,8 @@ Inductive data support is important to Exfol's usefulness and is an immediate
 experimental objective, not merely a speculative extension. These priorities may
 share implementation work. Equality assertions are available without waiting for
 completion of a general symbolic solver. The bounded higher-order milestone
-extends the reconstruction guarantee. The functional-relation first pass is complete; manually encoded inductive data and structural evaluation are next, ahead of declaration sugar.
+extends the reconstruction guarantee. The functional-relation first pass is complete; list/tree structural evaluation and ordinary module artifacts are implemented;
+basic arithmetic and Unicode/string processing are the next prototype experiments.
 
 ## Evaluator maintenance foundation (implemented)
 
@@ -246,7 +243,7 @@ input calls to an output-only-variable helper relation.
 
 This is a core use of the solver: usages describe what a binding can be, providing
 inference without separately declared value-classifying types. It must work within
-one module before imports/exports are implemented; it does not depend on the
+one module independently of sealed import instantiation; it does not depend on the
 optional external-solver or interactive-resumption APIs in 2f.
 
 - Replace the value-only source environment with bindings that retain their values
@@ -291,7 +288,7 @@ against final contexts using saved operands; ordinary bindings are rechecked for
 unacknowledged emptiness. No source effects are replayed. See
 [the binding contract](binding-inference.md) and
 [example](../examples/binding-inference.exfol). Lexical captures are implemented;
-imports/exports remain unfinished. Explicit saved-work resumption is
+ordinary sealed imports are implemented; generative imports and richer interfaces remain follow-up work. Explicit saved-work resumption is
 implemented under 2f; retaining stopped computations in source bindings is separate.
 
 Possible later experiment: explicitly forbid branch contributions using a parameter
@@ -990,9 +987,9 @@ priority ahead of inductive data.
 
 ## Critical path after the foundation discussion
 
-Finish and validate the current generic structural-reduction slice; do not expand
-it into host-defined numeric primitives. Next resolve the compact representation
-checkpoint, using small words and source round trips as the experiment. It may
+Use the current generic structural-reduction slice and module artifacts as the
+working baseline. Resolve compact representation questions through small words
+and source round trips alongside the next arithmetic experiments. It may
 require revisiting eager construction and canonicalization, so committing to data
 syntax or removing primitive kinds first would create avoidable rework. Keep the
 current multi-kind implementation as a reference and possible intermediate
@@ -1013,9 +1010,9 @@ all data and computation relationally, removing primitive semantic kinds while
 allowing specialized intermediate/runtime representations. No current kind
 semantics are removed by this decision.
 
-After the current structural-reduction slice, prioritize separately compiled
-module artifacts and independent import refinement, then basic arithmetic and
-Unicode string processing. Compact bit encodings remain targeted experiments
+List/tree structural reduction and ordinary separately compiled module artifacts
+are implemented in their initial fragments. Continue with basic arithmetic and
+Unicode string processing; richer decrease proofs and collection remain follow-ups. Compact bit encodings remain targeted experiments
 alongside these features, not a demand to migrate every primitive now. Require
 cross-feature reconstruction and a combined program before starting semantic
 replacement. Full algebra solving, floating point and unrestricted execution are
@@ -1025,3 +1022,11 @@ Use those results to specify the next core and retain this implementation as a
 reference. Extracting elaboration/artifact boundaries may begin earlier to support
 modules; the relational-foundation checkpoint above informs the next version
 rather than replacing the prototype kind system in place.
+
+## Compact representation experiment (next-version input)
+
+Keep small bit-level relational reference definitions and compact inspection as
+experiments alongside basic arithmetic. Specify bootstrap bits, finite structure
+and nominal interfaces before migrating any primitive kinds. Use the present
+multi-kind evaluator as a reference/candidate specialized IR. Data sugar should
+follow these results rather than lock in the next version's representation early.

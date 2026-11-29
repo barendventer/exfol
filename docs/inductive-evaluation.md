@@ -99,8 +99,10 @@ because the Exfol relation has no applicable association. Unknown observations
 remain requests that another relation can match or another evaluator can process.
 The algebra can refine an unresolved head or return multiple results.
 
-Tree schemes, richer decrease proofs, declaration sugar and incremental result
-collection remain follow-up work. This is not a general induction theorem prover,
+[Branching tree folds](../examples/inductive-trees.exfol) also use this generic
+protocol, with separate self requests for each child. Tests cover both reduction
+and reconstruction with an unresolved child. Richer decrease proofs, declaration
+sugar and incremental result collection remain follow-up work. This is not a general induction theorem prover,
 and the list example does not establish finiteness of arbitrary result sets.
 The generic reducer remains a prototype host driver whose protocol is specified
 independently of GHC, consistent with eventual self-hosted evaluators.

@@ -1,0 +1,12 @@
+# First: ./scripts/dev compile examples/modules/config.exfol examples/modules/config.exfolm
+import Left from "config.exfolm"
+import Right from "config.exfolm"
+leftChoice = { 5 => [] }(Left.value)
+rightChoice = { 6 => [] }(Right.value)
+assert Left.pair == [5, 5]
+assert Right.pair == [6, 6]
+assert Left.read([]) == 5
+assert Right.read([]) == 6
+assert Left.family == Right.family
+assert Left.nothing == {}
+main = [Left.pair, Right.pair]

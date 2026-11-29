@@ -86,7 +86,7 @@ not regenerated when contexts combine or diagnostics are stripped. Retain the
 updated environment and the injected provider's own state when continuing a
 session through the `With` APIs. Raw evaluator values/IDs cannot be transferred
 between independent sessions. See [module boundaries](module-boundaries.md) for
-the accepted future policy; imports/exports remain unimplemented.
+the implemented sealed ordinary import interface and remaining generative policy.
 
 ## Strict source checking and representation equality
 

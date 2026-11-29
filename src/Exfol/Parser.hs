@@ -52,7 +52,7 @@ asciiLetter :: Parser Char
 asciiLetter = Parse.oneOf (['a'..'z'] ++ ['A'..'Z'])
 
 reserved :: [String]
-reserved = ["kinds", "true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "injective", "functions", "injections", "this", "assert", "where", "let", "in"]
+reserved = ["import", "from", "reduce", "kinds", "true", "false", "new", "free", "empty", "then", "else", "if", "unless", "converse", "function", "injective", "functions", "injections", "this", "assert", "where", "let", "in"]
 
 keyword :: String -> Parser ()
 keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy identifierCharacter))
@@ -77,8 +77,13 @@ declarations :: Parser [Syntax.Located Syntax.Declaration]
 declarations = Parse.many (located declaration <* Parse.optional (symbol ";"))
 
 declaration :: Parser Syntax.Declaration
-declaration = assertion <|> emptyDeclaration <|> namedDeclaration
+declaration = importDeclaration <|> assertion <|> emptyDeclaration <|> namedDeclaration
   where
+    importDeclaration = do
+      keyword "import"
+      name <- identifier
+      keyword "from"
+      Syntax.Import name <$> stringLiteral
     assertion = do
       keyword "assert"
       (keyword "empty" *> (Syntax.AssertEmpty <$> expression)) <|> equalityAssertion
@@ -180,7 +185,8 @@ application = atom >>= suffix
 atom :: Parser (Syntax.Located Syntax.Expression)
 atom = between "(" ")" (restricted Nothing) <|> located value
   where
-    value = (keyword "functions" *> pure (Syntax.PropertyDomain Syntax.Functional))
+    value = (keyword "reduce" *> (Syntax.Reduce <$> between "(" ")" expression))
+      <|> (keyword "functions" *> pure (Syntax.PropertyDomain Syntax.Functional))
       <|> (keyword "injections" *> pure (Syntax.PropertyDomain Syntax.Injective))
       <|> (keyword "kinds" *> (Syntax.KindDomain <$> between "[" "]" (kind `Parse.sepBy` symbol ",")))
       <|> Parse.try (keyword "tag" *> (Syntax.TagLiteral <$> stringLiteral))

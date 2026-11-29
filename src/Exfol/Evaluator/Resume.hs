@@ -57,6 +57,9 @@ resume (Residual work environment diagnostics) assignments = do
         [relation,value] | Operations.refutedRelation relation -> pure []
                          | otherwise -> Operations.apply node relation value
         _ -> Runtime.failure node "Invalid private lookup arity"
+      ReduceComputation child -> combine [child] $ \operands -> case operands of
+        [operand] -> Operations.reduce node operand
+        _ -> Runtime.failure node "Invalid private reducer arity"
       TupleComputation children -> combine children $ \operands -> pure [case traverse ready operands of
         Just values -> Ready (Tuple values)
         Nothing -> Pending (TupleComputation (map Results.alternativeWork operands)) (concatMap Results.alternativeDiagnostics operands)]

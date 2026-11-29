@@ -7,7 +7,7 @@ import {autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap} fr
 import {searchKeymap, highlightSelectionMatches} from '@codemirror/search';
 import {setDiagnostics} from '@codemirror/lint';
 const $ = id => document.getElementById(id);
-const keywords = ['function','injective','functions','injections','kinds','let','in','else','then','if','unless','converse','empty','assert','new','free','where','outside','tag','true','false'];
+const keywords = ['reduce','function','injective','functions','injections','kinds','let','in','else','then','if','unless','converse','empty','assert','new','free','where','outside','tag','true','false'];
 const language = StreamLanguage.define({
   startState: () => ({comments:0}),
   token(stream,state) {

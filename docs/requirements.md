@@ -57,8 +57,7 @@
   in a terminating supported fragment, so expected results can be expressed in
   Exfol integration programs. Broader symbolic equality remains incremental work;
   do not conflate an unsupported comparison with a proved inequality.
-- Treat usable inductive data families as the last immediate implementation
-  priority: recursive lists/trees, construction and matching, and useful recursive
+- Treat usable inductive data families as a prototype completion requirement: recursive lists/trees, construction and matching, and useful recursive
   operations via explicit schemes and selected evaluators. Their feasibility is
   important to the experiment's usefulness. This does not require implementing
   general induction proofs or relaxing mandatory analyzer termination.
@@ -246,7 +245,8 @@
   results remain shared. Inspection itself does not update the source environment.
   Assertions do not introduce constraints to make themselves true; value-only APIs
   reject restrictions they cannot retain. This first pass works within a file and
-  its lexical namespaces; import/export boundaries remain planned. See
+  its lexical namespaces; ordinary sealed imports now instantiate independent joint
+  contexts. Generative imports remain planned. See
   [binding inference](binding-inference.md) and [result semantics](residual-results.md).
 - Consider a future mechanism for explicitly forbidding branch contributions by
   passing a parameter that must later be ignored. This is exploratory, with no
@@ -340,8 +340,8 @@
   The importer supplies any desired bridge between separated nominal families;
   conversion is not guaranteed. Strings provide structural labels, and shared
   protocol tags can come from explicit dependencies; colon-prefixed literal
-  symbols remain deferred. This is an accepted policy for
-  future import/export support, not implemented namespace behavior; see
+  symbols remain deferred. Ordinary imports and selected sealed exports have an initial implementation;
+  generative imports remain planned. See
   [module boundaries](module-boundaries.md).
 - Support separate and incremental compilation against sealed module interfaces.
   Backward propagation refines shared bindings within a module and imported

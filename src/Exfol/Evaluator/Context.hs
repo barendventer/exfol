@@ -5,7 +5,7 @@
 -- roots. This layer specializes data but never executes or retries source work.
 module Exfol.Evaluator.Context
   ( noRefinements, constrainProperty, constrainKinds, constrain, solveRule, excludeKeys, attachContext
-  , withOperands, projectLocals, dischargeAmbient, makeResult ) where
+  , withOperandsTagged, withOperands, projectLocals, dischargeAmbient, makeResult ) where
 
 import Exfol.Evaluator.Types
 import Exfol.Evaluator.Runtime (Evaluation)
@@ -232,6 +232,7 @@ refineWork context work = case work of
   ValueOperand value -> ValueOperand (refineValue context value)
   OutsideComputation target input output -> OutsideComputation (refineWork context target) (refineWork context input) (refineWork context output)
   LookupComputation target input -> LookupComputation (refineWork context target) (refineWork context input)
+  ReduceComputation x -> ReduceComputation (refineWork context x)
   TupleComputation xs -> TupleComputation (map (refineWork context) xs)
   UnaryComputation op child -> UnaryComputation op (refineWork context child)
   BinaryComputation op left right -> BinaryComputation op (refineWork context left) (refineWork context right)
@@ -336,7 +337,13 @@ attachContext incoming branch = do
       | context <- contexts]
 
 withOperands :: Monad m => [Alternative] -> ([Alternative] -> Evaluation m [Alternative]) -> Evaluation m [Alternative]
-withOperands operands action = do
+withOperands operands action = map snd <$> withOperandsTagged operands
+  (\values -> map (\result -> ((),result)) <$> action values)
+
+-- | Carry interpreter bookkeeping outside semantic values and saved work while
+-- preserving every branch context. The tag never participates in constraints.
+withOperandsTagged :: Monad m => [Alternative] -> ([Alternative] -> Evaluation m [(b,Alternative)]) -> Evaluation m [(b,Alternative)]
+withOperandsTagged operands action = do
   merged <- mergeContexts (map contextOf operands)
   case merged of
     Left (Context bindings exclusions kinds properties)
@@ -350,7 +357,7 @@ withOperands operands action = do
                 Constrained value _ -> Ready (refineValue refinements value)
                 Pending work diagnostics -> Pending (refineWork refinements work) diagnostics
           results <- action (map specialize operands)
-          concat <$> traverse (attachContext refinements) results
+          concat <$> traverse (attachTagged refinements) results
     Left context -> do
       -- Force the existing operation to construct stopped work, preserving its
       -- operation/operands. No lookup or table operation runs in this path.
@@ -360,14 +367,16 @@ withOperands operands action = do
           plain (Constrained value _) = Ready value
           plain branch = branch
       results <- action blocked
-      pure [pendingContext context (Results.alternativeWork result) (Results.alternativeDiagnostics result) | result <- results]
+      pure [(tag,pendingContext context (Results.alternativeWork result) (Results.alternativeDiagnostics result)) | (tag,result) <- results]
     Right contexts -> concat <$> traverse (\context -> do
       let plain branch = case branch of
             Ready value -> Ready (refineValue context value)
             Constrained value _ -> Ready (refineValue context value)
             Pending work diagnostics -> Pending (refineWork context work) diagnostics
       results <- action (map plain operands)
-      concat <$> traverse (attachContext context) results) contexts
+      concat <$> traverse (attachTagged context) results) contexts
+  where
+    attachTagged context (tag,result) = map (\branch -> (tag,branch)) <$> attachContext context result
 
 -- Expression-local input names do not escape as bindings. Solved substitutions
 -- already specialize roots, so their defining equations can be existentially

@@ -7,7 +7,7 @@ module Exfol.Evaluator.Value
   ( inspectValue, renderConstrainedValue, renderContextValue, equalRepresentations
   , matchingEquality, equalResultSets, applyEqualityPolicy, compareValues, compareResults
   , groundTerm, asTable, hasLogical, hasSymbolicRelation
-  , propertyStatus, propertySource, dualProperty, valueKind, kindDomain, kindSource, positiveDomain, renderExclusion, allKinds, asRules, fromRules, impossibleTerm, normalizeTerm, unique, empty, inspectTerm
+  , valueSize, propertyStatus, propertySource, dualProperty, valueKind, kindDomain, kindSource, positiveDomain, renderExclusion, allKinds, asRules, fromRules, impossibleTerm, normalizeTerm, unique, empty, inspectTerm
   , identity, renderValue, renderWithVariables, logicalIds, renderError ) where
 
 import Exfol.Evaluator.Types
@@ -493,3 +493,25 @@ propertyStatus property (RelationValue relation) = case relation of
     closed (Pattern.Product xs) = Tuple <$> traverse closed xs
     closed _ = Nothing
 propertyStatus _ _ = Just False
+
+-- | Finite representation size used to certify structural descent. Counting
+-- captures as stored values makes a captured tail smaller than its enclosing
+-- visitor node. Formal binders are syntax, never expanded or evaluated here.
+valueSize :: Value -> Integer
+valueSize value = 1 + case value of
+  Tuple xs -> sum (map valueSize xs)
+  RelationValue relation -> case relation of
+    TableRelation (Table _ rows) -> sum [valueSize a + sum (map valueSize bs) | (a,bs) <- Map.toList rows]
+    Rules rows -> sum [termSize a + termSize b | row <- rows,let (a,b) = Pattern.sides row]
+    Guarded rows -> sum [termSize a + termSize b + sum [valueSize (RelationValue r) + termSize x | (r,x) <- gs] | GuardedRule a b gs <- rows]
+    _ -> 0
+  _ -> 0
+  where
+    termSize term = 1 + case term of
+      Pattern.Variable _ -> 0
+      Pattern.Atom x -> valueSize x
+      Pattern.Product xs -> sum (map termSize xs)
+      Pattern.Invoke a b -> termSize a + termSize b
+      Pattern.Combine _ a b -> termSize a + termSize b
+      Pattern.Capture x -> termSize x
+      Pattern.Nested rows -> sum [termSize a + termSize b + sum [valueSize r + termSize x | (r,x) <- gs] | row <- rows,let (a,b,gs) = Pattern.scopedSides row]

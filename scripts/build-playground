@@ -18,7 +18,7 @@ mkdir -p engine/browser/app engine/browser/cbits engine/src/Exfol/Fresh engine/s
 cp "$project_root/browser/app/Main.hs" engine/browser/app/
 cp "$project_root/browser/cbits/random.c" engine/browser/cbits/
 cp "$project_root/browser/"{exfol-browser.cabal,cabal.project,cabal.project.freeze} engine/browser/
-for module in Constraint Core Syntax Parser Pattern Evaluator; do
+for module in Constraint Core Syntax Parser Pattern Evaluator ModuleArtifact; do
   cp "$project_root/src/Exfol/$module.hs" engine/src/Exfol/
 done
 cp "$project_root/src/Exfol/Evaluator/"*.hs engine/src/Exfol/Evaluator/

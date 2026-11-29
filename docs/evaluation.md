@@ -94,9 +94,10 @@ First-order symbolic `else` and `unless`, including mixed symbolic/table
 composition, construct guarded associations eagerly. Undecided absence tests
 remain stopped work. Required guarded definitions need a nonemptiness proof;
 a finite witness search can stop unknown. See [domain exclusions](domain-exclusions.md).
-Nested symbolic captures, parameterized rule-body calls, recursive execution,
-imports/exports, comprehensions, and broader equality remain outside strict
-source support. Residuals can be explicitly refined and resumed through
+Nested symbolic captures and bounded parameterized calls are implemented. Ordinary
+sealed imports and selected exports are available through the library and CLI; see
+[module boundaries](module-boundaries.md). Unrestricted recursive execution,
+comprehensions and broader equality remain outside strict source support. Residuals can be explicitly refined and resumed through
 `resumeResidual`; see [the API and limits](resumption.md).
 
 Structural lookup accepts unrestricted logical inputs. Universally matching rules

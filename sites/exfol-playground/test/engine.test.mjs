@@ -506,3 +506,25 @@ test('function literals preserve within-row multiplicity without certifying it',
   const first=inspect('',inspect(source,'r').source);
   assert.equal(inspect('',first.source).source,first.source);
 });
+
+
+const symbolicFoldBase='nil={?v=>?v([false])} cons={[?h,?t]=>{?v=>?v([true,?h,?t])}} pack={[?h,?t]=>[2,[?h,?t]]} foldList={[?f,?z,?xs]=>[0,{[false]=>[2,?z];[true,?h,?t]=>[0,?f,[[2,?h],[1,[?f,[2,?z],?t]]]]},[0,?xs,{?x=>?x}]]}';
+test('generic symbolic reduction executes an Exfol-defined fold',()=>{
+  const result=inspect(symbolicFoldBase,'reduce([0,1,2,foldList,[pack,[],cons([1,cons([2,nil])])]])');
+  assert.equal(result.kind,'complete');
+  assert.deepEqual(result.values.map(v=>v.display),['[1, [2, []]]']);
+});
+test('refused recursive reduction returns successful reusable request data',()=>{
+  const result=inspect('loop={?x=>[1,?x]}','reduce([0,1,2,loop,5])');
+  assert.equal(result.kind,'complete');
+  const first=inspect('',result.source);
+  assert.equal(first.kind,'complete');
+  assert.equal(inspect('',first.source).source,first.source);
+});
+test('malformed lists fail through the Exfol relation rather than a host fold',()=>{
+  assert.equal(inspect(symbolicFoldBase,'reduce([0,1,2,foldList,[pack,[],cons([1,5])]])').kind,'failure');
+});
+test('application recursion is bounded independently of self requests',()=>{
+  const result=inspect('loop={?f=>[0,?f,?f]}','reduce([0,1,2,loop,loop])');
+  assert.equal(result.kind,'complete');
+});

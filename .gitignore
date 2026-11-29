@@ -12,3 +12,6 @@
 /sites/*/engine/browser/dist-newstyle/
 /sites/*/dist/
 /sites/*/engine/
+
+# Separately compiled prototype module interfaces
+*.exfolm

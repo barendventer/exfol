@@ -1,5 +1,9 @@
 module Main (main) where
 
+import qualified Control.Exception as Exception
+import qualified System.Directory as Directory
+import qualified System.FilePath as Path
+import qualified System.IO as IO
 import qualified System.Exit as Exit
 import qualified System.Environment as Environment
 import qualified System.Process as Process
@@ -28,14 +32,57 @@ main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
   Hspec.it "resolves a qualified module exit" $
     cli ["eval", "examples/evaluation.exfol", "Results.accepted"]
       `Hspec.shouldReturn` (Exit.ExitSuccess, "\"c\"\n", "")
+  Hspec.describe "separate module compilation" $ do
+    Hspec.it "loads a sealed artifact after its dependency source is removed" $ withModuleDirectory $ \dir -> do
+      let config = dir Path.</> "config.exfol"
+          artifact = dir Path.</> "config.exfolm"
+          mainFile = dir Path.</> "main.exfol"
+      writeFile config "family=new x=free pair=[x,x] get={[]=>x}"
+      cli ["compile",config,artifact] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      original <- readFile artifact
+      length original `Hspec.shouldSatisfy` (> 0)
+      cli ["compile",config,artifact] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      readFile artifact `Hspec.shouldReturn` original
+      Directory.removeFile config
+      writeFile mainFile "import A from \"config.exfolm\" import B from \"config.exfolm\" a={5=>[]}(A.x) b={6=>[]}(B.x) assert A.family==B.family assert A.get([])==5 assert B.get([])==6 main=[A.pair,B.pair]"
+      cli ["eval",mainFile] `Hspec.shouldReturn` (Exit.ExitSuccess,"[[5, 5], [6, 6]]\n","")
+    Hspec.it "invalidates changed dependency interfaces and agrees with a clean build" $ withModuleDirectory $ \dir -> do
+      let config = dir Path.</> "config.exfol"
+          artifact = dir Path.</> "config.exfolm"
+          mainFile = dir Path.</> "main.exfol"
+          output = dir Path.</> "main.exfolm"
+          clean = dir Path.</> "clean.exfolm"
+      writeFile config "value=3"
+      writeFile mainFile "import D from \"config.exfolm\" main=D.value"
+      cli ["compile",config,artifact] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      cli ["compile",mainFile,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      before <- readFile output
+      length before `Hspec.shouldSatisfy` (> 0)
+      writeFile config "value=5"
+      cli ["compile",config,artifact] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      cli ["compile",mainFile,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      after <- readFile output
+      after `Hspec.shouldNotBe` before
+      cli ["compile",mainFile,clean] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      readFile clean `Hspec.shouldReturn` after
+      cli ["eval",mainFile] `Hspec.shouldReturn` (Exit.ExitSuccess,"5\n","")
+    Hspec.it "rejects an invalid exporter before writing an artifact" $ withModuleDirectory $ \dir -> do
+      let source = dir Path.</> "bad.exfol"
+          artifact = dir Path.</> "bad.exfolm"
+      writeFile source "assert 3==5"
+      (status,output,errors) <- cli ["compile",source,artifact]
+      status `Hspec.shouldBe` Exit.ExitFailure 1
+      output `Hspec.shouldBe` ""
+      errors `Hspec.shouldContain` "Equality assertion failed"
+      Directory.doesFileExist artifact `Hspec.shouldReturn` False
   Hspec.describe "golden successful outputs" $
-    mapM_ successful ["relational-wiring", "functional-relations", "direct-membership", "higher-order", "kind-constraints", "parameterized-application", "alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data", "assertions", "partial-evaluation", "equality-relation", "assert-empty", "structural-solver", "domain-exclusions", "binding-inference", "refactor-pipeline", "symbolic-domains", "knights-and-knaves", "knights-and-knaves-ambiguous", "free-variables", "explicit-constraints", "relation-keys", "captures", "relation-synthesis", "relation-synthesis-ambiguous", "combination-builders"]
+    mapM_ successful ["inductive-trees", "inductive-lists", "relational-wiring", "functional-relations", "direct-membership", "higher-order", "kind-constraints", "parameterized-application", "alternatives", "composition", "returned-empty", "fresh-tags", "parameters", "data", "assertions", "partial-evaluation", "equality-relation", "assert-empty", "structural-solver", "domain-exclusions", "binding-inference", "refactor-pipeline", "symbolic-domains", "knights-and-knaves", "knights-and-knaves-ambiguous", "free-variables", "explicit-constraints", "relation-keys", "captures", "relation-synthesis", "relation-synthesis-ambiguous", "combination-builders"]
   Hspec.describe "current source examples" $
     mapM_ (\name -> Hspec.it name $ do
       expected <- readFile (fixture name ".stdout")
       cli ["eval", "examples/" ++ name ++ ".exfol"]
         `Hspec.shouldReturn` (Exit.ExitSuccess, expected, ""))
-      ["relational-wiring", "functional-relations", "higher-order", "kind-constraints", "binding-inference", "domain-exclusions", "symbolic-domains", "knights-and-knaves", "free-variables", "explicit-constraints", "relation-keys", "captures", "relation-synthesis", "combination-builders"]
+      ["inductive-trees", "inductive-lists", "relational-wiring", "functional-relations", "higher-order", "kind-constraints", "binding-inference", "domain-exclusions", "symbolic-domains", "knights-and-knaves", "free-variables", "explicit-constraints", "relation-keys", "captures", "relation-synthesis", "combination-builders"]
   Hspec.describe "rejected programs" $
     mapM_ rejected ["property-conflict", "membership-nonmember", "kind-conflict", "wrong-domain", "unmarked-empty", "false-empty", "parse-error", "unsupported", "unused-error", "assertion-false", "assertion-representation", "assertion-no-result", "assertion-nominal", "assert-empty-value", "assert-empty-result", "assert-empty-unproved", "solver-empty-binding", "strict-exclusion", "binding-conflict", "refactor-checkpoint", "knights-and-knaves-conflict", "relation-synthesis-conflict"]
   Hspec.it "checks an assertion-only file without requiring main or printing output" $
@@ -127,3 +174,15 @@ cli arguments = do
     Just streams -> pure streams
     Nothing -> Hspec.expectationFailure ("CLI timed out: " ++ show arguments)
       >> fail "Exfol CLI exceeded integration test timeout"
+
+-- Each process-boundary module test gets isolated files, even under parallel runs.
+withModuleDirectory :: (FilePath -> IO a) -> IO a
+withModuleDirectory = Exception.bracket acquire Directory.removePathForcibly
+  where
+    acquire = do
+      root <- Directory.getTemporaryDirectory
+      (path,handle) <- IO.openTempFile root "exfol-modules"
+      IO.hClose handle
+      Directory.removeFile path
+      Directory.createDirectory path
+      pure path

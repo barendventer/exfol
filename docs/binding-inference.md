@@ -85,10 +85,12 @@ values and conditions. Established module substitutions may be discharged after
 specialization, but a returned variable with negative restrictions cannot be
 presented as unrestricted.
 
-The unit here is a source file and its lexical namespace blocks, which are not
-separately compiled import/export instances. Sealed module interfaces, importer
-freshening, caching, higher-order logical captures, and source bindings retaining stopped work
-remain future work under the [module policy](module-boundaries.md).
+The unit of inference is a source file and its lexical namespace blocks. Sealed
+module artifacts instantiate an independent joint logical context per ordinary
+import, retaining dependencies through captures. Within the importer, requirements
+refine that instance without mutating the artifact or another instance. Exact-input
+artifact caching is implemented; source bindings retaining stopped work remain
+future work. See [module boundaries](module-boundaries.md).
 
 ## Termination
 

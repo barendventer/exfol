@@ -113,6 +113,7 @@ data ComputationView where
   ValueOperand :: Value -> ComputationView
   OutsideComputation :: ComputationView -> ComputationView -> ComputationView -> ComputationView
   LookupComputation :: ComputationView -> ComputationView -> ComputationView
+  ReduceComputation :: ComputationView -> ComputationView
   TupleComputation :: [ComputationView] -> ComputationView
   UnaryComputation :: Syntax.Unary -> ComputationView -> ComputationView
   BinaryComputation :: Syntax.Binary -> ComputationView -> ComputationView -> ComputationView

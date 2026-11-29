@@ -5,6 +5,7 @@ synopsis: Inspectable relations and terminating static analysis
 build-type: Simple
 extra-source-files:
   examples/*.exfol
+  examples/modules/*.exfol
   test/integration/*.exfol
   test/integration/*.stdout
   test/integration/*.stderr
@@ -19,15 +20,16 @@ common warnings
 library
   import: warnings
   hs-source-dirs: src
-  other-modules: Exfol.Evaluator.Table, Exfol.Evaluator.Types, Exfol.Evaluator.Value, Exfol.Evaluator.Result, Exfol.Evaluator.Runtime, Exfol.Evaluator.Context, Exfol.Evaluator.Resume, Exfol.Evaluator.Guard, Exfol.Evaluator.Operation, Exfol.Evaluator.Expression, Exfol.Evaluator.Bindings, Exfol.Pattern
-  exposed-modules: Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Evaluator, Exfol.Fresh, Exfol.Fresh.Source
+  other-modules: Exfol.Evaluator.Modules, Exfol.Evaluator.Table, Exfol.Evaluator.Types, Exfol.Evaluator.Value, Exfol.Evaluator.Result, Exfol.Evaluator.Runtime, Exfol.Evaluator.Context, Exfol.Evaluator.Resume, Exfol.Evaluator.Guard, Exfol.Evaluator.Operation, Exfol.Evaluator.Reduction, Exfol.Evaluator.Expression, Exfol.Evaluator.Bindings, Exfol.Pattern
+  exposed-modules: Exfol.ModuleArtifact, Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Evaluator, Exfol.Fresh, Exfol.Fresh.Source
   build-depends: base >=4.17 && <5, containers >=0.6 && <0.9, parsec >=3.1 && <3.2, transformers >=0.5 && <0.7, uuid >=1.3 && <1.4, uuid-types >=1.0 && <1.1
 
 executable exfol
   import: warnings
   hs-source-dirs: app
   main-is: Main.hs
-  build-depends: base >=4.17 && <5, exfol
+  other-modules: Modules
+  build-depends: base >=4.17 && <5, exfol, containers >=0.6 && <0.9, filepath >=1.4 && <1.6
 
 test-suite parser-tests
   import: warnings
@@ -63,7 +65,7 @@ test-suite integration-tests
   hs-source-dirs: test
   main-is: Integration.hs
   build-tool-depends: exfol:exfol
-  build-depends: base >=4.17 && <5, hspec >=2.11 && <3, process >=1.6 && <1.7
+  build-depends: base >=4.17 && <5, hspec >=2.11 && <3, process >=1.6 && <1.7, directory >=1.3 && <1.4, filepath >=1.4 && <1.6
 
 -- Acceptance requirements: currently includes deliberate failures for missing
 -- higher-order support. These are real tests and participate in `cabal test all`.
@@ -181,3 +183,17 @@ test-suite property-tests
   hs-source-dirs: test
   main-is: Properties.hs
   build-depends: hspec >=2.11 && <3, base >=4.17 && <5, exfol
+
+test-suite induction-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Induction.hs
+  build-depends: hspec >=2.11 && <3, base >=4.17 && <5, exfol
+
+test-suite module-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Modules.hs
+  build-depends: base >=4.17 && <5, hspec >=2.11 && <3, containers >=0.6 && <0.9, exfol

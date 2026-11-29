@@ -17,6 +17,8 @@ and explicit resumption.
 | `Expression` | Source-expression traversal, local parameter scope, and structural occurrence paths. Delegates effects to Runtime and joint refinement to Context. |
 | `Operation` | Matching, lookup, and relation operations over already resolved operands, shared by source traversal and resumption. |
 | `Guard` | Eager finite guarded-association construction, whole-scope normalization/freshening, partial domain membership, and checked nonemptiness witnesses. |
+| `Reduction` | Generic optional application/self/quote driver; checked structural decrease and bounded expansion, with reusable request data on refusal. |
+| `Modules` | Instantiates one sealed export tuple with effects disabled; preserves joint alternatives and freshens logical scope. Artifact encoding is in `Exfol.ModuleArtifact`; filesystem/cache policy is in the CLI. |
 | `Resume` | Explicit one-pass saved-work traversal and compatible equation refinement. No effect provider or automatic retry loop. |
 | `Bindings` | Sequential declarations, required-binding existence, immutable module-context refinement, and final validation of saved operands. Never replays source to perform a final check. |
 

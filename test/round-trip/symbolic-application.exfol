@@ -1,0 +1,6 @@
+nil={?v=>?v([false])}
+cons={[?h,?t]=>{?v=>?v([true,?h,?t])}}
+pack={[?h,?t]=>[2,[?h,?t]]}
+foldList={[?f,?z,?xs]=>[0,{[false]=>[2,?z];[true,?h,?t]=>[0,?f,[[2,?h],[1,[?f,[2,?z],?t]]]]},[0,?xs,{?x=>?x}]]}
+tail=free
+main=reduce([0,1,2,foldList,[pack,[],cons([1,tail])]])

@@ -105,6 +105,7 @@ workVariables = Values.unique . walk
       ValueOperand value -> valueVariables value
       OutsideComputation target input output -> walk target ++ walk input ++ walk output
       LookupComputation target input -> walk target ++ walk input
+      ReduceComputation x -> walk x
       TupleComputation xs -> concatMap walk xs
       UnaryComputation _ operand -> walk operand
       BinaryComputation _ left right -> walk left ++ walk right
@@ -180,6 +181,7 @@ renderResidualSource (Residual work _ _) =
     renderWork computation = case computation of
       ValueOperand x -> operand x
       LookupComputation target argumentWork -> "(" ++ renderWork target ++ ")(" ++ renderWork argumentWork ++ ")"
+      ReduceComputation x -> "reduce(" ++ renderWork x ++ ")"
       TupleComputation xs -> "[" ++ List.intercalate ", " (map renderWork xs) ++ "]"
       UnaryComputation operator x -> unaryName operator ++ " (" ++ renderWork x ++ ")"
       BinaryComputation operator a b -> "(" ++ renderWork a ++ ") " ++ binaryName operator ++ " (" ++ renderWork b ++ ")"
@@ -237,6 +239,7 @@ renderOutcome outcome = case inspectOutcome outcome of
       ValueOperand value -> Values.renderValue value
       OutsideComputation target input output -> "outside(" ++ renderWork target ++ ", " ++ renderWork input ++ ") yielding " ++ renderWork output
       LookupComputation target input -> "lookup(" ++ renderWork target ++ ", " ++ renderWork input ++ ")"
+      ReduceComputation x -> "reduce(" ++ renderWork x ++ ")"
       TupleComputation xs -> "[" ++ List.intercalate ", " (map renderWork xs) ++ "]"
       UnaryComputation operator operand -> unaryName operator ++ " (" ++ renderWork operand ++ ")"
       BinaryComputation operator left right -> "(" ++ renderWork left ++ ") " ++ binaryName operator ++ " (" ++ renderWork right ++ ")"

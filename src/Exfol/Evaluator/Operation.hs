@@ -2,7 +2,7 @@
 
 -- | Operations on already resolved operands. Shared by source evaluation and
 -- explicit residual resumption; this module never evaluates names or effects.
-module Exfol.Evaluator.Operation (evaluateTemplate, refutedRelation, validateRelation, apply, unaryAlternative, binaryAlternative, membership, outside) where
+module Exfol.Evaluator.Operation (reduce, evaluateTemplate, refutedRelation, validateRelation, apply, unaryAlternative, binaryAlternative, membership, outside) where
 
 import Exfol.Evaluator.Types
 import Exfol.Evaluator.Runtime (Evaluation)
@@ -12,6 +12,7 @@ import qualified Exfol.Evaluator.Context as Contexts
 import qualified Exfol.Evaluator.Value as Values
 import qualified Exfol.Evaluator.Result as Results
 import qualified Exfol.Evaluator.Table as Tables
+import qualified Exfol.Evaluator.Reduction as Reduction
 import qualified Exfol.Pattern as Pattern
 import qualified Exfol.Syntax as Syntax
 import qualified Data.Map.Strict as Map
@@ -361,3 +362,10 @@ equality (Rules [rule]) = case fst (Pattern.sides rule) of
   Pattern.Product [Pattern.Variable x,Pattern.Variable y] -> x == y
   _ -> False
 equality _ = False
+
+
+-- | Optional normalization of symbolic request data. Relation application is
+-- supplied to the reducer so its finite execution policy is separate from the
+-- ordinary bounded lookup engine and the language's relation constructors.
+reduce :: Monad m => Syntax.Located a -> Alternative -> Evaluation m [Alternative]
+reduce node = Reduction.reduce (apply node) node

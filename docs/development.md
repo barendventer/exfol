@@ -127,11 +127,11 @@ suite alone inside the pinned shell with:
 cabal test higher-order-tests --offline --test-show-details=direct
 ```
 
-Current pinned x86_64-linux native test results: all 21 suites pass, including
-current higher-order acceptance cases, 79 doctests and process-boundary CLI tests.
+Current pinned x86_64-linux native test results: all 22 suites pass, including
+current higher-order acceptance cases, 81 doctests and process-boundary CLI tests.
 The property suite covers every finite relation on two values and every finite
 exception set from two inputs to three outputs over an identity background.
-The property and induction implementations have not yet been checked by `nix flake check`.
+The property, induction and module implementations have not yet been checked by `nix flake check`.
 The supported slice includes literal relation keys, captures, composition/overlay
 builders and bounded parameterized application/output mapping. Calls into
 call-bearing targets remain residual. Strict/permissive source forms for
@@ -191,3 +191,18 @@ native and browser entry points supply their own cryptographic UUID providers.
 Use `./scripts/dev explain examples/symbolic-domains.exfol 'outsidePrimary([1,1])'`
 for optional branch-elimination records. Explicit saved-work resumption is a
 library API; see [the contract](resumption.md).
+
+## Sealed module commands
+
+```sh
+./scripts/dev compile examples/modules/config.exfol examples/modules/config.exfolm
+./scripts/dev eval examples/modules/main.exfol
+# Optional selected export names follow the output artifact:
+./scripts/dev compile examples/modules/config.exfol /tmp/config.exfolm value pair read
+```
+
+Compile dependencies before importers. Unchanged source/export/dependency inputs
+reuse the artifact and its nominal identities. The module suite tests freshening,
+sealing, hidden constraints and reconstruction; CLI integration tests cover cache
+reuse, invalidation, and imports without dependency source. See
+[module boundaries](module-boundaries.md) for format and implementation limits.

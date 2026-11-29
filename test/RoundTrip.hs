@@ -25,7 +25,9 @@ data Example = Example String Bool [String]
 
 examples :: [Example]
 examples =
-  [ Example "fanout-builder" False ["main([{0=>1;0=>2},{0=>3}])(0)","main([{0=>{}},{0=>3}])(0)","main([{0=>1},{}])(0)"]
+  [ Example "fold-result" False ["main"]
+  , Example "list-visitor" False ["main({?x=>?x})"]
+  , Example "fanout-builder" False ["main([{0=>1;0=>2},{0=>3}])(0)","main([{0=>{}},{0=>3}])(0)","main([{0=>1},{}])(0)"]
   , Example "product-builder" False ["main([{0=>1},{2=>3}])([0,2])","main([{0=>1},{2=>3}])([2,0])"]
   , Example "fanout-value" False ["main(1)","main(2)"]
   , Example "ordered-call-guards" False ["main(0)","main({?x=>?x})"]
@@ -79,9 +81,10 @@ main :: IO ()
 main = H.hspec $ do
   H.describe "Reusable inspection round-trip invariant" $ mapM_ roundTrip examples
   H.describe "Reusable joint solution spaces through CLI source" $
-    mapM_ solutionRoundTrip ["property-free","property-captured-free","kind-free","kind-alternatives","kind-captures","restricted-free","joint-free","alternatives-free","unrestricted-free","shared-captures","restricted-captures","correlated-captures","nested-shared-captures","relation-synthesis"]
+    mapM_ solutionRoundTrip ["symbolic-self","symbolic-application","property-free","property-captured-free","kind-free","kind-alternatives","kind-captures","restricted-free","joint-free","alternatives-free","unrestricted-free","shared-captures","restricted-captures","correlated-captures","nested-shared-captures","relation-synthesis"]
   H.describe "Reusable stopped computations" $ mapM_ residualRoundTrip
-    [ ("ordered-call-exclusion", "r=function {?x=>?x(?x);0=>9}", "r(0)")
+    [ ("reducer-unresolved-vocabulary", "a=free", "reduce([a,1,2,{}])")
+    , ("ordered-call-exclusion", "r=function {?x=>?x(?x);0=>9}", "r(0)")
     , ("property-refined-undecided", "r=free where r in functions f={?x=>?x(?x)}", "(r where r=f)")
     , ("property-undecided", "f={?x=>?x(?x)}", "(f where f in functions)")
     , ("property-converse", "r=free", "((converse r) where (converse r) in injections)")

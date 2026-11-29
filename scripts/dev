@@ -21,6 +21,7 @@ Usage: ./scripts/dev TASK [arguments...]
   source   Print a reusable expression for FILE EXPRESSION
   sources  Print one reusable expression per result alternative
   explain  Inspect FILE EXPRESSION with branch-elimination explanations
+  compile  Compile FILE to a sealed ARTIFACT (reuses unchanged inputs)
   verify   Check FILE definitions and assertions (no exit binding needed)
   eval     Evaluate FILE and print EXIT_NAME (default: main)
   editor   Open pinned VS Code with Haskell, Nix, and Codex extensions
@@ -34,7 +35,7 @@ HELP
   lock) exec nix flake lock "path:$project_root" "$@" ;;
   check) exec nix flake check "path:$project_root" "$@" ;;
   shell) exec nix develop "path:$project_root" "$@" ;;
-  build|test|doctest|docs|repl|parse|inspect|source|sources|explain|verify|eval|editor) ;;
+  build|test|doctest|docs|repl|parse|inspect|source|sources|explain|compile|verify|eval|editor) ;;
   *) printf 'Unknown task: %s\nRun ./scripts/dev help\n' "$task" >&2; exit 2 ;;
 esac
 if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
@@ -53,6 +54,7 @@ case "$task" in
   source) exec cabal run exe:exfol --offline -- source "$@" ;;
   explain) exec cabal run exe:exfol --offline -- explain "$@" ;;
   inspect) exec cabal run exe:exfol --offline -- inspect "$@" ;;
+  compile) exec cabal run exe:exfol --offline -- compile "$@" ;;
   verify) exec cabal run exe:exfol --offline -- check "$@" ;;
   eval) exec cabal run exe:exfol --offline -- eval "$@" ;;
   parse) exec cabal run exe:exfol --offline -- parse "$@" ;;

@@ -38,6 +38,7 @@ newtype Program = Program [Located Declaration]
 
 -- | Definitions, checked assertions, and nested namespaces.
 data Declaration where
+  Import :: String -> FilePath -> Declaration
   Define :: String -> Located Expression -> Declaration
   Empty :: String -> Maybe (Located Expression) -> Declaration
   Module :: String -> [Located Declaration] -> Declaration
@@ -69,6 +70,7 @@ data Expression where
   Fresh :: Expression
   Tuple :: [Located Expression] -> Expression
   Relation :: [Located Association] -> Expression
+  Reduce :: Located Expression -> Expression
   Apply :: Located Expression -> Located Expression -> Expression
   Unary :: Unary -> Located Expression -> Expression
   Binary :: Binary -> Located Expression -> Located Expression -> Expression

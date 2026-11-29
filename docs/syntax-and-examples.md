@@ -37,8 +37,9 @@ not standalone source programs.
 - `function { … }`, `injective { … }`, `functions` and `injections` are implemented;
   see [functional relations](functional-relations.md). `this` has no evaluation semantics.
   `this` is reserved for possible lexical self-reference, not as a payload key. Quotation,
-  quasiquotation and imports/exports are not
-  implemented. Nonrecursive `let name = initializer in body` expressions are supported. Symbolic builders use ordinary relation syntax, not special forms.
+  quasiquotation are not implemented. Ordinary `import Alias from "file.exfolm"`
+  declarations instantiate compiled artifacts; the CLI compiler can select exports.
+  Generative imports remain planned. Nonrecursive `let name = initializer in body` expressions are supported. Symbolic builders use ordinary relation syntax, not special forms.
 
 Attached `where` clauses follow an association or declaration initializer and
 contain comma-separated `left = right`, `left != right`, `value in relation`, or

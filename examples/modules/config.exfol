@@ -1,0 +1,7 @@
+# Compilation seals this shared context. Each ordinary import receives an
+# independent logical instance, while keeping the same nominal constructor tag.
+family = new
+value = free
+pair = [value, value]
+read = { [] => value }
+empty nothing

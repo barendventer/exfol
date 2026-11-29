@@ -6,6 +6,8 @@
 module Exfol.Evaluator.Bindings
   ( declarationsIn, validateCheckpoints ) where
 
+import qualified Exfol.ModuleArtifact as Artifact
+import qualified Exfol.Evaluator.Modules as Modules
 import Exfol.Evaluator.Types
 import Exfol.Evaluator.Runtime (Evaluation)
 import qualified Exfol.Evaluator.Runtime as Runtime
@@ -22,9 +24,9 @@ import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
-declarationsIn :: Monad m => Fresh.Source m -> [String] -> Environment -> [Syntax.Located Syntax.Declaration]
+declarationsIn :: Monad m => Map.Map FilePath Artifact.ModuleArtifact -> Fresh.Source m -> [String] -> Environment -> [Syntax.Located Syntax.Declaration]
                -> Evaluation m Environment
-declarationsIn source scope = foldDeclarations
+declarationsIn dependencies source scope = foldDeclarations
   where
     foldDeclarations environment [] = pure environment
     foldDeclarations environment (node:rest) = do
@@ -32,6 +34,9 @@ declarationsIn source scope = foldDeclarations
       -- evaluate its operands. The cache is local to this declaration/query.
       Runtime.beginDeclaration
       next <- case Syntax.contents node of
+        Syntax.Import alias path -> case Map.lookup path dependencies of
+          Nothing -> Runtime.failure node ("Missing compiled dependency: " ++ path)
+          Just artifact -> Modules.instantiate scope node alias artifact environment
         Syntax.AssertEmpty body -> do
           values <- Expression.expressionIn source scope environment body
           if null values then pure environment
@@ -48,7 +53,7 @@ declarationsIn source scope = foldDeclarations
               pure environment
             else Runtime.failure node ("Equality assertion failed: representations differ" ++ operands first second)
         Syntax.Module name children -> declare environment node name $ \marked ->
-          declarationsIn source (scope ++ [name]) marked children
+          declarationsIn dependencies source (scope ++ [name]) marked children
         Syntax.Empty name Nothing -> declare environment node name $ \marked ->
           pure (insertBinding name [Ready (RelationValue Values.empty)] marked)
         Syntax.Empty name (Just body) -> declare environment node name $ \marked -> do

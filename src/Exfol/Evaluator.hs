@@ -7,6 +7,7 @@
 -- names resolve to already evaluated values, never recursive definition thunks.
 module Exfol.Evaluator
   ( Value, ValueView (..), TermView (..), inspectValue, Environment, EvaluationError (..)
+  , sealModule, sealModuleExports, evaluateProgramWithModules
   , evaluateProgram, evaluateProgramWith, evaluateExpression, evaluateExpressionWith
   , evaluateExpressionOutcome, evaluateExpressionOutcomeWith
   , ConstrainedResult, ConstrainedView (..), inspectConstrained, renderConstrainedValue
@@ -30,6 +31,7 @@ import Exfol.Evaluator.Result
   ( inspectConstrained, inspectOutcome, outcomeExistence, inspectResidual
   , residualEnvironment, stripOutcomeDiagnostics, equalResidualRepresentations
   , equalOutcomeRepresentations, renderSourceOutcome, renderResidualSource, renderSourceBranches, renderOutcome, renderOutcomeWithDiagnostics, outcomeDiagnostics )
+import qualified Exfol.ModuleArtifact as Artifact
 import qualified Exfol.Evaluator.Bindings as Bindings
 import qualified Exfol.Evaluator.Context as Context
 import qualified Exfol.Evaluator.Expression as Expression
@@ -70,6 +72,12 @@ import qualified Exfol.Syntax as Syntax
 -- >>> fmap (map renderValue) (evaluateProgram absent >>= \env -> lookupName env ["main"])
 -- Right ["5"]
 --
+-- Symbolic self requests remain ordinary data if reduction is declined:
+--
+-- >>> let Right symbolic = Parser.parseProgram "self" "loop={?x=>[1,?x]} main=reduce([0,1,2,loop,5])"
+-- >>> fmap (const "defined") (evaluateProgram symbolic >>= \env -> lookupName env ["main"])
+-- Right "defined"
+--
 -- Closed symbolic relations are ordinary literal keys and can be transported:
 --
 -- >>> let Right keys = Parser.parseProgram "keys" "dup={?x=>[?x,?x]} id={?v=>?v} registry={dup=>true} main=[id(dup)(3),registry({?a=>[?a,?a]})]"
@@ -99,13 +107,36 @@ evaluateProgram program = Identity.runIdentity (evaluateProgramWith Fresh.unavai
 -- nothing. All UUIDs allocated in the program are retained in the environment.
 evaluateProgramWith :: Monad m => Fresh.Source m -> Syntax.Program
                     -> m (Either EvaluationError Environment)
-evaluateProgramWith source (Syntax.Program declarations) = do
+evaluateProgramWith = evaluateProgramWithModules Map.empty
+
+-- | Evaluate against sealed dependencies. Every import is an independent joint
+-- logical instance; artifact loading does not execute dependency declarations.
+evaluateProgramWithModules :: Monad m => Map.Map FilePath Artifact.ModuleArtifact -> Fresh.Source m -> Syntax.Program
+                          -> m (Either EvaluationError Environment)
+evaluateProgramWithModules dependencies source (Syntax.Program declarations) = do
   result <- Runtime.runEvaluation (Set.empty, Constraint.emptySupply)
     (do
-      environment <- Bindings.declarationsIn source [] (Environment Map.empty Set.empty Set.empty Constraint.emptySupply [Context.noRefinements]) declarations
+      environment <- Bindings.declarationsIn dependencies source [] (Environment Map.empty Set.empty Set.empty Constraint.emptySupply [Context.noRefinements]) declarations
       Bindings.validateCheckpoints environment
       pure environment)
   pure (fmap (\(environment, issued) -> Runtime.withEvaluationState issued environment) result)
+
+
+-- | Seal all bindings as one jointly reconstructed tuple, including lexical
+-- namespaces and imported re-exports. Final checking precedes artifact creation.
+-- Hidden IDs are bound by the source renderer, never exported as session handles.
+sealModule :: Environment -> Either EvaluationError Artifact.ModuleArtifact
+sealModule environment@(Environment bindings _ _ _ _) = sealModuleExports (Map.keys bindings) environment
+
+-- | Export selected roots while retaining their complete ambient joint context.
+-- Private variables stay bound in the artifact, not independently instantiated.
+sealModuleExports :: [[String]] -> Environment -> Either EvaluationError Artifact.ModuleArtifact
+sealModuleExports names environment = do
+  let location = Syntax.Span "<module-seal>" (Syntax.Position 1 1) (Syntax.Position 1 1)
+      at = Syntax.Located location
+  outcome <- evaluateExpressionOutcome environment (at (Syntax.Tuple [at (Syntax.Name name) | name <- names]))
+  source <- either (Left . EvaluationError location) Right (renderSourceOutcome outcome)
+  either (Left . EvaluationError location) Right (Artifact.sealDescription names source)
 
 -- | Pure inspection/evaluation with allocation disabled. Failed lookup returns
 -- []; a returned false or empty relation is a successful value. No AST is mutated.

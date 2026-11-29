@@ -29,8 +29,9 @@ instruction to retry. Staged and joint refinement tests compare representations
 in cases where no fresh unresolved local renaming is required.
 
 This API resumes stopped computations. Refinement of an already completed
-constrained outcome, source definitions that retain stopped work, and import/export
-transfer are separate extensions. Individual residuals can cross sessions through
+constrained outcome and source definitions that retain stopped work are separate
+extensions. Ordinary module artifacts transfer successful joint contexts; they do
+not accept unproved required bindings. Individual residuals can cross sessions through
 [reusable ordinary source](residual-source.md), which recreates their scope and
 resolved effects without preserving diagnostic/session IDs. Existing
 source binding inference continues to refine successful named variables normally.

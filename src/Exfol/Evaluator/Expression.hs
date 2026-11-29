@@ -97,6 +97,9 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
       Just (properties,rowPath,rows) -> do
         pieces <- traverse (uncurry (association [] rowPath)) (zip [0..] rows)
         pure [Ready (RelationValue (foldl (Guards.ordered properties) Values.empty pieces))]
+  Syntax.Reduce argument -> do
+    values <- evaluate 0 argument
+    concat <$> traverse (Operations.reduce node) values
   Syntax.KindDomain ks -> pure [Ready (RelationValue (Values.kindDomain ks))]
   Syntax.Free -> parameter (AnonymousParameter path)
   Syntax.TagLiteral text -> pure . Ready <$> Runtime.restoreTag node text
@@ -367,6 +370,7 @@ templateDependency expression = case Syntax.contents expression of
   Syntax.Apply a b -> templateDependency a || templateDependency b
   Syntax.Binary _ a b -> templateDependency a || templateDependency b
   Syntax.UniqueRelation _ a -> templateDependency a
+  Syntax.Reduce a -> templateDependency a
   Syntax.Unary _ a -> templateDependency a
   Syntax.Let _ a b -> templateDependency a || templateDependency b
   Syntax.Restricted _ body clauses -> templateDependency body || any
@@ -386,6 +390,7 @@ associationParameters path node = case Syntax.contents node of
   Syntax.Tuple xs -> concat [associationParameters (path ++ [index]) x | (index,x) <- zip [0..] xs]
   Syntax.Apply f x -> associationParameters (path ++ [0]) f ++ associationParameters (path ++ [1]) x
   Syntax.UniqueRelation _ x -> associationParameters (path ++ [0]) x
+  Syntax.Reduce x -> associationParameters (path ++ [0]) x
   Syntax.Unary _ x -> associationParameters (path ++ [0]) x
   Syntax.Binary _ x y -> associationParameters (path ++ [0]) x ++ associationParameters (path ++ [1]) y
   Syntax.Restricted _ body clauses -> associationParameters (path ++ [0]) body
@@ -404,6 +409,7 @@ parameters path node = case Syntax.contents node of
   Syntax.Tuple xs -> concat [parameters (path ++ [index]) x | (index,x) <- zip [0..] xs]
   Syntax.Apply f x -> parameters (path ++ [0]) f ++ parameters (path ++ [1]) x
   Syntax.UniqueRelation _ x -> parameters (path ++ [0]) x
+  Syntax.Reduce x -> parameters (path ++ [0]) x
   Syntax.Unary _ x -> parameters (path ++ [0]) x
   Syntax.Restricted _ body clauses -> parameters (path ++ [0]) body
     ++ concat [parameters (path ++ [j,0]) a ++ parameters (path ++ [j,1]) b

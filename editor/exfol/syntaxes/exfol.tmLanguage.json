@@ -40,7 +40,7 @@
     },
     {
       "name": "invalid.illegal.unsupported.exfol",
-      "match": "\\b(?:function|injective|functions|injections|this)\\b"
+      "match": "\\b(?:import|from|reduce|function|injective|functions|injections|this)\\b"
     },
     {
       "name": "entity.name.namespace.exfol",

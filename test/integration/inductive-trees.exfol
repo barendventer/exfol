@@ -1,0 +1,26 @@
+# A branching recursion scheme defined entirely as a relation. The driver knows
+# application/self/quote requests, not trees, visitors, or the fold algebra.
+Expr { application = new; selfRequest = new; literal = new }
+Tree { leafTag = new; branchTag = new }
+id = { ?x => ?x }
+leaf = { ?value => { ?visitor => ?visitor([Tree.leafTag, ?value]) } }
+branch = { [?left, ?right] => { ?visitor => ?visitor([Tree.branchTag, ?left, ?right]) } }
+foldTree = {
+  [?onLeaf, ?onBranch, ?tree] => [Expr.application,
+    {
+      [Tree.leafTag, ?value] => [Expr.application, ?onLeaf, [Expr.literal, ?value]];
+      [Tree.branchTag, ?left, ?right] => [Expr.application, ?onBranch,
+        [[Expr.selfRequest, [?onLeaf, ?onBranch, ?left]],
+         [Expr.selfRequest, [?onLeaf, ?onBranch, ?right]]]]
+    },
+    [Expr.application, ?tree, id]]
+}
+# The algebra is free to construct a different structure. Quote prevents its
+# result from being interpreted as another request.
+keepLeaf = { ?value => [Expr.literal, ?value] }
+keepBranch = { [?left, ?right] => [Expr.literal, [?left, ?right]] }
+tree = branch([leaf(1), branch([leaf(2), leaf(3)])])
+folded = reduce([Expr.application, Expr.selfRequest, Expr.literal,
+                 foldTree, [keepLeaf, keepBranch, tree]])
+assert folded == [1, [2, 3]]
+main = folded

@@ -183,7 +183,7 @@
   {
     "id": "overlay",
     "title": "Overlay & failure",
-    "description": "Else keeps the left relation\u2019s behavior wherever it is defined; then performs relational composition.",
+    "description": "Else keeps the left relation’s behavior wherever it is defined; then performs relational composition.",
     "source": "first = { 1 => \"left\" }\nsecond = { 1 => \"shadowed\"; 2 => \"fallback\" }\ncombined = first else second\n",
     "queries": [
       "combined",
@@ -333,6 +333,24 @@
       "missing",
       "compose([free,{1=>2}])",
       "curried([])"
+    ]
+  },
+  {
+    "id": "inductive-lists",
+    "title": "Inductive lists and symbolic reduction",
+    "source": "# Tags and request builders are ordinary values and relations.\nExpr { application=new; selfRequest=new; literal=new }\nList { nilTag=new; consTag=new }\napplyExpr = {[?target,?arg]=>[Expr.application,?target,?arg]}\nselfExpr = {?arg=>[Expr.selfRequest,?arg]}\nquoteExpr = {?value=>[Expr.literal,?value]}\nid = {?x=>?x}\nnil = {?visitor=>?visitor([List.nilTag])}\ncons = {[?head,?tail]=>{?visitor=>?visitor([List.consTag,?head,?tail])}}\n\n# One finite relation step describes the entire fold algorithm. Self is bound\n# by the selected reducer, not a recursive definition or a reference to its name.\nfoldList = {\n  [?step,?base,?list] => [Expr.application,\n    {\n      [List.nilTag] => [Expr.literal,?base];\n      [List.consTag,?head,?tail] => [Expr.application,?step,\n        [[Expr.literal,?head],\n         [Expr.selfRequest,[?step,[Expr.literal,?base],?tail]]]]\n    },\n    [Expr.application,?list,id]]\n}\nlast = cons([3,nil])\ntwo = cons([2,last])\nthree = cons([1,two])\nassert three(id) == [List.consTag,1,two]\npack = {[?head,?tail]=>[?head,?tail]}\n# Calling foldList alone returns inspectable symbolic request data.\nrequest = foldList([pack,[],three])\n# reduce is an optional generic evaluator, with no knowledge of list tags.\nfolded = reduce([Expr.application,Expr.selfRequest,Expr.literal,foldList,[pack,[],three]])\nassert folded == [1,[2,[3,[]]]]\nassert reduce([Expr.application,Expr.selfRequest,Expr.literal,foldList,[pack,[],nil]]) == []\nbad = cons([1,5])\nassert empty reduce([Expr.application,Expr.selfRequest,Expr.literal,foldList,[pack,[],bad]])\nunknown = free\n# Reduce with cons([1,unknown]) to retain scoped request data for its unknown tail.\nmain = folded\n",
+    "queries": [
+      "folded",
+      "request"
+    ]
+  },
+  {
+    "id": "inductive-trees",
+    "title": "Branching structural reduction",
+    "source": "# A branching recursion scheme defined entirely as a relation. The driver knows\n# application/self/quote requests, not trees, visitors, or the fold algebra.\nExpr { application = new; selfRequest = new; literal = new }\nTree { leafTag = new; branchTag = new }\nid = { ?x => ?x }\nleaf = { ?value => { ?visitor => ?visitor([Tree.leafTag, ?value]) } }\nbranch = { [?left, ?right] => { ?visitor => ?visitor([Tree.branchTag, ?left, ?right]) } }\nfoldTree = {\n  [?onLeaf, ?onBranch, ?tree] => [Expr.application,\n    {\n      [Tree.leafTag, ?value] => [Expr.application, ?onLeaf, [Expr.literal, ?value]];\n      [Tree.branchTag, ?left, ?right] => [Expr.application, ?onBranch,\n        [[Expr.selfRequest, [?onLeaf, ?onBranch, ?left]],\n         [Expr.selfRequest, [?onLeaf, ?onBranch, ?right]]]]\n    },\n    [Expr.application, ?tree, id]]\n}\n# The algebra is free to construct a different structure. Quote prevents its\n# result from being interpreted as another request.\nkeepLeaf = { ?value => [Expr.literal, ?value] }\nkeepBranch = { [?left, ?right] => [Expr.literal, [?left, ?right]] }\ntree = branch([leaf(1), branch([leaf(2), leaf(3)])])\nfolded = reduce([Expr.application, Expr.selfRequest, Expr.literal,\n                 foldTree, [keepLeaf, keepBranch, tree]])\nassert folded == [1, [2, 3]]\nmain = folded\n",
+    "queries": [
+      "folded",
+      "tree"
     ]
   }
 ]

@@ -1,0 +1,38 @@
+# Tags and request builders are ordinary values and relations.
+Expr { application=new; selfRequest=new; literal=new }
+List { nilTag=new; consTag=new }
+applyExpr = {[?target,?arg]=>[Expr.application,?target,?arg]}
+selfExpr = {?arg=>[Expr.selfRequest,?arg]}
+quoteExpr = {?value=>[Expr.literal,?value]}
+id = {?x=>?x}
+nil = {?visitor=>?visitor([List.nilTag])}
+cons = {[?head,?tail]=>{?visitor=>?visitor([List.consTag,?head,?tail])}}
+
+# One finite relation step describes the entire fold algorithm. Self is bound
+# by the selected reducer, not a recursive definition or a reference to its name.
+foldList = {
+  [?step,?base,?list] => [Expr.application,
+    {
+      [List.nilTag] => [Expr.literal,?base];
+      [List.consTag,?head,?tail] => [Expr.application,?step,
+        [[Expr.literal,?head],
+         [Expr.selfRequest,[?step,[Expr.literal,?base],?tail]]]]
+    },
+    [Expr.application,?list,id]]
+}
+last = cons([3,nil])
+two = cons([2,last])
+three = cons([1,two])
+assert three(id) == [List.consTag,1,two]
+pack = {[?head,?tail]=>[?head,?tail]}
+# Calling foldList alone returns inspectable symbolic request data.
+request = foldList([pack,[],three])
+# reduce is an optional generic evaluator, with no knowledge of list tags.
+folded = reduce([Expr.application,Expr.selfRequest,Expr.literal,foldList,[pack,[],three]])
+assert folded == [1,[2,[3,[]]]]
+assert reduce([Expr.application,Expr.selfRequest,Expr.literal,foldList,[pack,[],nil]]) == []
+bad = cons([1,5])
+assert empty reduce([Expr.application,Expr.selfRequest,Expr.literal,foldList,[pack,[],bad]])
+unknown = free
+# Reduce with cons([1,unknown]) to retain scoped request data for its unknown tail.
+main = folded
