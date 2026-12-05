@@ -7,6 +7,43 @@ Construction, inspection, composition, converse and source reconstruction must
 not execute described effects. Converse reverses associations, not real-world
 history or an already performed interaction.
 
+## Solver/evaluator and runtime-driver boundary
+
+Solvers and evaluators transform symbolic effect descriptions; only an explicitly
+selected runtime driver realizes I/O through its handlers. Forward evaluation,
+backward solving, narrowing and unrestricted reduction do not themselves grant
+authority to perform the described external actions. Reversing a relation over
+requests is not undoing an interaction. An unrestricted evaluator may diverge
+without being an I/O executor.
+
+Effect ordering, branch selection, transaction savepoints, commitment and reuse
+of observations belong to the driver's explicit contract. They must not arise
+accidentally from the order in which a solver visits alternatives or an evaluator
+reduces terms. Components may gain solving/reduction capabilities or change their
+strategy provided they preserve the selected semantics, solution spaces, sharing,
+constraints and unresolved obligations. Mandatory components must still terminate.
+More capable evaluation may resolve previously stopped work; it must not silently
+change the meaning of driver-visible requests or replay completed interactions.
+
+Stepping a request supplies its response as data to the remaining computation.
+That information may justify further branch-local refinement, without reopening
+a sealed dependency context or changing sibling branches. An observation is about
+that particular execution occurrence: retaining a file-read response does not
+authorize silently rereading the file or assuming future reads return the same
+contents. The driver retains execution history separately from the pure request
+description. Equal request descriptions can occur in distinct executions; their
+structural equality is not a rule to execute them only once.
+
+Subsequent failure may discard simulated or buffered changes under a transaction
+policy. It cannot undo an already performed irreversible operation. Such an
+operation needs a driver-defined commitment boundary or an explicit policy that
+allows effects from subsequently failed branches to remain observable. The solver
+need not implement rollback of external effects because it never realizes them.
+The complete branching/transaction policy remains future work; the existing narrow
+drivers implement only their documented subset.
+
+## Requests, handlers and self-hosting
+
 Use explicit requests/handlers as the core protocol. Stream transformers can be
 library interfaces for pipelines and interactive programs. State-passing relations
 can describe pure transitions `[state,input] => [state',output]`. Side effects

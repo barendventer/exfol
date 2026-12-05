@@ -36,7 +36,9 @@
       "same((x, 3)) : same((alias, 5))",
       "[x, finite(x)]",
       "pending : not ({3 => {}})(pending)",
-      "pending(5)"
+      "pending(5)",
+      "(?ignored => 7)(pending(5))",
+      "(pending(5))(9)"
     ]
   },
   {

@@ -139,6 +139,45 @@ main = hspec $ do
         Probe.Success _ -> length remaining `shouldBe` 9
         Probe.Constrained _ -> length remaining `shouldBe` 9
         other -> fail ("expected a preserved allocation boundary; got " ++ show other)
+    it "keeps generated residual binders distinct from nominal extraction names" $ do
+      let source = "free0=new; target=free;"
+          inspect query = State.evalState
+            (Probe.probeWith Fresh.fromList "residual-name-hygiene" source query)
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+      representation <- case inspect "target(free0)" of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected stopped nominal lookup; got " ++ show other)
+      case inspect representation of
+        Probe.Stopped (Probe.Reusable again) _ -> again `shouldBe` representation
+        other -> fail ("expected hygienic residual source; got " ++ show other)
+    it "keeps reconstructed local rule binders distinct from nominal capture names" $ do
+      let source = "q0=new; f=?ignored=>q0;"
+          inspect query = State.evalState
+            (Probe.probeWith Fresh.fromList "closure-name-hygiene" source query)
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+      representation <- case inspect "f" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected nominal closure source; got " ++ show other)
+      inspect ("(" ++ representation ++ ")(5)") `shouldBe` Probe.Success [Probe.Reusable "q0"]
+    it "retains nominal operands around pending application continuations" $ do
+      let source = "target=free; tag=new;"
+          inspect query = State.runState
+            (Probe.probeWith Fresh.fromList "pending-nominal-continuation" source query)
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          check query = do
+            representation <- case inspect query of
+              (Probe.Stopped (Probe.Reusable expression) _, remaining) -> do
+                remaining `shouldBe` [UUID.fromWords 0 0 0 identifier | identifier <- [2..10]]
+                pure expression
+              other -> fail ("expected pending nominal continuation for " ++ query ++ "; got " ++ show other)
+            representation `shouldSatisfy` List.isInfixOf "tag"
+            case inspect representation of
+              (Probe.Stopped (Probe.Reusable again) _, remaining) -> do
+                again `shouldBe` representation
+                remaining `shouldBe` [UUID.fromWords 0 0 0 identifier | identifier <- [2..10]]
+              other -> fail ("expected retained pending continuation; got " ++ show other)
+      check "(target(1))(tag)"
+      check "(?ignored=>tag)(target(1))"
   describe "allocation inside symbolic construction" $ do
     it "evaluates one guarded allocation once across successful contexts" $ do
       let allocated = probeAllocation "x=free; finite={1=>{};2=>{}};" "new : finite(x)"

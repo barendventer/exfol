@@ -28,7 +28,7 @@ comparison does not certify complete support in the original prototype.
 | Nominal freshness | Injectable allocation implemented | Injected nominal allocation and explicit tag registries; generative imports still refuse |
 | Modules, sealing and separate compilation | Implemented supported imports/artifacts | Closed module/ordinary import execution; logical contexts and separate compilation remain missing |
 | Quoted symbolic syntax | Prototype symbolic expression facilities | Quotation/embed/splice syntax only |
-| Reusable inspection | Successful contexts and individual stopped alternatives | Closed data, captured rules and joint constrained outputs reconstruct; nominal references use extraction scope; result-position stopped lookups reconstruct |
+| Reusable inspection | Successful contexts and individual stopped alternatives | Closed data, captured rules and joint constrained outputs reconstruct; nominal references use extraction scope; stopped application continuations reconstruct |
 | Assertion checks | Integrated checks | Metadata/check protocol exists; probe/driver does not execute checks |
 | External I/O | Separate next-iteration addition | Native/simulated handlers and transaction harness available |
 | Browser/CodeMirror | Preserved Original mode | Explicit Next mode, fifteen examples and actual shared Wasm probe |
@@ -89,8 +89,8 @@ printf 'program\nx = ?a => a;' |
 
 The first returns 5. The partial array retains index 0; the complete product has
 no outputs. Inspecting identity now emits reusable association source. Captured relations
-and whole-association patterns also have reconstruction tests. Result-position unresolved lookups now retain reusable source; general stopped
-continuations and budget checkpoints remain invariant gaps.
+and whole-association patterns also have reconstruction tests. Pending function and argument applications now retain reusable source; product,
+guard-condition and mixed-result continuations and budget checkpoints remain gaps.
 
 `examples/next/higher-order.exfol` now exercises the supported closed namespace
 and finite converse fragment. Annotations on examples remain unexecuted and are
@@ -109,7 +109,7 @@ tests, not those annotations.
    Integrate assertion observations.
 4. Maintain the implemented explicit next-version browser mode over shared APIs.
    Extend its matched grammar assistance/examples as supported capabilities grow.
-   The current 345 Wasm tests cover prelude operations, nominal request inspection
+   The current 352 Wasm tests cover prelude operations, nominal request inspection
    and the Exfol parser. Visual browser interaction QA was unavailable in this
    environment; do not claim it was performed.
 5. Once those capabilities are reviewed, promote the new commands/examples in
@@ -154,8 +154,8 @@ replay; a positional trace is never used as identity. General stopped continuati
 full higher-order matching, generative imports, checking annotations and the default
 execution policy remain later parity work.
 
-Current native evidence: **683 next regression cases and 582 prelude cases pass**.
-This includes 45 joint-context, 9 stopped-lookup and 27 allocation/I/O cases. The old eight failures
+Current native evidence: **695 next regression cases and 582 prelude cases pass**.
+This includes 45 joint-context, 18 stopped-computation and 30 allocation/I/O cases. The old eight failures
 are closed. Dependent computed-pattern cardinality remains an explicit refusal
 boundary; the `dependent-pattern.exfol` test does not demonstrate a successful
 match. See [the exact constraint boundary](next-constraints.md).
@@ -172,10 +172,14 @@ occurs checks, higher-order builders, fanout, relation keys, knights and knaves,
 and shared versus independent choices. Strings name the Boolean cases; no new
 primitive Boolean kind or application-specific host implementation is introduced.
 
-Current verification also includes 91 doctests and 345 WebAssembly/frontend cases.
+Current verification also includes 91 doctests and 352 WebAssembly/frontend cases.
 All 30 displayed queries in the seven ports have exact status/output expectations.
 
-The initial [stopped-lookup slice](next-stopped-lookups.md) has independent
-conformance review. It retains evaluated operands and contexts in result position,
-keeps strict APIs unchanged, and does not claim support for embedded or mixed
-stopped computations. The sandbox's shared-variable example includes `pending(5)`.
+The [stopped application slice](next-stopped-lookups.md) has independent
+conformance review. It retains surrounding function/argument applications and
+resumes saved work when later operands supply decisive refinements, without
+replaying evaluated leaves. Tests also narrow saved unknowns to concrete relations
+to check continuation behavior. Generated logical/formal binders avoid extraction
+names such as `free0` and `q0`. Strict APIs remain unchanged; product/guard-condition,
+mixed and multiple pending alternatives remain gaps. The sandbox's shared-variable
+example includes `pending(5)`, an ignored-argument continuation and a pending callee.

@@ -212,6 +212,16 @@ allocations. Rechecking, probing and restoring an established instance do not re
 resolved allocations. Runtime effects are not executed simply by inspecting or
 loading an interface.
 
+I/O requests remain data during solving and evaluation, including backward
+solving, narrowing and explicitly unrestricted reduction. Only an explicitly
+selected runtime driver realizes them. Its contract governs external ordering,
+branch commitment, transactions and observation reuse; incidental reduction or
+search order does not establish those guarantees. Solver/evaluator improvements
+must preserve the selected semantics and retained obligations without realizing
+requests or replaying completed interactions. Driver responses can supply data
+for further refinement within the remaining branch's context. See
+[the effect boundary](../effects-and-self-hosting.md#solverevaluator-and-runtime-driver-boundary).
+
 ## 6. Termination and residual computation
 
 Mandatory analysis, solving and core evaluation must terminate on finite admitted

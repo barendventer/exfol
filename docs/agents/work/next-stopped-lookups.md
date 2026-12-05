@@ -45,6 +45,23 @@ satisfy this contract: it would lose specialization and replay resolved effects.
 
 Structured stopped inspection now saves evaluated lookup operands and immutable
 contexts, with tail rule/guard/sharing traversal for reconstruction. The probe
-returns a separate residual object. Nine residual regressions and nominal
-allocation/reinspection checks cover the first slice; independent conformance
-review passes. General embedded/mixed checkpoints remain open.
+returns a separate residual object. The active residual suite and nominal allocation/reinspection checks cover this
+slice; independent conformance review passes. Product/guard-condition and mixed
+checkpoints remain open.
+
+## Delivered increment: application continuations
+
+Runtime ownership remains `joint_solver` for Evaluation/Probe, conformance
+`joint_review` for independent allocation/hygiene boundaries, and coordinator for
+NextResiduals, browser tests and documentation. Pending effects/diagnostics policy
+edits predate this increment and must be preserved.
+
+Saved work now has finite application structure and evaluated-value leaves,
+without adding a suspension to admitted values. Function-position and
+argument-position pending computations retain the enclosing application and its
+existence obligations. Reconstruct the entire tree in one logical/nominal scope.
+Tests cover both canonical read/show and behavior after narrowing a saved unknown
+to a concrete relation. Later refinements resume changed work using cached value
+leaves. The established allocation-sharing gate under multiple required contexts
+is preserved. Independent conformance and 18 residual/30 nominal checks pass.
+Guard/product/mixed-result continuations remain separate work.

@@ -26,8 +26,8 @@ Implemented in the executable slice:
   expressions, declaration files and its own source.
 
 Quotation evaluation and generative imports remain unsupported. Reusable stopped
-lookup inspection covers a result-position slice, with broader continuations still
-missing. Reverse solving covers a finite
+lookup inspection preserves surrounding applications, with product/guard and
+mixed-result continuations still missing. Reverse solving covers a finite
 structural fragment; it is not general synthesis. Closed modules execute, but
 exported logical contexts and separate compilation remain migration work.
 Annotations are not integrated assertion checks. Parsing an example does not

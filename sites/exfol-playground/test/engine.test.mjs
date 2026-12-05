@@ -671,7 +671,39 @@ for (const [source, query] of [
   assert.equal(restored.status, 'stopped', JSON.stringify(restored));
   assert.equal(restored.residual.source, result.residual.source);
 });
-test('next pending argument cannot be erased by an ignored parameter', () => {
-  const result = nextProbe('f=free;', '(?ignored=>7)(f(1))');
-  assert.equal(result.status, 'refused', JSON.stringify(result));
+for (const [query, replacement, expected] of [
+  ['(?ignored=>7)(f(1))', '{1=>{}}', '7'],
+  ['({3=>9})(f(1))', '{1=>3}', '9'],
+  ['(f(1))(5)', '{1=>{5=>9}}', '9'],
+  ['f(f(1))', '{1=>2;2=>3}', '3'],
+]) test(`next pending application continuation: ${query}`, () => {
+  const result = nextProbe('f=free;', query);
+  assert.equal(result.status, 'stopped', JSON.stringify(result));
+  assert.equal(result.residual.reconstruction, 'available', JSON.stringify(result));
+  const source = result.residual.source;
+  const again = nextProbe('', source);
+  assert.equal(again.status, 'stopped', JSON.stringify(again));
+  assert.equal(again.residual.source, source);
+  // Narrow the single saved unknown in source, rather than simulate evaluation.
+  const resumed = nextProbe('', source.replace(/\bfree\b/g, replacement));
+  assert.equal(resumed.status, 'success', JSON.stringify(resumed));
+  assert.deepEqual(resumed.values.map(value => value.source), [expected]);
+});
+test('next generated binders do not shadow a named nominal argument', () => {
+  const source = 'free0=new; f=free;';
+  const result = nextProbe(source, 'f(free0)');
+  assert.equal(result.status, 'stopped', JSON.stringify(result));
+  assert.equal(result.residual.reconstruction, 'available', JSON.stringify(result));
+  const again = nextProbe(source, result.residual.source);
+  assert.equal(again.status, 'stopped', JSON.stringify(again));
+  assert.equal(again.residual.source, result.residual.source);
+});
+for (const [query, expected] of [
+  ['(f(1))(3:same((f,{1=>{3=>9}})))', ['9']],
+  ['(f(1))(3:same((f,{})))', []],
+  ['(({3=>9}):same((f,{1=>3})))(f(1))', ['9']],
+]) test(`next later refinement resolves saved work: ${query}`, () => {
+  const result = nextProbe('f=free; same=(?a,a)=>a;', query);
+  assert.equal(result.status, expected.length ? 'success' : 'no_outputs', JSON.stringify(result));
+  assert.deepEqual((result.values ?? []).map(value => value.source), expected);
 });

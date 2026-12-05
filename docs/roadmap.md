@@ -34,9 +34,9 @@ The next evaluator now propagates finite joint substitutions and disequalities
 through aliases, calls, guards and required declarations. Constrained inspection
 returns one reusable expression preserving shared identities across alternatives;
 strict I/O refuses contexts it cannot retain. See [support and boundaries](next-constraints.md).
-Result-position stopped lookups now have a structured inspection path and
-reusable source; see [the exact boundary](next-stopped-lookups.md). General
-continuations, mixed outcomes and budget checkpoints remain the next parity
+Stopped lookups and their surrounding applications now have a structured
+inspection path and reusable source; see [the exact boundary](next-stopped-lookups.md).
+Product/guard continuations, mixed outcomes and budget checkpoints remain the next parity
 priority. Logical module contexts and full symbolic relational solving remain
 later gates.
 
@@ -461,6 +461,12 @@ source bindings retaining stopped work are separate extensions. See
 [the API and optional solver boundary](resumption.md).
 
 ### 2g. Integrate provenance and end-to-end examples (implemented first pass)
+
+Future module-aware diagnostics follow the [draft provenance policy](diagnostics-policy.md):
+bound inherited elimination history at imports, but retain caller-facing
+explanations for specialization driven by supplied module parameters. Group and
+budget local diagnostics without discarding semantic constraints. This policy is
+not yet implemented.
 
 - Explain where solving stopped and which refinements eliminated branches.
   Diagnostic metadata and partial-match acknowledgements cannot affect behavior.

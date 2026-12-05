@@ -42,6 +42,11 @@
   explicit request data interpreted by selected handlers; inspection does not
   execute them. Preserve the trusted static boundary independently of unrestricted
   or speculative evaluators. See [effects and self-hosting](effects-and-self-hosting.md).
+  Only the selected runtime driver realizes I/O. Solving, narrowing, backward
+  reasoning and unrestricted reduction manipulate descriptions without executing
+  them. Ordering, commitment, observation reuse and rollback policies constrain
+  the driver, not incidental solver/evaluator traversal order. Responses may
+  refine the remaining branch without replaying completed interactions.
 
 - Primitive domains must propagate positive constraints on unresolved operands.
   In particular, a relation-taking primitive must retain “this variable is a
@@ -231,6 +236,9 @@
   satisfiability, branch elimination, or subsequent solving. An inconsistent
   variable with provenance is semantically identical to one without it.
   Implement this optionally in the same pass as eliminated-branch provenance.
+  The [draft module-aware policy](diagnostics-policy.md) bounds inherited
+  explanatory history while retaining diagnostics caused by caller-supplied
+  module parameters; it does not discard semantic constraints or obligations.
 - When parameter constraints eliminate an association during composition, the
   final relation must behave exactly as if that association were absent. An
   implementation may omit it or retain an explicit eliminated-branch record for
