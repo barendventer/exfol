@@ -34,8 +34,11 @@ The next evaluator now propagates finite joint substitutions and disequalities
 through aliases, calls, guards and required declarations. Constrained inspection
 returns one reusable expression preserving shared identities across alternatives;
 strict I/O refuses contexts it cannot retain. See [support and boundaries](next-constraints.md).
-Reusable stopped computations remain the next parity priority. Logical module
-contexts and full symbolic relational solving remain later gates.
+Result-position stopped lookups now have a structured inspection path and
+reusable source; see [the exact boundary](next-stopped-lookups.md). General
+continuations, mixed outcomes and budget checkpoints remain the next parity
+priority. Logical module contexts and full symbolic relational solving remain
+later gates.
 
 ## Current priority: next-version parity sprint
 

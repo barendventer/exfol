@@ -10,9 +10,12 @@ extra-source-files:
   examples/next/xml/*.exfol
   examples/next/xml/*.xml
   examples/next/parser/*.exfol
+  examples/next/ported/*.exfol
+  examples/next/ported/README.md
   library/next/*.exfol
   test/next-nominal-io/*.exfol
   test/next-constraints/*.exfol
+  test/next-residuals/*.exfol
   test/next-modules/*.exfol
   test/next-prelude/*.exfol
   test/next-probe/*.exfol
@@ -310,5 +313,14 @@ test-suite next-constraints-tests
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextConstraints.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7
+
+-- Saved lookup inspection remains distinct from successful symbolic results.
+test-suite next-residual-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextResiduals.hs
   build-tool-depends: exfol:exfol-next
   build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7

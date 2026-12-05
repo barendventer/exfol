@@ -9,4 +9,5 @@ finite = {1 => 10; 2 => 20};
 # [x, finite(x)] retains only compatible complete alternatives.
 # (x, finite(x)) also admits partial arrays outside finite's domain.
 # Probe pending : not ({3 => {}})(pending) for a reusable disequality.
+# Probe pending(5) for a stopped lookup with reusable source, not a successful value.
 pending = free;

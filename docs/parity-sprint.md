@@ -57,14 +57,16 @@ not the desired standard-library resolution model.
 Closed module/import execution, finite reverse solving and scoped closure
 reconstruction now pass 582 prelude acceptance/reference tests. Joint variable
 refinement and source reconstruction have 45 tests; nominal I/O and allocation
-have 25; module/scope/inverse behavior has 22. The normal next regression command
-covers 672 passing cases. CodeMirror has Next/Original modes and fifteen next-version
+have 27; stopped-lookup inspection has 9; module/scope/inverse behavior has 22. The normal next regression command
+covers 683 passing cases. CodeMirror has Next/Original modes and fifteen next-version
 examples, including shared-variable inspection. Visual interaction QA remains
 separate from the actual Wasm engine tests and is not claimed here.
 
 Full parity is not claimed: logical export contexts,
-generative imports, arbitrary inverse synthesis, quotation evaluation, reusable
-residuals and resumed fresh allocation remain gaps. The old implementation is
+generative imports, arbitrary inverse synthesis, quotation evaluation, general
+stopped continuations and resumed fresh allocation remain gaps. Result-position
+stopped lookups now expose ordinary reusable source through a separate probe
+outcome; see [the support boundary](next-stopped-lookups.md). The old implementation is
 retained. The nominal driver uses `next-run --standard-io`; compatibility named
 operations are rejected by that driver and remain isolated to the legacy path.
 

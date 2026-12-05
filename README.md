@@ -20,12 +20,14 @@ Implemented in the executable slice:
   and shared whole-value constraints.
 - Unordered concrete relation/association patterns, finite inverse lookup and definedness guards.
 - Closed modules, explicit imports, nominal tags and scoped closure reconstruction.
+- Shared logical variables, aliases, joint refinement and constrained source reconstruction.
 - Bounded symbolic recursive requests, native/simulated I/O and a pure JSON probe.
 - An [Exfol-written parser](examples/next/parser/expression.exfol) that parses
   expressions, declaration files and its own source.
 
-Quotation, `free`, generative imports, shared logical-variable refinement and
-reusable stopped results remain unsupported. Reverse solving covers a finite
+Quotation evaluation and generative imports remain unsupported. Reusable stopped
+lookup inspection covers a result-position slice, with broader continuations still
+missing. Reverse solving covers a finite
 structural fragment; it is not general synthesis. Closed modules execute, but
 exported logical contexts and separate compilation remain migration work.
 Annotations are not integrated assertion checks. Parsing an example does not

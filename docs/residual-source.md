@@ -1,5 +1,9 @@
 # Reusable expressions for stopped work
 
+The APIs and syntax below describe the original prototype. The next evaluator
+currently supports [result-position stopped lookups](next-stopped-lookups.md);
+general continuations remain a parity goal.
+
 A refusal to evaluate further must expose usable source at the refusal point.
 The source describes the saved computation with its resolved operands, rather
 than declaring it a success or replacing it with an empty relation. It can be

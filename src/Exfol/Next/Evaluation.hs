@@ -3,7 +3,7 @@
 
 -- | Bootstrap pure evaluator. Grammar algorithms live in Exfol source.
 -- Symbolic recursion is data until an explicit fueled interpreter is requested.
-module Exfol.Next.Evaluation (Value (..), prepareValue, bounded, apply, single, probeValues, reconstructValue, prepareValueWith, prepareBindingsWith, boundedWith, probeValuesWith, reconstructValueIn, reconstructValuesIn, hasLogicalContext) where
+module Exfol.Next.Evaluation (Value (..), prepareValue, bounded, apply, single, probeValues, reconstructValue, prepareValueWith, prepareBindingsWith, boundedWith, probeValuesWith, reconstructValueIn, reconstructValuesIn, hasLogicalContext, Inspection (..), SavedLookup, inspectValuesWith, reconstructLookupIn) where
 
 import Control.Monad (foldM)
 import qualified Control.Monad.Trans.Reader as Reader
@@ -34,6 +34,17 @@ data Value where
   Rule :: Core.Expression -> Core.Expression -> Environment -> Value
   Operation :: String -> [Value] -> Value
   Sealed :: Value -> Value
+
+-- | Inspection completion is separate from successful language values. A saved
+-- lookup is not an argument, cloud member, or logical-variable solution.
+data Inspection where
+  CompleteInspection :: [Value] -> Inspection
+  StoppedInspection :: SavedLookup -> Inspection
+  deriving (Show)
+
+data SavedLookup where
+  SavedLookup :: Value -> Value -> Environment -> SavedLookup
+  deriving (Show)
 
 -- Clouds denote sets; rule equality here only recognizes identical scoped syntax.
 instance Eq Value where
@@ -131,6 +142,120 @@ probeValuesWith source program expression = boundedWith source $ do
   normalized <- concatMapM (normalizeContext Map.empty) values
   let projected = List.nub (map project normalized)
   pure ([(name, members) | (Source name, members) <- Map.toList environment], projected)
+
+-- | Inspect a result-position lookup without inventing a result value. Operands
+-- are evaluated once by the ordinary strict evaluator. Only tail application,
+-- guards and lexical sharing may expose a checkpoint; an embedded unknown lookup
+-- still refuses, because no continuation representation has been supplied.
+-- Following a tail rule decreases the same finite reduction budget as ordinary
+-- beta reduction. Reconstruction later visits saved finite values and does not
+-- execute this lookup, replay allocation, or run an external handler.
+inspectValuesWith :: Monad m => Fresh.Source m -> Syntax.Program -> Syntax.Expression
+  -> m (Either String ([([String], [Value])], Inspection))
+inspectValuesWith allocator program expression = boundedWith allocator $ do
+  environment <- bindProgram program
+  result <- inspectTail environment (Core.lower expression)
+  normalized <- case result of
+    CompleteInspection values -> do
+      expanded <- mapM materialize values >>= concatMapM (normalizeContext Map.empty)
+      pure (CompleteInspection (List.nub (map project expanded)))
+    StoppedInspection lookupValue -> pure (StoppedInspection lookupValue)
+  pure ([(name,members) | (Source name,members) <- Map.toList environment], normalized)
+
+inspectTail :: Monad m => Environment -> Core.Expression -> Evaluation m Inspection
+inspectTail environment _ | Just [] <- Map.lookup Required environment = pure (CompleteInspection [])
+inspectTail environment expression = do
+  tick
+  case expression of
+    Core.Apply function argument -> do
+      allocating <- case Map.lookup Required environment of
+        Just contexts | length contexts > 1 -> mayAllocate (Map.delete Required environment) expression
+        _ -> pure False
+      if allocating then CompleteInspection <$> evaluate environment expression else do
+        functions <- evaluate environment function
+        arguments <- evaluate environment argument
+        sequence [inspectApply f a | f <- functions, a <- arguments] >>= combineInspection
+    Core.Guard (Core.Associate input _) _ | binds input ->
+      CompleteInspection <$> evaluate environment expression
+    Core.Guard target condition -> do
+      admitted <- evaluate environment condition
+      scopes <- concatMapM (admit environment) admitted
+      case scopes of
+        [] -> pure (CompleteInspection [])
+        [scope] -> inspectTail scope target >>= attachInspection scope
+        _ -> inspectTail (Map.insert Required [scopeResult scope (Cloud []) | scope <- scopes] environment) target
+    Core.Share identifier computation body -> do
+      values <- evaluate environment computation
+      inspectTail (Map.insert (Generated identifier) values environment) body
+    _ -> CompleteInspection <$> evaluate environment expression
+
+inspectApply :: Monad m => Value -> Value -> Evaluation m Inspection
+inspectApply function argument = do
+  tick
+  scopes <- admit Map.empty function >>= concatMapM (`admit` argument)
+  mapM (\scope -> inspectBare (resolve scope (bare function)) (resolve scope (bare argument))
+    >>= attachInspection scope) scopes >>= combineInspection
+  where
+    inspectBare target actual = case target of
+      Logical _ -> pure (StoppedInspection (SavedLookup target actual Map.empty))
+      Sealed interface -> inspectApply interface actual
+      Cloud members -> mapM (`inspectApply` actual) members >>= combineInspection
+      Rule input output captured -> do
+        scopes <- match captured input actual
+        allocating <- if length scopes > 1 then mayAllocate captured output else pure False
+        if allocating then do
+          let readsParameters = referencesToParameters (localNames input) output /= output
+          if readsParameters then reject "allocation under distinct parameter matches requires structural occurrence sharing"
+            else inspectTail (Map.insert Required [scopeResult scope (Cloud []) | scope <- scopes] captured) output
+        else mapM (\scope -> inspectTail scope output >>= attachInspection scope) scopes >>= combineInspection
+      _ -> CompleteInspection <$> applyBare target actual
+
+attachInspection :: Monad m => Environment -> Inspection -> Evaluation m Inspection
+attachInspection scope result = case result of
+  CompleteInspection values -> CompleteInspection <$> concatMapM (attach scope) values
+  StoppedInspection (SavedLookup function argument saved) -> do
+    scopes <- admit scope (scopeResult saved (Cloud []))
+    combineInspection [StoppedInspection (SavedLookup (resolve next function) (resolve next argument) next) | next <- scopes]
+
+combineInspection :: Monad m => [Inspection] -> Evaluation m Inspection
+combineInspection results = case [saved | StoppedInspection saved <- results] of
+  [] -> pure (CompleteInspection (List.nub (concat [values | CompleteInspection values <- results])))
+  [saved] | null (concat [values | CompleteInspection values <- results]) -> pure (StoppedInspection saved)
+  _ -> reject "mixed or multiple stopped alternatives require a reusable continuation representation"
+
+-- | Reconstruct an interrupted application from evaluated operands in one shared
+-- lexical scope. Nominal identities must already have names in the extraction
+-- scope; anonymous allocation cannot be represented by replaying @new@.
+reconstructLookupIn :: [([String], [Value])] -> SavedLookup -> Either String Syntax.Expression
+reconstructLookupIn bindings (SavedLookup function argument scope) = bounded $ do
+  registerBindings bindings
+  values <- normalizeContext Map.empty (scopeResult scope
+    (Cloud [Row (IntegerValue 0) function, Row (IntegerValue 1) argument]))
+  packaged <- case values of
+    [value] -> pure (project value)
+    _ -> reject "stopped lookup has no unique joint context"
+  let ids = List.nub (logicalIds packaged)
+      names = ["free" ++ show n | n <- [(0::Int)..length ids - 1]]
+  State.modify' (\state -> state { logicalNames = Map.fromList (zip ids names) })
+  body <- lookupSource names packaged
+  pure (foldr (\name result -> Syntax.Apply (Syntax.Associate (Syntax.Introduce name) result) Syntax.Free) body names)
+  where
+    lookupSource occupied value = case value of
+      Solved equations result -> do
+        body <- lookupSource occupied result
+        tests <- mapM (\(identifier,target) -> equalitySource occupied (Logical identifier,target)) equations
+        pure (Syntax.Guard body (Syntax.Not (Syntax.Select (Syntax.Choice (map Syntax.Not tests)))))
+      Restricted conditions result -> do
+        body <- lookupSource occupied result
+        tests <- mapM (equalitySource occupied) conditions
+        pure (Syntax.Guard body (Syntax.Not (Syntax.Select (Syntax.Choice tests))))
+      Cloud [Row (IntegerValue 0) target, Row (IntegerValue 1) actual] ->
+        Syntax.Apply <$> sourceIn occupied target <*> sourceIn occupied actual
+      _ -> reject "invalid stopped lookup operand representation"
+    equalitySource occupied (left,right) = do
+      key <- sourceIn occupied left
+      input <- sourceIn occupied right
+      pure (Syntax.Apply (Syntax.Associate key (Syntax.Choice [])) input)
 
 -- | Reconstruction is relative to the extraction scope. Existing nominal names
 -- are references, never UUID literals or fresh allocation replay.

@@ -109,6 +109,36 @@ main = hspec $ do
         other -> fail ("expected joint reusable nominal/logical source; got " ++ show other)
       representation `shouldSatisfy` List.isInfixOf "tag"
       inspect representation `shouldBe` Probe.Constrained [Probe.Reusable representation]
+    it "retains an allocated nominal argument when lookup stops" $ do
+      let source = "target=free; tag=new;"
+          inspect query = State.runState
+            (Probe.probeWith Fresh.fromList "stopped-nominal-source" source query)
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = inspect "target(tag)"
+      representation <- case result of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable stopped nominal lookup; got " ++ show other)
+      remaining `shouldBe` [UUID.fromWords 0 0 0 identifier | identifier <- [2..10]]
+      representation `shouldSatisfy` List.isInfixOf "tag"
+      representation `shouldSatisfy` (not . List.isInfixOf "new")
+      case inspect representation of
+        (Probe.Stopped (Probe.Reusable again) _, after) -> do
+          again `shouldBe` representation
+          after `shouldBe` remaining
+        other -> fail ("expected same stopped lookup after reconstruction; got " ++ show other)
+    it "does not replay one allocating call across required logical worlds" $ do
+      let source = "x=free; finite={1=>{};2=>{}}; required=finite(x); make=?ignored=>new;"
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "tail-call-allocation" source "make(x)")
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+      -- This boundary does not require completing the ambiguous allocating
+      -- call. It requires inspection to preserve the ordinary evaluator's
+      -- no-replay guarantee even when tail inspection gains more capabilities.
+      case result of
+        Probe.Refused _ -> length remaining `shouldBe` 10
+        Probe.Success _ -> length remaining `shouldBe` 9
+        Probe.Constrained _ -> length remaining `shouldBe` 9
+        other -> fail ("expected a preserved allocation boundary; got " ++ show other)
   describe "allocation inside symbolic construction" $ do
     it "evaluates one guarded allocation once across successful contexts" $ do
       let allocated = probeAllocation "x=free; finite={1=>{};2=>{}};" "new : finite(x)"

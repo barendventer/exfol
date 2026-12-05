@@ -46,7 +46,8 @@ formatting. Example success:
 | `constrained` | Successful joint symbolic space; one reusable expression retains shared variables and restrictions | 0 |
 | `no_outputs` | Completed query produced no outputs; `values` is empty | 0 |
 | `parse_error` | Source or query syntax error, with `stage` and `message` | 1 |
-| `refused` | Unsupported evaluation, unresolved work or exhausted budget; not proof of absence | 1 |
+| `stopped` | A saved lookup; `residual` contains its available source or reconstruction diagnostic | 0 |
+| `refused` | Unsupported evaluation, unresolved work without a checkpoint, or exhausted budget; not proof of absence | 1 |
 | `input_error` | Source file could not be read | 1 |
 
 A returned `{}` is a successful value, not `no_outputs`. A `constrained` result
@@ -55,15 +56,18 @@ allocates shared variables once across every returned alternative. See
 [joint contexts](next-constraints.md). Closed captured rules
 now reconstruct with hygienic binders. `Probe.probeWith` accepts an injected
 fresh source and reconstructs named nominal values through their extraction-scope
-bindings. Anonymous symbols, legacy runtime operation objects and stopped work
-may still report reconstruction unavailable; no names or residuals are invented.
+bindings. Anonymous symbols and legacy runtime operation objects may still report
+reconstruction unavailable; no names or residuals are invented. Supported stopped
+lookups use a separate `residual` object, never successful `values`. See
+[stopped lookup support](next-stopped-lookups.md).
 
 The probe compiles source bindings sequentially, needs no `main`, and evaluates
 the query in the same lexical environment. Source and query share the existing
 finite evaluation budget. Each closed-data reconstruction also has a finite
 budget. No external effect handlers run, even if `main` describes file writes or
-input. Refusal currently discards any partial results and reports a message;
-it does not expose a resumable checkpoint or certify unsatisfiability.
+input. Unsupported refusal discards any partial results and reports a message. The
+separate stopped-lookup slice exposes reusable work; broader continuations and
+budget checkpoints are not implemented. Neither status certifies unsatisfiability.
 Annotations are not checked. Closed namespaces/modules and ordinary imports now
 execute; logical export contexts and generative imports remain unsupported.
 The default pure CLI probe has no fresh allocator; the browser probe supplies

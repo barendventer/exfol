@@ -659,3 +659,19 @@ test('next precipitation retains restrictions on its cloud', () => {
   assert.equal(allowed.status, 'success', JSON.stringify(allowed));
   assert.equal(allowed.values[0].source, '7');
 });
+for (const [source, query] of [
+  ['f=free;', 'f(5)'],
+  ['f=free;', 'f(f)'],
+  ['f=free; x=free; restricted=x:not ({3=>{}})(x);', 'f(restricted)'],
+]) test(`next reusable stopped lookup: ${query}`, () => {
+  const result = nextProbe(source, query);
+  assert.equal(result.status, 'stopped', JSON.stringify(result));
+  assert.equal(result.residual.reconstruction, 'available', JSON.stringify(result));
+  const restored = nextProbe('', result.residual.source);
+  assert.equal(restored.status, 'stopped', JSON.stringify(restored));
+  assert.equal(restored.residual.source, result.residual.source);
+});
+test('next pending argument cannot be erased by an ignored parameter', () => {
+  const result = nextProbe('f=free;', '(?ignored=>7)(f(1))');
+  assert.equal(result.status, 'refused', JSON.stringify(result));
+});
