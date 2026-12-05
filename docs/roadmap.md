@@ -28,6 +28,95 @@ Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
 
+## Current priority: next-version parity sprint
+
+The current priority order follows [the project feedback](../user_inputs/dec4_3pm.txt):
+
+1. Recover solver/evaluator parity with the original demo, including materializing
+   concrete relations from the prelude composition and overlay examples. Passing
+   lookup tests alone does not establish materialization parity.
+2. Improve playground inspection alongside each recovered capability, preserving
+   variables, joint constraints and reusable representations.
+3. After full parity, remove superseded implementation, documentation, tests and
+   other legacy artifacts. Correct misleading foundation claims as encountered:
+   primitive atoms remain distinct from relations in the accepted design.
+4. Add explicitly requested bounded exploration of potentially unbounded work,
+   then assess printer conventions and bidirectional syntax improvements.
+
+The default core must not reject work it has established terminates merely because
+an arbitrary fuel allowance ran out. Explicitly selected budgeted evaluators remain
+useful for tools. The current bounded bootstrap evaluator does not yet meet this
+target; removing a cap without a termination argument is not a solution.
+
+The feedback's printer rules are candidates, not adopted serialization rules.
+Inspection should expose useful structure, group outputs sharing a key, and
+simplify constraints while preserving meaning. Partial tuple rendering must respect
+the distinction between ordinary indexed relations and complete `[]` products;
+missing fields cannot be reprinted with sugar that eliminates the whole value.
+Context-sensitive interactive views must remain separate from canonical round-trip
+stability. Workflow/comprehension sugar is deferred pending tractable,
+unambiguous reconstruction in both directions. No new sugar is committed here.
+
+
+The [parity sprint](parity-sprint.md) prioritizes explicit modules, inverse solving,
+reusable relations, nominal I/O protocols and a shared-Wasm next-version browser
+mode so existing demos can be adapted. The [transition gates](next-transition.md)
+remain the criteria for retiring the original prototype.
+
+## Exfol-written parser and general evaluation
+
+The [Exfol parser milestone](exfol-parser.md) now parses expressions, declaration
+files and its own source using grammar relations written in Exfol. General
+relation/association matching and a bounded symbolic-recursion interpreter support
+it. Array and complete-product sugar is eliminated before execution; see
+[the desugaring boundary](next-desugaring.md).
+Prioritize literal elaboration, useful parse diagnostics, scoped elaboration and
+reverse/joint solving next. Pause new application-specific I/O features. The host
+XML implementation remains a runtime harness, not a working Exfol application.
+
+## Required next-version prelude acceptance
+
+The [explicit prelude import policy](spec/standard-library.md) and real candidate
+definitions in `library/next/relations.exfol` now anchor `next-prelude-tests`.
+Prioritize making these integration cases pass through general module, inverse
+solving and reusable inspection support. Do not add host implementations of
+`then`, `else` or `converse` to satisfy the library tests. Lookup-only success is
+not completion when a returned relation cannot round-trip. Finite-table materialization
+now derives candidate domains from the ordinary library bodies; exhaustive
+composition/overlay/converse tests check the resulting tables and second source
+round trips. Unbounded rules remain symbolic, with finite downstream identity
+narrowing supported. Broader symbolic-domain and shared-context parity remain open.
+
+
+## Agent process and authoring tools
+
+Use [role ownership and capability handoffs](agent-workflow.md) for substantive
+work. Exfol application algorithms remain in Exfol; missing general capabilities
+are delegated to a different runtime owner and independently reviewed. The
+[pure JSON probe and tooling queue](agent-tooling.md) support the current
+parser/solver priorities. LSP/MCP adapters and bounded debugging depend on shared
+semantic APIs; they must not introduce a second implementation of the language.
+
+## Language-family iteration (started)
+
+The independent [family frontend](next-iteration.md) starts alongside the existing
+prototype. Its grammar, reconstructed examples and syntax round-trip suite are
+implemented and validated in the pinned Nix environment. Annotations and the
+pure check protocol are implemented; annotated example assertions await the
+new evaluator and are not yet executed as semantic tests. Scoped elaboration and the
+new evaluator follow. Existing prototype acceptance tests remain in place.
+
+## Console effect-driver experiment (started)
+
+The next iteration now has [native and simulated terminal/file I/O](terminal-io.md).
+The first runner requires one determined request per step. The final console
+execution experiment must add branch-local snapshots, nested savepoints,
+rollback, explicit commit and external-observation policy. This is intended
+work, not a claim that the first runner already supports transactions.
+Use cat, echo and tee-style integration tests; consider Linux ps after directory
+listing and race/error handling are available. The simulated handler is reusable
+by a future playground terminal/filesystem adapter.
+
 ## Browser tooling foundation (implemented)
 
 A mobile CodeMirror playground compiles the shared parser/evaluator to WebAssembly
@@ -81,19 +170,27 @@ order is:
    before nil, and a symbolic tail for unfinished work. It needs an explicit
    association-observation/enumeration contract; do not pretend one arbitrary
    lookup result enumerates all results. See [structural evaluation](inductive-evaluation.md).
-7. **Modules — ordinary sealed imports implemented.** Versioned artifacts jointly
+7. **Modules — ordinary and generative sealed imports implemented.** Versioned artifacts jointly
    reconstruct selected exports, hidden constraints and captures. Each import has
-   fresh logical variables and preserved nominal identities. The CLI reuses exact
-   unchanged source/dependency inputs and invalidates changed inputs. Tests cover
+   fresh logical variables; ordinary imports preserve nominal identities. The CLI builds source-dependency graphs, reuses unchanged source/interface
+   inputs, and invalidates affected dependents. Source-only dependency edits that
+   preserve the sealed interface leave importers unchanged. Cycles are rejected. Tests cover
    diamond re-exports, cross-export alternatives, reconstruction and clean versus
-   incremental builds. Generative imports, automatic build graphs and persistent
-   declaration identities across edited-source rebuilds remain planned. See
+   incremental builds. Generative imports freshen owned tags consistently while
+   preserving dependency tags. Persistent declaration identities across edited-source
+   rebuilds remain deferred. See
    [commands and boundaries](module-boundaries.md).
-8. **Data sugar — gated by the representation checkpoint.** Keep manual list/tree
+8. **Infer library-defined relation operators — next after ordinary modules.**
+   Materialize higher-order definitions of composition and overlay to match the
+   current primitives, rather than merely wrapping equivalent lookups. Complete
+   stages 8a–8d below before considering removal of either primitive. This is a
+   nontrivial relation-inference demonstration, ahead of basic arithmetic and
+   Unicode/string processing. Generative imports are not a prerequisite.
+9. **Data sugar — gated by the representation checkpoint.** Keep manual list/tree
    encodings and structural reduction experiments moving, but postpone committing
    to declaration syntax until bootstrap sequences and compact inspection are
    settled. Elaborate sugar to relations and declaration-scoped fresh tags.
-9. **Inspection and diagnostics.** Improve eliminated-branch explanations
+10. **Inspection and diagnostics.** Improve eliminated-branch explanations
    alongside the representation and data work. Diagnostics remain useful now;
    they need not wait for the foundation migration. Coinduction and general codata
    reasoning remain later work.
@@ -103,7 +200,8 @@ experimental objective, not merely a speculative extension. These priorities may
 share implementation work. Equality assertions are available without waiting for
 completion of a general symbolic solver. The bounded higher-order milestone
 extends the reconstruction guarantee. The functional-relation first pass is complete; list/tree structural evaluation and ordinary module artifacts are implemented;
-basic arithmetic and Unicode/string processing are the next prototype experiments.
+library-defined operator inference is next, followed by basic arithmetic and
+Unicode/string processing.
 
 ## Evaluator maintenance foundation (implemented)
 
@@ -288,7 +386,7 @@ against final contexts using saved operands; ordinary bindings are rechecked for
 unacknowledged emptiness. No source effects are replayed. See
 [the binding contract](binding-inference.md) and
 [example](../examples/binding-inference.exfol). Lexical captures are implemented;
-ordinary sealed imports are implemented; generative imports and richer interfaces remain follow-up work. Explicit saved-work resumption is
+ordinary and generative sealed imports are implemented; richer interfaces remain follow-up work. Explicit saved-work resumption is
 implemented under 2f; retaining stopped computations in source bindings is separate.
 
 Possible later experiment: explicitly forbid branch contributions using a parameter
@@ -733,8 +831,8 @@ different parameter spellings cannot affect their canonical identity.
 - Support fresh module tags via declarations such as `Maybe { some = new; ... }`.
   Preserve practical uniqueness across modules and against other fresh declarations, and
   retain identity through aliases and ordinary imports. Prevent structural deduplication of
-  distinct fresh declarations. Specify persistence and allocation lifetime before
-  implementing separate compilation or module instantiation.
+  distinct fresh declarations. Unchanged artifact reuse preserves identity;
+  persistence across edited-source recompilation remains an explicit follow-up.
 - Define lexical name resolution, shadowing, qualified names, exports, and imports.
   Implement the [sealed-context module policy](module-boundaries.md): fresh
   logical contexts at import and explicit re-export boundaries, including diamond
@@ -742,7 +840,7 @@ different parameter spellings cannot affect their canonical identity.
   independent explicit import instances; shared references/aliases; ordinary
   imports preserving nominal tag identity. Retain dependencies from exported
   relations to free variables so instance refinements specialize calls too.
-- Add a distinct generative import form, with syntax to be designed. Allocate
+- Implemented: `import new Alias from "path"` generative imports. Allocate
   fresh identities for local `new` declarations once per instance, consistently
   across private values, captures, and exports. Preserve dependency-owned tags
   unless those dependencies are explicitly instantiated generatively. Specify
@@ -751,13 +849,13 @@ different parameter spellings cannot affect their canonical identity.
   dependencies, and explicit constructor-aware bridges. Do not add literal labels
   or a second freshness primitive without a demonstrated need; see the
   [architectural guidelines](module-boundaries.md#architectural-guidelines).
-- Support separate and incremental compilation using sealed dependency interfaces,
+- Implemented first pass: separate and incremental compilation using sealed dependency interfaces,
   without whole-program constraint collection. Importer refinements affect only
   its instances, never the compiled exporter. Specify interface serialization,
   dependency fingerprints, cache reuse/invalidation, and preservation of logical
   scope and nominal identities. Test clean/incremental equivalence, unchanged
   module reuse, relevant interface-change invalidation, and independent importer
-  refinements. See the [compilation policy](module-boundaries.md#separate-and-incremental-compilation-required-not-implemented).
+  refinements. See the [compilation policy](module-boundaries.md#separate-and-incremental-compilation-ordinary-first-pass-implemented).
 - Distinguish fresh tags, strings, relation values, and explicit binding references.
   Imported exported references retain their meaning without mandatory runtime
   parameter passing between modules.
@@ -946,7 +1044,11 @@ The [encoding example](../examples/relation-synthesis.exfol) infers four output
 holes from successor preservation and one observation. Tests retain all four
 rotations before the observation and reject contradictory clues. This uses the
 existing solver, not general synthesis from calls on an unknown target. See
-[the capability and limits](relation-synthesis.md).
+[the capability and limits](relation-synthesis.md). Future general synthesis uses
+[constrained symbolic remainders](relation-synthesis.md#accepted-direction-constrained-symbolic-remainders),
+retaining unspecified subsets rather than enumerating completions. This records
+the approach without adding a milestone or claiming backward composition solving
+is implemented.
 
 ### Deferred: Git-based playground updates
 
@@ -1005,13 +1107,12 @@ API/module names remain unchanged.
 
 ## Prototype completion and next-version boundary
 
-Keep the existing kind system in this prototype. The next version aims to specify
-all data and computation relationally, removing primitive semantic kinds while
-allowing specialized intermediate/runtime representations. No current kind
-semantics are removed by this decision.
+Keep the existing kind system in this prototype. The next version retains primitive atoms distinct from relations. Relational
+encodings and specialized representations remain experiments; eliminating all
+primitive semantic kinds is no longer a migration objective.
 
 List/tree structural reduction and ordinary separately compiled module artifacts
-are implemented in their initial fragments. Continue with basic arithmetic and
+are implemented in their initial fragments. Complete library-defined operator inference next, then basic arithmetic and
 Unicode string processing; richer decrease proofs and collection remain follow-ups. Compact bit encodings remain targeted experiments
 alongside these features, not a demand to migrate every primitive now. Require
 cross-feature reconstruction and a combined program before starting semantic
@@ -1030,3 +1131,89 @@ experiments alongside basic arithmetic. Specify bootstrap bits, finite structure
 and nominal interfaces before migrating any primitive kinds. Use the present
 multi-kind evaluator as a reference/candidate specialized IR. Data sugar should
 follow these results rather than lock in the next version's representation early.
+
+## Priority 8: infer library-defined relation operators
+
+This milestone follows ordinary sealed modules and precedes the arithmetic/string
+prototype experiments. [Higher-order composition and guarded overlay](library-operators.md)
+have active exhaustive comparison tests. Keep both primitives until parity is
+established; this milestone does not change literal equality or permit unbounded
+normalization.
+
+### 8a. Explicit-table composition
+
+Infer composed associations from the library body `x => g(f(x))` when both
+operands are known finite tables. Use application structure, not a distinguished
+builder name, to join intermediate values. Match primitive construction, including
+empty results, duplicate-path elimination, multivalued outputs and relation-valued
+keys/outputs. Pass both the finite lookup and materialization properties.
+
+“Explicit-table” describes the representation of the operands, not the cardinality
+of every result covered later. Symbolic rules can have infinite domains while
+remaining finite descriptions; narrowing such a rule can also yield a finite table.
+
+### 8b. Scoped parameterized absence guards
+
+Retain an enclosing relation parameter in an absence guard and specialize it when
+its value becomes available. Preserve local/captured scope across substitution,
+freshening, constraints, serialization and module boundaries. Undecided absence
+must remain a faithful symbolic condition, not authorize fallthrough. Do not
+silently accept invalid nonrelation operands.
+
+### 8c. Explicit-table overlay
+
+Materialize the proposed library overlay for known finite operands. Match the
+primitive's left-domain precedence, including multivalued left outputs and a
+successful returned empty relation. Pass finite lookup and materialization tests;
+absence of a left output is distinct from a left output whose value is empty.
+Stages 8a–8c establish explicit finite-table parity.
+
+### 8d. Existing symbolic-fragment parity
+
+Extend both definitions through the current primitives' supported cofinite,
+structural symbolic and guarded cases. Include identity, exclusions, captures,
+caller refinements and symbolic rules narrowed to finite results, for example
+`{?x=>[?x,?x]} then {[3,3]=>9}` yielding `{3=>9}`. Extend round-trip and module
+transfer coverage and check construction as well as lookup behavior.
+
+Full parity here means parity with the primitives' existing supported fragment:
+materialize where they materialize, and preserve equivalent constraints and
+reusable symbolic work where they cannot finish. It does not require solving
+arbitrary higher-order computations or proving general semantic equality.
+Termination and faithful refusal are obligations in every stage, not a separate
+stage requiring greater expressive power. Document decreasing measures or finite
+work bounds for every new analysis rule.
+
+Completion: the library definitions satisfy the comparison properties throughout
+the agreed primitive fragment, preserve scope/correlations/effects and reusable
+inspection, and retain the mandatory termination guarantee. Only then assess
+prelude definitions, infix sugar and transparent acceleration as replacements for
+primitive operator semantics. Required acceptance cases remain active failures
+until their functionality is implemented.
+
+### Module build-driver progress
+
+`compile` now recursively builds imports naming `.exfol` source files and writes
+adjacent sealed artifacts; explicit artifact imports remain source-independent.
+Canonical-path cycle detection and per-build memoization bound traversal. Cache
+keys use exact source/selected exports and sealed dependency interfaces, excluding
+dependency build provenance. Integration tests cover diamonds, changed and
+unchanged dependents, clean builds, symlinks, failed rebuilds and source protection.
+Generative imports now carry declaration-ownership metadata and use explicit
+`import new Alias from "path"` syntax. Native and browser tests cover consistent
+replacement through nested values and constraints, dependency preservation,
+legacy artifact rejection, collisions, and cached instance identity.
+
+### Prototype scope-relative inspection decision
+
+Reconstruction may assume the scope where a value was inspected, potentially as
+the default for next-version interactive tooling as well. Whether inspection also
+performs durable serialization or that belongs to a separate interface remains
+deferred until versioning/serialization are designed. Use existing
+qualified nominal bindings rather than requiring portable UUID literals. The
+current renderer's raw identity syntax remains legacy implementation work; this
+does not weaken preservation of nominal identity, sharing or constraints within
+the same scope. Durable cross-version data/program serialization and versioning
+are [backlogged](open-questions.md#durable-serialization-and-versioning-backlog),
+not gates on module or solver milestones. Stable declaration identity across
+edited-source rebuilds is part of that future policy, not unfinished basic imports.

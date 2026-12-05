@@ -64,3 +64,66 @@ new solver algorithm, recursive search or external prover in this demo.
 The tests cover all four unconstrained rotations, the uniquely inferred relation,
 contradictory clues, and reusable-source round trips. The playground example uses
 the shared Haskell evaluator and the same source file.
+
+## Accepted direction: constrained symbolic remainders
+
+When inference determines only part of a relation, retain the remainder as
+unresolved symbolic associations with constraints. Do not require the mandatory
+solver to enumerate a finite set of complete candidate relations or choose a
+minimal completion. This is the agreed approach to the remainder problem, not
+implemented general relation synthesis.
+
+For example, solving the composition equation `f then g = h` with
+`f = {1 => 2}` and `h = {1 => 3}` requires `2 => 3` in `g` and forbids other
+outputs at input `2`. The proposed solution description is schematically:
+
+```text
+{ 2 => 3; ?a => ?b where ?a != 2 }
+```
+
+Here the last association describes an unresolved remainder of the solution
+space. It does not assert that every permitted pair is present in a completed
+relation. Its inability to determine which permitted pairs belong to the final
+subset is precisely why it remains unresolved. Different admissible subsets
+include the empty remainder and remainders containing multiple associations.
+This is explanatory notation; evaluating this text as an ordinary rule today
+does not implement those solution-space semantics.
+
+Association-local anonymous parameters are fresh per lookup. They must not be
+mistaken for two captured existential variables that choose exactly one pair
+for the lifetime of the relation. Consequently, requests for both `4 => 7` and
+`5 => 8` do not conflict merely because they use the same symbolic remainder
+association. Nevertheless, freshness alone is not an implementation of unknown
+subset semantics: an ordinary completed rule admitting every allowed pair is
+not the intended unresolved solution space.
+
+The reasoning is that the known fragment records established associations while
+the constrained remainder retains every completion not excluded by the evidence.
+For the composition example, associations outside input `2` cannot affect the
+composition because `f` never produces those inputs. They therefore cannot be
+chosen or excluded on the basis of this equation alone. Further observations
+may narrow the remainder without requiring the solver to resolve it completely.
+
+Implementation obligations:
+
+- Keep possible membership distinct from proved membership and proved absence.
+  A permitted pair is not automatically present. Failure to establish membership
+  is not proof of absence; `unless` must retain unresolved work in that case.
+- Retain joint restrictions across lookups, aliases and transformations. Fresh
+  match parameters must not discard facts about the same unknown relation.
+- Preserve zero, one and many additional associations, correlations, negative
+  requirements and nominal identities. Do not replace the space by one witness.
+- Membership observations alone do not justify the exclusion above: requiring
+  `g(2)` to include `3` still permits other outputs at `2`. The exclusion follows
+  from the complete composition equation, not an existential `eq` call.
+- Inspect and reconstruct the unresolved constrained space without changing its
+  meaning, and preserve its canonical representation on a second round trip.
+- Use finite symbolic descriptions and terminating refinement passes. Return
+  unresolved data when further proof is unavailable. The precise subset and
+  membership representation and its soundness/termination argument remain work
+  for the synthesis implementation; this design record is not that proof.
+
+This direction builds on the existing separation of successful constrained
+solution spaces, pending lookups and concrete values. It does not change bare
+assertion equality into extensional equality or claim that the current solver
+can invert composition.

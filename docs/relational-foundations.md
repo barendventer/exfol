@@ -124,15 +124,15 @@ established equivalence or a model of all ZF axioms. See the standard
 
 ## Version boundary and prototype exit criteria
 
-Keep the current primitive value categories and kind constraints throughout this
-prototype. The ambition for the next version is to remove semantic dependence on
-that kind system and specify all data and computation through relations, with
-fresh nominal identity where needed. Specialized internal representations remain
-permitted. This is a next-version objective, not permission to change current
-kind constraints or implicitly lift values now. Interpreter relations describe
-computation; evaluator execution policies remain a separate meta-level concern.
+Primitive atoms remain distinct from relations in both the prototype and the
+accepted next-version direction. The earlier ambition to make every value a
+relation is superseded: a selector wrapper still requires an atomic identity and
+does not eliminate the distinction. This document's relational representations
+are experiments and comparisons, not a requirement to remove primitive kinds.
+Interpreter relations describe computation; evaluator execution policies remain
+a separate meta-level concern.
 
-Before starting semantic replacement, demonstrate:
+Before retiring the prototype, demonstrate:
 
 - Inductive list/tree operations and reconstructible results when reduction stops.
 - Separately compiled module artifacts preserving joint contexts, captures,

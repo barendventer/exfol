@@ -1,0 +1,322 @@
+# Solver and evaluator conformance rules
+
+## Scope and terminology
+
+These are obligations on implementations of the language family. **Must** denotes
+a requirement; **may** denotes an implementation choice within the declared semantic
+profile. Solving and evaluation may be interleaved and share machinery. Their
+correctness is judged by the meaning they preserve, not a required pass order.
+
+A semantic profile fixes the meaning of partial computation, logical quantification,
+constraint complement and interpreted equality. It also states optional execution
+policies. Implementations of the same profile may differ in proof strength, scheduling,
+representation and enumeration order; they must not silently change that meaning.
+An interpreter is relation data describing reductions; an evaluator is the mechanism
+and policy applying them. Merely expressing a reduction as a relation does not
+prove that repeated reduction terminates.
+
+## 1. Soundness and preservation of solutions
+
+Let `Sol(C)` denote the joint assignments admitted by context `C`, under its
+specified scopes and quantification. Adding a required constraint `P` must mean:
+
+```text
+Sol(C with P) = Sol(C) intersect Sol(P)
+```
+
+This is a semantic statement, not a demand to enumerate those sets. Solving may
+simplify, substitute, specialize or retain a symbolic conjunction. A representation
+change must preserve the same joint solution space, up to scope-respecting renaming
+and projection of genuine private existential machinery. It must not replace that
+space by one satisfying witness, a minimal relation or independent per-variable
+approximations presented as exact solutions.
+
+A solver must not discard a possible assignment without justification or admit
+an excluded assignment as an established solution. Internal approximations are
+permitted, but unresolved obligations must accompany them whenever needed to
+preserve exact meaning. A satisfiability witness establishes existence; it does
+not replace the constrained space with the witness.
+
+Requirements narrow a variable's space. Rewriting a finite domain may filter it,
+not restore eliminated possibilities. Constructing a different value by union,
+complement or another explicit operation is not refinement of the old variable.
+
+### Inferred relations and symbolic remainders
+
+An inferred relation must retain functionality that the accumulated requirements
+have not excluded. Known associations do not implicitly close its domain or make
+them its only outputs. Use logical variables and attached constraints to represent
+the unresolved remainder, rather than choosing a minimal satisfying relation or
+requiring enumeration of complete candidates.
+
+For example, if `f` contains only `1 => 2` and the complete equation `f then g = h`
+requires exactly `1 => 3`, inference requires `2 => 3` in `g` and excludes other
+outputs at input 2. It leaves associations at other inputs unspecified. Their
+possible inputs and outputs remain represented by variables and constraints;
+they must not silently disappear because no observation required them.
+This example uses mathematical composition/equality notation, not a new source
+operator. A membership-only observation would not justify excluding other outputs
+at input 2.
+
+The remainder denotes possible still-admissible associations or subsets, not a
+completed relation containing every permitted pair. A permitted pair is not thereby
+proved present; lack of established membership is not proof of absence. Retain
+joint presence/absence obligations across uses of the same inferred relation.
+Fresh association-local match parameters must not be mistaken for one captured
+unknown pair, or allowed to erase those cross-use obligations.
+
+Further requirements narrow this symbolic remainder within its bounded refinement
+context. Sealing closes and retains that context; an import refines a fresh
+instance rather than reopening the original. Materialization and inspection must
+preserve the remainder whenever it is still unresolved. They must not merge
+alternative possible relations into a single relation containing their union.
+
+This is a semantic preservation requirement, not a claim that general higher-order
+synthesis is decidable or implemented. A solver without the requisite refinement
+rule may retain the original lookup/equation as residual work. Any variable-based
+remainder representation must justify its subset semantics, scope, correlations
+and terminating transformations; freshness alone does not provide that proof.
+See [the synthesis decision and reasoning](../relation-synthesis.md#accepted-direction-constrained-symbolic-remainders).
+
+## 2. Truth, existence and completion
+
+Implementations must distinguish these observations, whether or not represented
+as distinct host-language constructors:
+
+| Observation | Required meaning |
+| --- | --- |
+| Established successful result | A value or joint constrained result whose existence is justified |
+| Proved failure | No successful alternative exists under the stated context |
+| Unresolved work | A represented computation or obligation has not been discharged |
+| Proved divergence | Nontermination is established under the specified interpretation |
+
+An unresolved obligation is not true, false, empty or divergent merely because
+reasoning stopped. Exhausted fuel, cancellation, resource limits, unavailable
+proof support and a repeated rule name do not alone prove failure or divergence.
+
+One successful alternative establishes existential success even if others remain
+unresolved. It does not establish completeness or success for every assignment.
+A successful constrained result must retain its restrictions. An unrestricted
+logical variable is a legitimate symbolic value, not intrinsically pending work.
+
+Existential lookup success means at least one output exists. It does not establish
+output uniqueness, complete domain coverage or equality of entire result sets.
+Finding no outputs so far does not establish exhaustion. Invalid inputs and static
+errors must not be reported as logical proofs about otherwise valid queries.
+
+## 3. Branching, products and choice values
+
+Application obeys [successful argument requirements](application-and-construction.md).
+An ignored parameter does not permit dropping an unproved argument-existence
+obligation. Direct array construction and curried construction have distinct laws.
+
+`{}` is an ordinary empty choice value. `...{}` yields no alternatives. Returning,
+matching or passing the former must not be confused with failure of the latter.
+A relation is a choice of associations; relation-valued endpoints remain values,
+not implicit instructions to apply or recursively select from them.
+
+Prefix `...` selects exactly one level. Tuple/array construction may yield a
+partial indexed relation when a field association has no outputs; the other
+associations survive. A successfully returned empty choice field remains present.
+Completeness requires an explicit constraint or construction protocol. Logical
+conjunction is not inferred from raw tuple construction; the initial library
+route is [allOf through structural folding](structural-recursion.md).
+
+Where computations are jointly required, their contexts are conjoined and
+inconsistent combinations are removed with justification. Shared variables must
+preserve correlations; branch-local reasoning must not mutate sibling alternatives
+or the source context during inspection. An unresolved required observation is
+not proved absent or an unconditional success.
+
+Concrete alternative collections admitted by the core must be finite. A relation
+may have an infinite symbolic domain or range, but its representation and each
+core evaluation's alternatives must remain finite symbolic data. Unrestricted
+variables are retained as variables, not expanded into an infinite concrete stream.
+Recursion can return a symbolic continuation rather than execute a generator
+indefinitely. Merely bounding the number of observed elements does not certify
+that an arbitrary generator has a finite remaining result set.
+
+Enumeration order is implementation-dependent and does not determine relational
+meaning or literal equality. Exhaustive enumeration of a finite, fully resolved
+choice must expose all alternatives according to the specified duplicate policy.
+An interrupted or incomplete observation must retain its residual and completion
+status rather than claiming exhaustion. An implementation unable to establish or
+materialize a finite result must preserve symbolic work or report the applicable
+unsupported boundary; it must not silently truncate a relation. No non-symbolic
+infinite-generator facility is required or admitted by this core contract.
+An explicitly separate runtime extension may offer one, without using it as an
+unbounded mandatory solver operation or pretending it is a completed core value.
+
+For fixed admitted values, the selection-based construction law is:
+
+```text
+{ x => ...{y; z} } has the same relational meaning as { x => y; x => z }
+```
+
+Distribution preserves guards, shared variables and local/captured scope. It must
+not independently freshen captures or change correlated alternatives. In contrast,
+`{ x => {y; z} }` returns a choice value, and `{ x => {} }` retains an association
+returning the empty choice. The law establishes relational meaning, not a promise
+that every intermediate expression tree is literally identical.
+
+Explicit precedence operations such as left-biased overlay use their own stated
+laws; they must not acquire meaning from incidental enumeration order.
+
+## 4. Constraints and complement
+
+Constraints act as selectors over values or joint assignments. When testing an
+arbitrary relation as a guard, its output existence matters, while its inferred
+restrictions remain part of the result. Outputs cannot be ignored in a way that
+drops correlated requirements.
+
+For a specified universe `U` of assignments and a logical selector `P`:
+
+```text
+Sol(not P) = U minus Sol(P)
+```
+
+The universe, quantification and interpretation must be specified. The definition
+does not grant a complete procedure for proving membership or nonmembership.
+Unknown membership must retain a symbolic constraint, not be accepted by negation
+as failure to prove the positive case. There is no core laxity operator that
+silently discharges unresolved guards.
+
+For logical constraints whose interpretation admits ordinary complementation,
+implementations may use double-negation elimination and De Morgan laws. Such
+rewrites must preserve joint contexts and quantification. They do not automatically
+justify reordering operational effects or replacing a partially defined computation
+by an empty result. A profile with observable bottom must specify how that bottom
+interacts with these guards before extending logical equations to partial programs.
+A symbolic constraint may remain as compact syntax; full distribution is not required.
+
+## 5. Scope, freshness and closure
+
+Association-local parameters are fresh per match. Captured logical variables retain
+their identity. Traversals and substitutions must respect nested binders, shadowing
+and sharing, including captures inside relation-valued inputs and outputs. Formal
+parameters must not be confused with escaping output variables or caller variables.
+Occurs checks or an equivalent sound representation discipline must prevent invalid
+cyclic substitutions; intentional symbolic recursion is expression data, not a
+license for unchecked cyclic host values.
+
+Each evaluation of `free` allocates a fresh variable in a bounded module context;
+aliases retain that variable. Local requirements are collected in that context,
+which must have an established closure point. Static namespaces retain no open
+logical captures. Module sealing and instantiation follow the
+[whole-context rules](sealing-and-instantiation.md), including caller arguments,
+re-exports, independent instances and dependency-owned symbols.
+
+Fresh nominal identities remain unequal except where aliases intentionally share
+one. Structural equality, cache reuse and specialization must not merge distinct
+allocations. Rechecking, probing and restoring an established instance do not replay
+resolved allocations. Runtime effects are not executed simply by inspecting or
+loading an interface.
+
+## 6. Termination and residual computation
+
+Mandatory analysis, solving and core evaluation must terminate on finite admitted
+input representations. An extension must have a termination argument, using finite
+structural traversal, a decreasing measure, explicit bounds or another justified
+method. Detecting repeated states alone does not bound computations with continually
+changing states. No unbounded retry-to-fixed-point loop may be hidden in mandatory
+checking, module resolution or normalization.
+
+Core evaluation should perform reductions it can justify under its supported
+terminating policy. It need not decide every terminating computation. When it stops,
+it must retain a faithful ordinary expression for the remaining work, including
+scope, joint constraints, supplied arguments and resolved effects. Saving and
+reconstructing that expression must not silently restart completed effects or
+reset limits whose persistence is part of the chosen execution policy.
+
+Blessed symbolic requests are values. Constructing a self request succeeds even
+if interpreting it indefinitely would diverge. Proven-divergence expressions may
+be exposed through the prelude; implementations need not recognize every divergent
+case. Mapping such an expression to bottom, data or a failed branch is a profile
+choice, not an arbitrary per-query implementation fallback. Productive infinite
+enumeration is distinct from nonproductive divergence; previously produced results
+must not be confused with an empty stream. No particular driver policy is selected
+by this contract.
+
+An explicitly selected runtime policy may permit execution without a termination
+guarantee, or impose stricter fuel limits. Scheduling, laziness and speculative
+execution are separate from semantic strictness. Strictness specifies bottom
+propagation in a position; it does not mandate full recursive evaluation of every
+component or a particular execution schedule. Speculation must not destroy a
+result obtainable under the selected semantics. A runtime result alone is not
+proof that a mandatory static obligation has been discharged.
+
+## 7. Equality, normalization and proof stability
+
+Literal comparison checks the specified representation equality, including
+unordered association structure where specified, alpha-renaming, nested scope,
+sharing, product order and nominal identity. It is distinct from interpreted
+semantic equality. A profile must specify both rather than presenting derived
+host structural equality as either one without justification.
+
+Interpreted comparison reports equal, not equal or unproven. Different residual
+representations do not alone prove semantic inequality. For unchanged operands,
+context, nominal identities and interpretation, compatible improvements preserve
+previously justified equal and not-equal conclusions; unproven may become either.
+Changing the query or correcting a soundness defect is a different situation.
+The [normalization compatibility contract](../normalization-contract.md) provides
+the detailed precedent; prototype-specific assertion forms there do not add a
+family laxity operator.
+
+Meaning-preserving normalization may change stored syntax. No requirement of
+complete semantic normalization follows from canonical literal comparison.
+
+## 8. Inspection, diagnostics and tooling
+
+For scoped reconstruction `N = read after show`, require:
+
+```text
+N(value) has the same meaning as value
+N(N(value)) has the same canonical representation as N(value)
+```
+
+These laws apply to higher-order relations, constrained values and residual
+expressions. They may assume the extraction scope's existing nominal bindings;
+they do not require durable cross-version serialization. A proved failed evaluation
+has no result value that must be printed as an expression.
+
+Materialization is presentation, not selection of a solution. A renderer should
+attempt full relation expansion when it can establish that the complete canonical
+source fits within a configurable default of 30 lines. It must stop the attempt
+when the bound is exceeded or unsupported symbolic work remains. Define the layout
+used for line counting independently of editor width. Preserve shared constraints,
+canonical second round trips and the distinction between associations in one
+relation and alternative possible relations. Large or unresolved structures stay
+compact and reusable; the threshold does not affect language semantics.
+
+Diagnostics and source provenance remain outside semantic values. Suppressing a
+warning does not override associations or change constraints. Probes use immutable
+snapshots; they do not refine the required source context or reopen sealed modules.
+
+## Conformance evidence
+
+Each supported solver rule and evaluator reduction must document its semantic
+justification and, for mandatory work, its termination argument. Validation should
+include finite reference comparisons, correlated and contradictory constraints,
+alpha/capture cases, nominal identity, empty versus failed results, incomplete
+negative queries, scoped round trips, sealing, and retained symbolic recursion.
+Adding proof power must not regress established sound conclusions. Unsupported
+cases must remain symbolic or be diagnosed as unsupported where a boundary requires
+resolution, not be encoded as successful or failed results by convenience.
+
+A profile must explicitly settle duplicate semantics, partial-function/bottom laws,
+negative observations of partial computations, required proof boundaries and
+optional execution/progress guarantees. These are declared semantics, not hidden
+choices made by a solver's implementation algorithm.
+
+## Replaceable solvers and heuristic proposals
+
+Solver replacement changes implementation strategy, not the selected semantics
+or preservation obligations above. Trusted conclusions require validation justified
+by the implementation's soundness boundary; a candidate proposed by an untrusted
+backend is not automatically a solution. Bounded heuristic search may return
+candidates or unresolved work but may not certify exhaustion from a failed search.
+
+Explicit witness enumeration may maintain a separate, monotonically narrowed
+search context that excludes prior joint answers. It must not replace or mutate
+the original symbolic solution space. The [candidate-search architecture](implementation-architecture.md#replaceable-solver-backends-and-candidate-search)
+details the separation, including an optional GenAI proposal demonstration.

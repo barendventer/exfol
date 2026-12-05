@@ -1,0 +1,7 @@
+namespace Expressions {
+  increment = ?x => {Math.expressionKey => '(Math.add($(x), 1))};
+  applicationParts = '(~(?function) ~(?argument)) => [function, argument];
+  @check.equal({'(?x => x)})
+  quotedIdentity = '(?x => x);
+  escapedText = "quote: \"; newline: \n; scalar: \u{1f331}";
+}

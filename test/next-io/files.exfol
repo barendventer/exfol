@@ -1,0 +1,1 @@
+main = IO.readText(?path => IO.writeFile(path)("first\n")(IO.appendFile(path)("second\n")(IO.readFile(path)(?saved => IO.write(saved)(IO.done)))));

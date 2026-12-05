@@ -1,0 +1,2 @@
+lookup = { {1 => "a"; 2 => "b"} => "matched" };
+main = IO.write(lookup({2 => "b"; 1 => "a"}))(IO.done);

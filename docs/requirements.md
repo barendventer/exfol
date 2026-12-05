@@ -2,21 +2,30 @@
 
 ## Accepted direction
 
-- Retain primitive value kinds and their constraints for this prototype. The next
-  version aims to specify all data and computation as relations, with fresh
-  nominal symbols and transparent specialized representations. Do not remove
-  current kind semantics before the prototype demonstrates modules, basic
-  arithmetic, Unicode string processing and cross-feature reconstruction. See
-  [the version boundary](relational-foundations.md#version-boundary-and-prototype-exit-criteria).
+- Application algorithms must be implemented in Exfol. Host support may provide
+  generic evaluation/solving, external I/O and temporary representation marshalling;
+  it must not bypass missing language capabilities with host parsers or application
+  algorithms. The legacy XML harness is not an Exfol application example. The
+  current priority is the [Exfol-written parser](exfol-parser.md).
 
-- Investigate a relation-and-fresh-symbol source foundation while retaining the
-  current multi-kind representation as a candidate intermediate language. Use
-  finite bit arrays and bit-level relations for bounded numeric domains, Unicode
-  scalars for characters, and prelude definitions for Boolean values and `yes`/`no`.
-  These are design directions, not implemented replacements for primitive kinds.
-  Compact reusable definitions are required before large finite operations;
-  observation must not require expanding billions of associations. See
-  [the design record and migration gates](relational-foundations.md).
+- Relation synthesis retains unconstrained parts as constrained symbolic
+  remainders rather than choosing a minimal completion or enumerating all
+  candidate relations. Fresh association-local parameters describe possible
+  remainder associations; the unresolved subset is not a completed universal
+  relation. Preserve joint membership/absence obligations and reusable inspection.
+  General synthesis remains unimplemented; see
+  [the remainder decision](relation-synthesis.md#accepted-direction-constrained-symbolic-remainders).
+
+- Keep primitive atoms (including numbers, strings and fresh symbols) distinct
+  from relations. Associations may still relate any admitted values. An
+  everything-is-a-relation foundation is not the accepted target for the next
+  version; wrapping an atom in a selector merely moves the atomic boundary.
+  Relational encodings remain useful library experiments, not a requirement to
+  eliminate primitive kinds. Noncallable atomic alternatives in application
+  position contribute no outputs; successful application constrains an unknown
+  operand without inventing its associations. Implementation parity remains work
+  in progress.
+
 - Distinguish interpreter relations from evaluator execution policies. The core
   should aggressively precompute when its terminating reasoning justifies
   execution; symbolic refusal is not divergence. Entry points may select more
@@ -79,12 +88,19 @@
   structural `=`, `!=`, and `outside` clauses and declaration-result binding are
   implemented.
   Preserve relation behavior, complete alternatives, variable sharing and joint
-  constraints, and nominal tag identity when reconstructing the value. Any needed
-  enclosing bindings/references must be explicit; reconstruction must not silently
-  rerun `new`. Keep diagnostics separate from the reusable expression. Finite
-  symbolic descriptions must not require enumerating infinite domains. See
-  [the inspection-expression milestone](roadmap.md#4b-reusable-inspection-expressions-first-order-pass-complete).
-  Require both meaning preservation `read(show(v)) ≅ v` and stable canonical
+  constraints, and nominal tag identity when reconstructing the value. The
+  inspection contract may assume the scope where extraction occurred; existing
+  qualified symbol bindings can be reused without standalone identity literals.
+  This may remain the default for next-version REPL/language-server tooling.
+  Durable program serialization is required eventually, but whether inspection
+  supplies it or a separate export/archive interface does is deferred. Required
+  logical sharing and joint constraints must remain available. Supporting captures
+  must not be silently omitted and resolved `new` effects must not replay.
+  Standalone archives and cross-version serialization are eventual goals, not
+  gates on prototype/module progress. Keep diagnostics separate from reusable
+  expressions and avoid enumerating infinite domains. See
+  [the scope-relative round-trip contract](inspection-round-trip.md).
+  Require both meaning preservation `read_E(show_E(v)) ≅ v` within extraction scope E and stable canonical
   scoped representation `N(N(v)) = N(v)`, where `N = read ∘ show`. This includes
   higher-order results and complete supporting bindings; users must not manually
   reconstruct captures. Stable serialization does not imply complete semantic
@@ -246,7 +262,7 @@
   Assertions do not introduce constraints to make themselves true; value-only APIs
   reject restrictions they cannot retain. This first pass works within a file and
   its lexical namespaces; ordinary sealed imports now instantiate independent joint
-  contexts. Generative imports remain planned. See
+  contexts. Generative imports are implemented with `import new Alias from "path"`. See
   [binding inference](binding-inference.md) and [result semantics](residual-results.md).
 - Consider a future mechanism for explicitly forbidding branch contributions by
   passing a parameter that must later be ignored. This is exploratory, with no
@@ -275,9 +291,8 @@
   dependency-owned tags. Structural
   normalization/content deduplication must not merge distinct fresh declarations.
   The qualified name `Maybe.some` resolves the tag value directly; no `symbol-of`
-  operation is required. Allocation lifetime, persistent identity across builds,
-  and the mechanics of ordinary versus generative module instantiation remain to
-  be specified. This declaration-time
+  operation is required. Persistent identity across edited-source builds remains deferred; artifacts
+  preserve identities on cache loads and record ownership for generative imports. This declaration-time
   facility is distinct from symbolic requests for runtime fresh allocation.
 - In the first implementation, `then` and `else` immediately construct their
   resulting relations at compile time. Relations are extensional, inspectable
@@ -336,12 +351,12 @@
   that instance share its context. Refinements specialize all dependent exports
   and calls within the instance. Ordinary imports preserve nominal tags; explicit
   generative imports freshen local declaration tags consistently throughout the
-  instance and preserve dependency tags. Generative import syntax is undecided.
+  instance and preserve dependency tags. The syntax is `import new Alias from "path"`.
   The importer supplies any desired bridge between separated nominal families;
   conversion is not guaranteed. Strings provide structural labels, and shared
   protocol tags can come from explicit dependencies; colon-prefixed literal
   symbols remain deferred. Ordinary imports and selected sealed exports have an initial implementation;
-  generative imports remain planned. See
+  generative imports are also implemented. See
   [module boundaries](module-boundaries.md).
 - Support separate and incremental compilation against sealed module interfaces.
   Backward propagation refines shared bindings within a module and imported

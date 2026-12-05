@@ -1,0 +1,1 @@
+main = IO.readLine({ {} => IO.writeLine("EOF")(IO.done); {?line} => IO.writeLine(line)(IO.done); });

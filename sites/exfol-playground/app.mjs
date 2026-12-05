@@ -1,4 +1,4 @@
-import {EditorState} from '@codemirror/state';
+import {Compartment, EditorState} from '@codemirror/state';
 import {EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection} from '@codemirror/view';
 import {defaultKeymap, history, historyKeymap, indentWithTab, undo} from '@codemirror/commands';
 import {StreamLanguage, syntaxHighlighting, HighlightStyle, bracketMatching, indentOnInput} from '@codemirror/language';
@@ -7,8 +7,12 @@ import {autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap} fr
 import {searchKeymap, highlightSelectionMatches} from '@codemirror/search';
 import {setDiagnostics} from '@codemirror/lint';
 const $ = id => document.getElementById(id);
-const keywords = ['reduce','function','injective','functions','injections','kinds','let','in','else','then','if','unless','converse','empty','assert','new','free','where','outside','tag','true','false'];
-const language = StreamLanguage.define({
+const legacyKeywords = ['reduce','function','injective','functions','injections','kinds','let','in','else','then','if','unless','converse','empty','assert','new','free','where','outside','tag','true','false'];
+const nextKeywords = ['namespace','module','import','fresh','new','free','not','this'];
+let languageMode='next';
+const keywordsForMode=()=>languageMode==='next'?nextKeywords:legacyKeywords;
+const languageSlot=new Compartment();
+const language = () => StreamLanguage.define({
   startState: () => ({comments:0}),
   token(stream,state) {
     if(state.comments){if(stream.match('/*'))state.comments++;else if(stream.match('*/'))state.comments--;else stream.next();return 'comment';}
@@ -18,8 +22,8 @@ const language = StreamLanguage.define({
     if(stream.match(/"(?:[^"\\]|\\.)*(?:"|$)/))return 'string';
     if(stream.match(/\?[A-Za-z_][\w']*/))return 'variableName.special';
     if(stream.match(/-?\d+/))return 'number';
-    if(stream.match(/[A-Za-z_][\w']*/))return keywords.includes(stream.current())?'keyword':'variableName';
-    if(stream.match('=>')||stream.match('==')||stream.match('!=')||stream.match('^'))return 'operator';stream.next();return null;
+    if(stream.match(/[A-Za-z_][\w']*/))return keywordsForMode().includes(stream.current())?'keyword':'variableName';
+    if(stream.match('...')||stream.match(/[@:$~']/)||stream.match('=>')||stream.match('==')||stream.match('!=')||stream.match('^'))return 'operator';stream.next();return null;
   },languageData:{commentTokens:{line:'#'}},
 });
 const theme=EditorView.theme({
@@ -32,22 +36,22 @@ const theme=EditorView.theme({
   '.cm-panels':{backgroundColor:'#edf4ed',color:'#183e2b'},'.cm-searchMatch':{backgroundColor:'#936f35'},
 },{dark:true});
 const highlight=HighlightStyle.define([{tag:tags.keyword,color:'#f4b885'},{tag:tags.string,color:'#c6e39a'},{tag:tags.number,color:'#afc9ee'},{tag:tags.comment,color:'#8ea99b',fontStyle:'italic'},{tag:tags.special(tags.variableName),color:'#c4b4ef'},{tag:tags.operator,color:'#91dbb9'}]);
-let examples=[],selected,worker,active=null,engineReady=false,nextId=0,saved=null,lastRequest=null;
+let catalogs={},drafts={},examples=[],selected,worker,active=null,engineReady=false,nextId=0,saved=null,lastRequest=null;
 const storageKey='exfol-playground-draft-v1';
-try{saved=JSON.parse(localStorage.getItem(storageKey));}catch{/* Storage may be disabled. */}
+try{saved=JSON.parse(localStorage.getItem(storageKey));drafts=JSON.parse(localStorage.getItem(storageKey+'-modes'))||{};if(saved&&!drafts.legacy)drafts.legacy=saved;}catch{/* Storage may be disabled. */}
 const view=new EditorView({parent:$('editor'),state:EditorState.create({doc:'',extensions:[
   lineNumbers(),history(),drawSelection(),highlightActiveLine(),highlightActiveLineGutter(),EditorView.lineWrapping,
-  language,theme,syntaxHighlighting(highlight),bracketMatching(),indentOnInput(),closeBrackets(),highlightSelectionMatches(),
+  languageSlot.of(language()),theme,syntaxHighlighting(highlight),bracketMatching(),indentOnInput(),closeBrackets(),highlightSelectionMatches(),
   autocompletion({override:[context=>{const word=context.matchBefore(/[\w']*/);if(!word||(word.from===word.to&&!context.explicit))return null;
     const names=[...view.state.doc.toString().matchAll(/\b([A-Za-z_][\w']*)\s*=/g)].map(m=>m[1]);
-    return {from:word.from,options:[...new Set([...keywords,...names])].map(label=>({label,type:keywords.includes(label)?'keyword':'variable'}))};}]}),
+    return {from:word.from,options:[...new Set([...keywordsForMode(),...names])].map(label=>({label,type:keywordsForMode().includes(label)?'keyword':'variable'}))};}]}),
   keymap.of([{key:'Mod-Enter',run:()=>{run('inspect');return true;}},...closeBracketsKeymap,...defaultKeymap,...historyKeymap,...searchKeymap,...completionKeymap,indentWithTab]),
   EditorView.contentAttributes.of({'aria-label':'Exfol source code',spellcheck:'false',autocapitalize:'off',autocorrect:'off'}),
   EditorView.updateListener.of(update=>{if(update.docChanged){persist();markStale();}}),
 ]})});
-function persist(){if(!selected)return;try{localStorage.setItem(storageKey,JSON.stringify({example:selected.id,source:view.state.doc.toString(),query:$('query').value}));}catch{$('save-note').textContent='Browser storage unavailable. Download your draft to keep it.';}}
+function persist(){if(!selected)return;try{drafts[languageMode]={example:selected.id,source:view.state.doc.toString(),query:$('query').value};localStorage.setItem(storageKey+'-modes',JSON.stringify(drafts));}catch{$('save-note').textContent='Browser storage unavailable. Download your draft to keep it.';}}
 function markStale(){$('stale').hidden=!lastRequest||(lastRequest.source===view.state.doc.toString()&&lastRequest.query===$('query').value);}
-function enableControls(){$('run').disabled=$('check').disabled=!engineReady||!!active;$('cancel').hidden=!active;$('result-panel').setAttribute('aria-busy',active?'true':'false');}
+function enableControls(){$('run').disabled=!engineReady||!!active;$('check').disabled=!engineReady||!!active||languageMode==='next';$('cancel').hidden=!active;$('result-panel').setAttribute('aria-busy',active?'true':'false');}
 function startWorker(){engineReady=false;enableControls();$('engine').textContent='Loading Haskell engine…';worker=new Worker('worker.js',{type:'module'});
   worker.onerror=event=>finishError(event.message||'Engine could not start. Reload to retry.');
   worker.onmessage=({data})=>{if(data.ready){engineReady=true;$('engine').textContent='Haskell → WebAssembly · local execution';enableControls();return;}
@@ -57,7 +61,7 @@ function startWorker(){engineReady=false;enableControls();$('engine').textConten
 }
 function finishError(message){if(active)clearTimeout(active.timer);active=null;engineReady=false;enableControls();$('engine').textContent='Engine unavailable';render({kind:'aborted',output:message});}
 function cancel(message='Cancelled. No conclusion about the result was established.'){if(!active)return;clearTimeout(active.timer);worker.terminate();active=null;render({kind:'aborted',output:message});startWorker();}
-function run(mode){if(!engineReady||active)return;view.dispatch(setDiagnostics(view.state,[]));
+function run(mode){if(!engineReady||active)return;if(languageMode==='next')mode='next-probe';view.dispatch(setDiagnostics(view.state,[]));
   const request={id:++nextId,mode,query:$('query').value.trim(),source:view.state.doc.toString(),started:performance.now()};
   request.timer=setTimeout(()=>cancel('Stopped after 8 seconds. This playground limit proves neither success nor failure.'),8000);active=request;enableControls();
   $('status').textContent='Evaluating…';$('status').className='badge neutral';$('summary').textContent='Constructing relations and inspecting your expression.';$('elapsed').textContent='';
@@ -66,6 +70,7 @@ function run(mode){if(!engineReady||active)return;view.dispatch(setDiagnostics(v
 function node(tag,text,className){const element=document.createElement(tag);if(text!=null)element.textContent=text;if(className)element.className=className;return element;}
 function card(title,text,style=''){const section=node('section',null,`result-card ${style}`);section.append(node('h3',title),node('pre',text));$('results').append(section);return section;}
 function render(result){
+  if(result.protocol==='exfol.probe'){renderNext(result);return;}
   if(matchMedia('(max-width:850px)').matches) $('result-panel').scrollIntoView({behavior:'smooth',block:'start'});
   const labels={constrained:'Constrained',complete:'Complete',failure:'Proved failure',incomplete:'Incomplete',error:'Diagnostic',checked:'Checked',aborted:'Stopped by host'};
   $('status').textContent=labels[result.kind]||'Unknown response';$('status').className=`badge ${result.kind}`;$('results').replaceChildren();$('output').textContent=result.output||'';$('raw').hidden=false;
@@ -84,6 +89,24 @@ function render(result){
         const jump=node('button',`Go to line ${row}`,'quiet');jump.onclick=()=>{view.dispatch({selection:{anchor:pos},effects:EditorView.scrollIntoView(pos)});view.focus();};section.append(jump);}}}
   if(result.kind==='failure')card('No outputs','∅');if(result.kind==='checked')card('Checks passed',result.output);
 }
+function renderNext(result){
+  if(matchMedia('(max-width:850px)').matches)$('result-panel').scrollIntoView({behavior:'smooth',block:'start'});
+  const labels={success:'Successful outputs',no_outputs:'No outputs',parse_error:'Parse diagnostic',input_error:'Input diagnostic',refused:'Evaluation refused'};
+  $('status').textContent=labels[result.status]||'Unknown response';$('status').className='badge '+(result.status==='success'?'complete':'neutral');
+  $('results').replaceChildren();$('raw').hidden=false;$('output').textContent=JSON.stringify(result,null,2);
+  $('summary').textContent=result.status==='success'?'Pure next-version evaluation. Annotations are retained but not executed by this probe.':result.status==='no_outputs'?'No outputs were produced. This differs from returning the empty cloud.':'No conclusion of absence was established. The next implementation may lack a required capability.';
+  for(const value of result.values||[])card(value.reconstruction==='available'?'Reusable expression':'Successful value; reconstruction unavailable',value.source??value.message);
+  if(result.message)card('Diagnostic',result.message,'error-card');
+  if(result.status==='no_outputs')card('No outputs','∅');
+}
+function switchMode(mode){
+  if(active)cancel('Language switched. No conclusion was established.');persist();languageMode=mode;examples=catalogs[mode];$('language-mode').value=mode;
+  $('example').replaceChildren(...examples.map(example=>{const option=node('option',example.title);option.value=example.id;return option;}));
+  $('query-help').textContent=mode==='next'?'Explicit imports; relation(value) application; ...cloud precipitation. Pure probe only. Required parity gaps can produce refusals.':'Original syntax: relation(value), then and else. Original solver backend.';
+  view.dispatch({effects:languageSlot.reconfigure(language())});
+  const draft=drafts[mode],initial=examples.find(example=>example.id===draft?.example)||examples[0];choose(initial,draft);
+  lastRequest=null;markStale();$('results').replaceChildren();$('raw').hidden=true;$('output').textContent='';$('elapsed').textContent='';$('status').textContent='Ready';$('summary').textContent=mode==='next'?'Next syntax uses the actual next evaluator. This is a parity preview, not full prototype equivalence.':'Original prototype evaluator selected.';enableControls();
+}
 function choose(example,draft){selected=example;$('example').value=example.id;$('description').textContent=example.description;
   view.dispatch({changes:{from:0,to:view.state.doc.length,insert:draft?.source??example.source}});$('query').value=draft?.query??example.queries[0];
   $('queries').replaceChildren(...example.queries.map(query=>{const button=node('button',query);button.onclick=()=>{$('query').value=query;persist();markStale();};return button;}));
@@ -94,6 +117,6 @@ $('run').onclick=()=>run('inspect');$('check').onclick=()=>run('check');$('cance
 $('query').oninput=()=>{persist();markStale();};$('query').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();run('inspect');}};
 $('undo').onclick=()=>{undo(view);view.focus();};for(const button of document.querySelectorAll('[data-insert]'))button.onclick=()=>{view.dispatch(view.state.replaceSelection(button.dataset.insert));view.focus();};
 $('download').onclick=()=>{const url=URL.createObjectURL(new Blob([view.state.doc.toString()],{type:'text/plain;charset=utf-8'}));const link=node('a');link.href=url;link.download='playground.exfol';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-try{examples=await(await fetch('examples.json')).json();for(const example of examples){const option=node('option',example.title);option.value=example.id;$('example').append(option);}
-  const initial=examples.find(example=>example.id===saved?.example)||examples[0];choose(initial,typeof saved?.source==='string'&&typeof saved?.query==='string'?saved:null);startWorker();
+$('language-mode').onchange=()=>switchMode($('language-mode').value);
+try{const [legacy,next]=await Promise.all(['examples.json','next-examples.json'].map(async path=>(await fetch(path)).json()));catalogs={legacy,next};switchMode('next');startWorker();
 }catch(error){finishError(`Could not initialize the playground: ${error.message}`);}

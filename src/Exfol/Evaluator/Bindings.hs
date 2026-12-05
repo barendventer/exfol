@@ -36,7 +36,10 @@ declarationsIn dependencies source scope = foldDeclarations
       next <- case Syntax.contents node of
         Syntax.Import alias path -> case Map.lookup path dependencies of
           Nothing -> Runtime.failure node ("Missing compiled dependency: " ++ path)
-          Just artifact -> Modules.instantiate scope node alias artifact environment
+          Just artifact -> Modules.instantiate False source scope node alias artifact environment
+        Syntax.GenerativeImport alias path -> case Map.lookup path dependencies of
+          Nothing -> Runtime.failure node ("Missing compiled dependency: " ++ path)
+          Just artifact -> Modules.instantiate True source scope node alias artifact environment
         Syntax.AssertEmpty body -> do
           values <- Expression.expressionIn source scope environment body
           if null values then pure environment
@@ -73,12 +76,12 @@ declarationsIn dependencies source scope = foldDeclarations
       foldDeclarations next rest
     declare environment node name action =
       let key = scope ++ [name]
-          Environment bindings declared issued nextVariable contexts = environment
+          Environment bindings declared issued nextVariable contexts owned = environment
       in if Set.member key declared
         then Runtime.failure node ("Duplicate declaration: " ++ List.intercalate "." key)
-        else action (Environment bindings (Set.insert key declared) issued nextVariable contexts)
-    insertBinding name values (Environment bindings declared issued nextVariable contexts) =
-      Environment (Map.insert (scope ++ [name]) values bindings) declared issued nextVariable contexts
+        else action (Environment bindings (Set.insert key declared) issued nextVariable contexts owned)
+    insertBinding name values (Environment bindings declared issued nextVariable contexts owned) =
+      Environment (Map.insert (scope ++ [name]) values bindings) declared issued nextVariable contexts owned
     operands first second = "\n  left outputs: " ++ rendered first ++ "\n  right outputs: " ++ rendered second
     rendered values = "[" ++ List.intercalate ", " (map Values.renderValue values) ++ "]"
 
@@ -86,7 +89,7 @@ declarationsIn dependencies source scope = foldDeclarations
 -- named values against the final contexts without replaying source or effects.
 -- Finite checkpoints x finite contexts x terminating merge; no fixed-point loop.
 validateCheckpoints :: Monad m => Environment -> Evaluation m ()
-validateCheckpoints (Environment bindings _ _ _ contexts) = do
+validateCheckpoints (Environment bindings _ _ _ contexts _) = do
   checks <- Runtime.checkpoints
   mapM_ validate checks
   where
@@ -130,8 +133,8 @@ branchValue (Pending _ _) = Nothing
 -- Each definition contributes a disjunction of successful branch contexts.
 -- Earlier environments stay immutable. No evaluation thunk or retry is stored.
 withBindingContexts :: [Alternative] -> Environment -> Environment
-withBindingContexts branches (Environment bindings declared issued supply _) =
-  Environment bindings declared issued supply (Values.unique (map context branches))
+withBindingContexts branches (Environment bindings declared issued supply _ owned) =
+  Environment bindings declared issued supply (Values.unique (map context branches)) owned
   where
     context (Constrained _ refinements) = refinements
     context _ = Contexts.noRefinements

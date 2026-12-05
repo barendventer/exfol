@@ -1,0 +1,10 @@
+# Run with ./scripts/dev next-run --standard-io examples/next/io/interactive.exfol
+App = module Application {
+  IO = import Standard.IO;
+  # A line is {text}; EOF is {}. An empty line is {""}, not EOF.
+  main = IO.write("Name: ")(IO.readLine({
+    {} => IO.writeLine("Goodbye.")(IO.done);
+    {?name} => IO.write("Hello, ")(IO.writeLine(name)(IO.done));
+  }));
+};
+main = App.main;

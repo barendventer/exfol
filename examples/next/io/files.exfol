@@ -1,0 +1,13 @@
+# Run with ./scripts/dev next-run --standard-io examples/next/io/files.exfol
+App = module Application {
+  IO = import Standard.IO;
+  # Copies stdin into a file, appends a line, then displays the resulting file.
+  main = IO.readText(?text =>
+    IO.writeFile("exfol-output.txt")(text)(
+      IO.appendFile("exfol-output.txt")("\nSaved by Exfol.\n")(
+        IO.readFile("exfol-output.txt")(?saved => IO.write(saved)(IO.done))
+      )
+    )
+  );
+};
+main = App.main;

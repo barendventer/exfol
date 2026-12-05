@@ -219,15 +219,16 @@ relation as the complete solution. The current evaluator still stops on a lookup
 whose target is a completely free variable; recording these membership obligations
 is future solver work, not implemented behavior.
 
-A suggested open description was `{3 => 9; ?x => ?y where ?x != 3}`. Ordinary
-pair parameters do not by themselves denote an arbitrary unknown collection of
-additional associations. An unknown relation-valued remainder would need explicit
-semantics. For unrestricted multivalued relations, the `?x != 3` restriction is
-also too strong: membership alone permits further outputs at `3`. Distinguish a
-family of admissible relations from a single broad relation containing every
-permitted pair, and from a relation with just one unknown additional pair.
-Choosing a minimal relation, closing its domain, or bounding its construction
-would be additional policies rather than consequences of the observation.
+The accepted direction is a constrained symbolic remainder, schematically
+`{3 => 9; ?x => ?y}` with restrictions justified by the observations. Its local
+parameters are fresh per lookup; it is not one captured unknown pair. In the
+unresolved solution-space interpretation, permitted pairs need not all be
+present: the unspecified subset is what remains unresolved. This must not be
+confused with the ordinary completed rule admitting every pair. See
+[the decision, reasoning and implementation obligations](relation-synthesis.md#accepted-direction-constrained-symbolic-remainders).
+For unrestricted multivalued relations, membership alone does not justify
+`?x != 3`: additional outputs at `3` remain permitted. General remainder solving
+is planned, not current evaluator behavior.
 
 ### Functionality and left-uniqueness constraints
 
@@ -450,3 +451,36 @@ automatically recover information discarded by flattening.
 
 The proposed Exfol encodings and normalization laws above are design deductions,
 not claims that these sources establish an adjunction for Exfol.
+
+## Durable serialization and versioning backlog
+
+Eventually, serialized data must outlive program versions, and Exfol should also
+serialize inspectable programs/relations. This is deliberately deferred: the
+prototype round-trip contract may assume its extraction scope and existing
+nominal bindings. Do not make cross-version tag preservation or a full versioning
+system prerequisites for module completion or the operator-inference milestone.
+
+Keep separate definition identity, nominal freshness, external schema identity
+and compatibility. Unison-style content addressing could identify canonical
+scoped definitions/dependencies, while unique declarations still need nominal
+seeds; a changed hash does not prove behavioral incompatibility. Java contributes
+explicit persistent schemas and compatibility versions, plus graph sharing, but
+ordinary Java serialization does not archive method implementations. Candidate
+references: [Unison hashes](https://www.unison-lang.org/docs/language-reference/hashes/),
+[unique types](https://www.unison-lang.org/docs/language-reference/unique-types/),
+and [Java serialization](https://docs.oracle.com/en/java/javase/25/docs/specs/serialization/serial-arch.html).
+
+Later design must address durable symbol references and readable qualified names,
+complete dependency archives, versioned core semantics/encoding, preservation of
+captures and joint constraints, and explicit migrations between old/new families.
+Loading saved values must restore symbols without replaying `new`; instantiating
+saved allocation code intentionally creates fresh symbols. Fresh logical binders
+remain distinct from nominal identities. String protocol labels can be stable
+serializer/deserializer keys while constructor tags remain fresh. No particular
+scheme is selected or implementation scheduled here.
+
+Scope-relative inspection may remain the default even in the next version,
+particularly in a REPL or language server. Supporting durable program serialization
+does not require deciding now that ordinary inspection performs it. Defer whether
+inspection exports a durable artifact or a separate operation provides serialization
+until the versioning/serialization design exists.

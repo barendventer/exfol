@@ -7,6 +7,26 @@ the separate Evaluator implements finite/cofinite tables, first-order symbolic
 rules, and checked definitions. Exfol.Pattern has implicit local rule binders and
 an occurs-checked unifier; this does not validate raw Core.Association values. Read docs/evaluation.md for its exact support boundary.
 
+## Delegation and responsibility boundaries
+
+Follow `docs/agent-workflow.md`. The coordinator assigns a role from
+`docs/agents/roles/`, explicit writable paths and acceptance evidence before substantive
+worker tasks. Keep one writer per file and preserve existing dirty work.
+
+- Exfol application/library authors must not implement missing application logic
+  in Haskell, JavaScript, host primitives or test harnesses. Send a minimal
+  capability request using `docs/agents/templates/capability-request.md` instead.
+- Runtime owners implement general language capabilities with independent
+  regressions, termination arguments and applicable reconstruction checks.
+  Application work and its requested runtime work need different owners.
+- Tooling reuses shared semantic APIs; pure probes do not execute external effects.
+- Cross-boundary runtime/tooling work receives independent conformance review.
+  An author cannot approve their own boundary review. Required missing features
+  remain acceptance gaps; refusal-boundary tests do not complete them.
+- Workers report actual checks and unresolved cases to the coordinator. Do not
+  stage, commit, publish or create separate user chats unless explicitly assigned.
+  Role instructions are process boundaries, not filesystem enforcement.
+
 ## Implementation style
 
 - Keep built-in nonrelational values distinct from relations. `then` never
@@ -98,6 +118,9 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
 
 Use the pinned Nix environment through `./scripts/dev`:
 
+- `./scripts/dev next-probe FILE EXPRESSION` (pure versioned JSON; no external effects)
+- `./scripts/dev next-prelude-test` (required library acceptance; unsupported gaps fail)
+- `./scripts/dev next-test` (next-iteration suites including probe tests)
 - `./scripts/dev build`
 - `./scripts/dev test` (includes doctests)
 - `./scripts/dev doctest`

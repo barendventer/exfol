@@ -1,0 +1,22 @@
+# Choice values differ from selecting their members.
+namespace Choices {
+  @check.equal({{}})
+  none = {};
+  @check.equal({{3; 6}})
+  numbers = {3; 6; 3};
+  @check.equal({{{}; {3; 6}}})
+  nested = {{}; {3; 6}};
+  @check.equal({3; 6})
+  selected = ...numbers;
+  @check.empty
+  absent = ...none;
+  @check.equal({{0 => 5}})
+  partial = (5, ...{});
+  @check.empty
+  complete = [5, ...{}];
+  @check.equal({{0 => 5; 1 => {}}})
+  emptyField = [5, {}];
+  @check.equal({{0 => 3; 1 => 6}})
+  guarded = [3, 6] : not ...{...{}; ...{}};
+  standalone = (@check.equal({{}}) {});
+}

@@ -10,3 +10,13 @@ const notices = await Promise.all(packages.map(async name => {
   catch { return `${name}\nSee package distribution for license.`; }
 }));
 await writeFile('dist/licenses.txt', notices.join('\n\n----------------\n\n'));
+
+// The visible prelude is the canonical Exfol library, not a JavaScript substitute.
+const nextExamples = JSON.parse(await readFile('next-examples.json', 'utf8'));
+const prelude = await readFile('engine/library/next/relations.exfol', 'utf8');
+for (const example of nextExamples) {
+  if (example.prelude) example.source = prelude + '\n' + example.source;
+  if (example.io) example.source = await readFile('engine/library/next/io.exfol', 'utf8') + '\n' + example.source;
+  if (example.parser) example.source = await readFile('engine/examples/next/parser/expression.exfol', 'utf8');
+}
+await writeFile('dist/next-examples.json', JSON.stringify(nextExamples, null, 2));

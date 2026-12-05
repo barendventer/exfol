@@ -1,0 +1,4 @@
+machine = {
+  "branch" => ?argument => Rec.or({Rec.return(1); Rec.return(2); Rec.return(1)});
+};
+main = IO.write(Data.source({Rec.run(machine)("branch")({})}))(IO.done);

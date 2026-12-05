@@ -1,0 +1,2 @@
+# Reading stdin to EOF must not close the shared handle.
+main = IO.readText(?first => IO.readText(?second => IO.write(second)(IO.write(first)(IO.done))));

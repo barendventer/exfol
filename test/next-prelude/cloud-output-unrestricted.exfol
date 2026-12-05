@@ -1,0 +1,5 @@
+Case = module PreludeCase {
+  P = import Standard.Prelude;
+  subject = (?x => {({3=>9})(x)})(5);
+};
+main = IO.write(Data.source({Case.subject}))(IO.done);

@@ -1,5 +1,8 @@
 module Main (main) where
 
+import qualified Control.Monad.Trans.State.Strict as State
+import qualified Data.UUID.Types as UUID
+import qualified Exfol.Fresh as FreshSupply
 import qualified Data.Functor.Identity as Identity
 import qualified Data.Map.Strict as Map
 import qualified Exfol.Evaluator as E
@@ -20,6 +23,17 @@ run :: [(String,Artifact.ModuleArtifact)] -> String -> IO E.Environment
 run deps text = do
   program <- checked (Parser.parseProgram "importer" text)
   checked (Identity.runIdentity (E.evaluateProgramWithModules (Map.fromList deps) Fresh.unavailable program))
+
+runFresh :: [(String,Artifact.ModuleArtifact)] -> String -> [UUID.UUID] -> IO (E.Environment,[UUID.UUID])
+runFresh deps text supply = do
+  program <- checked (Parser.parseProgram "generative-importer" text)
+  let (result,remaining) = State.runState
+        (E.evaluateProgramWithModules (Map.fromList deps) FreshSupply.fromList program) supply
+  env <- checked result
+  pure (env,remaining)
+
+uuid :: Integer -> UUID.UUID
+uuid n = UUID.fromWords 0 0 0 (fromInteger n)
 
 main :: IO ()
 main = H.hspec $ H.describe "Sealed module artifacts" $ do
@@ -90,3 +104,82 @@ main = H.hspec $ H.describe "Sealed module artifacts" $ do
       program <- checked (Parser.parseProgram "bad" "import A from \"d\"")
       Identity.runIdentity (E.evaluateProgramWithModules (Map.singleton "d" artifact) Fresh.unavailable program)
         `H.shouldSatisfy` either (const True) (const False)) ["[]", "[new]", "[free(0)]", "[outsideName]"]
+
+  H.describe "Generative module instances" $ do
+    H.it "freshens local constructor identities once and consistently across captures and guards" $ do
+      (original,_) <- runFresh [] "tagValue=new ctor={?x=>{?v=>?v([tagValue,?x])}} recognize={[tagValue,?x]=>?x} domain=unless {tagValue=>[]} registry={{tagValue=>true}=>7}" [uuid 1]
+      artifact <- checked (E.sealModule original)
+      Artifact.ownedTagIds artifact `H.shouldBe` Just [uuid 1]
+      (_,remaining) <- runFresh [("d",artifact)] (unlines
+        [ "import Original from \"d\" import new A from \"d\" import new B from \"d\""
+        , "id={?x=>?x} alias=A.tagValue"
+        , "assert alias==A.tagValue"
+        , "assert empty {[?x,?x]=>[]}([A.tagValue,B.tagValue])"
+        , "assert empty {[?x,?x]=>[]}([A.tagValue,Original.tagValue])"
+        , "assert A.recognize(A.ctor(9)(id))==9"
+        , "assert empty B.recognize(A.ctor(9)(id))"
+        , "assert empty A.domain(A.tagValue)"
+        , "assert A.domain(Original.tagValue)==Original.tagValue"
+        , "assert A.registry({A.tagValue=>true})==7"
+        ]) [uuid 2,uuid 3,uuid 4]
+      remaining `H.shouldBe` [uuid 4]
+    H.it "recanonicalizes unordered rules and nested captures when tag ordering reverses" $ do
+      (original,_) <- runFresh [] "first=new second=new choices={[first,?x]=>?x;[second,?x]=>[?x]} guarded={?x=>first where ?x!=first;?x=>second where ?x!=second} nested={0=>{[first,?x]=>?x;[second,?x]=>[?x]}}" [uuid 1,uuid 2]
+      artifact <- checked (E.sealModule original)
+      _ <- runFresh [("d",artifact)] "import new A from \"d\" assert A.choices=={[A.first,?x]=>?x;[A.second,?x]=>[?x]} assert A.guarded=={?x=>A.first where ?x!=A.first;?x=>A.second where ?x!=A.second} assert A.nested(0)=={[A.first,?x]=>?x;[A.second,?x]=>[?x]}" [uuid 9,uuid 8]
+      pure ()
+    H.it "preserves dependency tags while freshening the module's own declarations" $ do
+      (dependency,_) <- runFresh [] "protocol=new" [uuid 1]
+      dep <- checked (E.sealModule dependency)
+      (wrapper,_) <- runFresh [("d",dep)] "import D from \"d\" local=new pair=[local,D.protocol]" [uuid 2]
+      artifact <- checked (E.sealModule wrapper)
+      Artifact.ownedTagIds artifact `H.shouldBe` Just [uuid 2]
+      (_,remaining) <- runFresh [("w",artifact)] "import new A from \"w\" import new B from \"w\" assert A.D.protocol==B.D.protocol assert empty {[?x,?x]=>[]}([A.local,B.local])" [uuid 3,uuid 4,uuid 5]
+      remaining `H.shouldBe` [uuid 5]
+    H.it "does not claim tags allocated by a generative dependency as importer-owned" $ do
+      (dependency,_) <- runFresh [] "tagValue=new" [uuid 1]
+      dep <- checked (E.sealModule dependency)
+      (wrapper,_) <- runFresh [("d",dep)] "import new D from \"d\" own=new" [uuid 2,uuid 3]
+      artifact <- checked (E.sealModule wrapper)
+      Artifact.ownedTagIds artifact `H.shouldBe` Just [uuid 3]
+      (_,remaining) <- runFresh [("w",artifact)] "import Ordinary from \"w\" import new A from \"w\" assert Ordinary.D.tagValue==A.D.tagValue assert empty {[?x,?x]=>[]}([Ordinary.own,A.own])" [uuid 4,uuid 5]
+      remaining `H.shouldBe` [uuid 5]
+    H.it "renames nominal values in joint constraints and preserves logical independence" $ do
+      (original,_) <- runFresh [] "tagValue=new x=free where x!=tagValue captured={[]=>x}" [uuid 1]
+      artifact <- checked (E.sealModule original)
+      (_,remaining) <- runFresh [("d",artifact)] "import new A from \"d\" import new B from \"d\" a={5=>[]}(A.x) b={6=>[]}(B.x) assert A.captured([])==5 assert B.captured([])==6" [uuid 2,uuid 3,uuid 4]
+      remaining `H.shouldBe` [uuid 4]
+      program <- checked (Parser.parseProgram "conflict" "import new A from \"d\" bad={[?v,?v]=>[]}([A.x,A.tagValue])")
+      State.evalState (E.evaluateProgramWithModules (Map.singleton "d" artifact) FreshSupply.fromList program) [uuid 2]
+        `H.shouldSatisfy` either (const True) (const False)
+    H.it "round trips generated constructor captures and constrained variables without new allocation" $ do
+      (original,_) <- runFresh [] "tagValue=new x=free where x!=tagValue ctor={?x=>{?v=>?v([tagValue,?x])}}" [uuid 1]
+      artifact <- checked (E.sealModule original)
+      (env,_) <- runFresh [("d",artifact)] "import new A from \"d\"" [uuid 2]
+      expression <- checked (Parser.parseExpression "query" "[A.ctor,A.x]")
+      outcome <- checked (E.evaluateExpressionOutcome env expression)
+      source <- checked (E.renderSourceOutcome outcome)
+      empty <- run [] ""
+      parsed <- checked (Parser.parseExpression "restored" source)
+      restored <- checked (E.evaluateExpressionOutcome empty parsed)
+      E.renderSourceOutcome restored `H.shouldBe` Right source
+    H.it "rejects colliding nominal supplies without retry" $ do
+      (original,_) <- runFresh [] "tagValue=new" [uuid 1]
+      artifact <- checked (E.sealModule original)
+      program <- checked (Parser.parseProgram "collision" "import new A from \"d\"")
+      let (result,remaining) = State.runState (E.evaluateProgramWithModules (Map.singleton "d" artifact) FreshSupply.fromList program) [uuid 1,uuid 2]
+      result `H.shouldSatisfy` either (const True) (const False)
+      remaining `H.shouldBe` [uuid 2]
+    H.it "keeps legacy imports readable but rejects generation without ownership metadata" $ do
+      legacy <- checked (Artifact.decodeModule "(1,\"\",[[\"value\"]],\"[3]\")")
+      Artifact.ownedTagIds legacy `H.shouldBe` Nothing
+      _ <- run [("d",legacy)] "import A from \"d\" assert A.value==3"
+      program <- checked (Parser.parseProgram "legacy" "import new A from \"d\"")
+      case Identity.runIdentity (E.evaluateProgramWithModules (Map.singleton "d" legacy) Fresh.unavailable program) of
+        Left problem -> E.renderError problem `H.shouldContain` "ownership metadata"
+        Right _ -> H.expectationFailure "Generative import accepted unknown tag ownership"
+    H.it "does not treat restored literals as locally allocated declarations" $ do
+      artifact <- compile "tagValue=tag \"00000000-0000-0000-0000-000000000001\""
+      Artifact.ownedTagIds artifact `H.shouldBe` Just []
+      _ <- run [("d",artifact)] "import A from \"d\" import new B from \"d\" assert A.tagValue==B.tagValue"
+      pure ()

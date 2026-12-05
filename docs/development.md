@@ -1,5 +1,8 @@
 # Developing the prototype
 
+For delegated work, start with [agent responsibilities and handoffs](agent-workflow.md)
+and the [agent tooling guide](agent-tooling.md).
+
 The library provides core representations, a source-located surface syntax tree,
 and a parser/evaluator for finite/cofinite tables and first-order symbolic rules.
 Structural matching and unification are supported; general residual constraints
@@ -117,6 +120,16 @@ require a graphical session. Editor launch has not been validated on this host.
 
 ## Validation status
 
+The next iteration has required standard-library acceptance tests in
+`next-prelude-tests`, runnable with `./scripts/dev next-prelude-test`. They use
+actual Exfol `then`, `else` and `converse` definitions, explicit import fixtures
+and isolated core capability checks. All 28 current cases pass through actual module execution, finite inverse
+matching and reusable closure reconstruction. New required gaps must remain
+failing acceptance, never pending tests or expected-error success. `./scripts/dev next-test` runs the supported bootstrap
+regression slice; `./scripts/dev test` also includes required acceptance suites.
+Passing the former does not mean parity or prelude completion.
+
+
 `higher-order-tests` is an executable acceptance suite for relation values,
 composition, captures and bounded parameterized application. All current cases pass.
 Fixtures are also parsed by `parser-tests`; new unsupported requirements must
@@ -127,8 +140,10 @@ suite alone inside the pinned shell with:
 cabal test higher-order-tests --offline --test-show-details=direct
 ```
 
-Current pinned x86_64-linux native test results: all 22 suites pass, including
-current higher-order acceptance cases, 81 doctests and process-boundary CLI tests.
+The original prototype has a passing native regression baseline, including its
+higher-order and process-boundary cases. This does not describe the next-version
+acceptance suite: all 28 current prelude cases pass. The supported next-version regression slice
+has 614 passing cases, including 22 module and 12 nominal I/O cases.
 The property suite covers every finite relation on two values and every finite
 exception set from two inputs to three outputs over an identity background.
 The property, induction and module implementations have not yet been checked by `nix flake check`.
@@ -148,7 +163,8 @@ grow. Run it separately with:
 cabal test round-trip-tests --offline --test-show-details=direct
 ```
 
-It is part of the normal aggregate test run. All current higher-order acceptance cases are included in the passing baseline.
+It is part of the normal aggregate test run. The original prototype's current higher-order acceptance cases are included in
+its passing baseline; next-version prelude acceptance remains incomplete.
 
 To check the currently implemented fragment separately, run:
 
@@ -201,8 +217,36 @@ library API; see [the contract](resumption.md).
 ./scripts/dev compile examples/modules/config.exfol /tmp/config.exfolm value pair read
 ```
 
-Compile dependencies before importers. Unchanged source/export/dependency inputs
-reuse the artifact and its nominal identities. The module suite tests freshening,
+Source imports ending in `.exfol` build their dependency graph through the root
+`compile` command. Explicit artifact imports still require an existing artifact.
+Unchanged source/export/dependency-interface inputs reuse the artifact and its
+nominal identities; dependency provenance changes alone do not invalidate importers. The module suite tests freshening,
 sealing, hidden constraints and reconstruction; CLI integration tests cover cache
 reuse, invalidation, and imports without dependency source. See
 [module boundaries](module-boundaries.md) for format and implementation limits.
+
+## Active library-operator experiment
+
+The 22 established native suites were validated separately. The additional
+`library-operator-tests` suite currently has 262 passing and 774 failing acceptance
+cases, so `cabal test all` is no longer green. These failures expose missing eager
+materialization and parameterized absence guards; they are not expected-error
+assertions or regressions in existing supported behavior. See
+[the experiment and commands](library-operators.md).
+
+The source-graph example can be built in one command:
+
+```sh
+./scripts/dev compile examples/modules/source-imports.exfol examples/modules/source-imports.exfolm
+./scripts/dev eval examples/modules/source-imports.exfol
+```
+
+Evaluation loads compiled interfaces only. Compilation rejects dependency cycles,
+including canonical-path aliases, and atomically replaces successfully checked
+artifacts. Targeted verification of the graph work passes 103 CLI integration
+examples and 21 module examples, with no GHC warnings. The separate active
+library-operator acceptance failures remain unchanged.
+
+Generative imports also pass all 274 browser engine tests. Build the demonstration
+with `./scripts/dev compile examples/modules/generative.exfol examples/modules/generative.exfolm`,
+then run `./scripts/dev eval examples/modules/generative.exfol`.

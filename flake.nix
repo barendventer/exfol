@@ -24,6 +24,7 @@
               # normally puts internal build tools on PATH for test suites.
               preCheck = ''
                 export EXFOL_TEST_EXECUTABLE="$PWD/dist/build/exfol/exfol"
+                export PATH="$PWD/dist/build/exfol-next:$PATH"
               '';
             });
           codex = import ./nix/codex-extension.nix { inherit pkgs system; };

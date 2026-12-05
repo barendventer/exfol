@@ -31,7 +31,7 @@ expressionIn source scope environment node = fst <$> strictExpression source sco
 
 strictExpression :: Monad m => Fresh.Source m -> [String] -> Environment -> Syntax.Located Syntax.Expression
                  -> Evaluation m ([Value], [Alternative])
-strictExpression source scope environment@(Environment _ _ _ _ contexts) node = do
+strictExpression source scope environment@(Environment _ _ _ _ contexts _) node = do
   branches <- expressionAlternativesIn StrictEvaluation source scope environment node
   values <- completeValues node (map (Contexts.dischargeAmbient contexts) branches)
   pure (values,branches)
@@ -50,7 +50,7 @@ completeValues node branches = do
 
 expressionAlternativesIn :: Monad m => EvaluationMode -> Fresh.Source m -> [String] -> Environment
                          -> Syntax.Located Syntax.Expression -> Evaluation m [Alternative]
-expressionAlternativesIn mode source scope environment@(Environment _ _ _ _ contexts) node = do
+expressionAlternativesIn mode source scope environment@(Environment _ _ _ _ contexts _) node = do
   root <- Runtime.expressionRoot
   let names = Values.unique (parameters root node)
   ids <- Runtime.allocateVariables (length names)
@@ -107,8 +107,8 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
     initial <- lexicalExpression environment ambient (path ++ [0]) initializer
     if null initial then Runtime.failure initializer "Local binding has no result" else pure ()
     let bind branch value context = do
-          let Environment bindings declared issued supply _ = environment
-              local = Environment (Map.insert (scope ++ [name]) [branch] bindings) declared issued supply [context]
+          let Environment bindings declared issued supply _ owned = environment
+              local = Environment (Map.insert (scope ++ [name]) [branch] bindings) declared issued supply [context] owned
           if value == RelationValue Values.empty then Runtime.failure initializer "Empty local relation requires an explicit empty declaration" else pure ()
           lexicalExpression local context (path ++ [1]) body
     concat <$> traverse (\branch -> case branch of
@@ -124,11 +124,11 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
         refined <- concat <$> traverse (restrict name index clause) branches
         foldConditions refined rest
       restrict subject index clause branch = do
-        let Environment bindings declared issued supply contexts = environment
+        let Environment bindings declared issued supply contexts owned = environment
             localBindings = case subject of
               Nothing -> bindings
               Just resultName -> Map.insert (scope ++ [resultName]) [branch] bindings
-            local = Environment localBindings declared issued supply contexts
+            local = Environment localBindings declared issued supply contexts owned
             operand offset = expressionBranchesIn PreserveResiduals source scope local ambient parameterIds (path ++ [index,offset])
             (left,right) = conditionSides (Syntax.contents clause)
         xs <- operand 0 left
@@ -219,7 +219,7 @@ expressionBranchesIn mode source scope environment ambient parameterIds path nod
     ready _ = Nothing
     pending work operands = Pending work (concatMap Results.alternativeDiagnostics operands)
     resolve parts =
-      let Environment bindings _ _ _ _ = environment
+      let Environment bindings _ _ _ _ _ = environment
           candidates = [take depth scope ++ parts | depth <- reverse [0 .. length scope]]
       in case [values | key <- candidates, Just values <- [Map.lookup key bindings]] of
         values:_ -> concat <$> traverse (Contexts.attachContext ambient) values

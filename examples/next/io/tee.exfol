@@ -1,0 +1,7 @@
+# Run with ./scripts/dev next-run --standard-io examples/next/io/tee.exfol
+App = module Application {
+  IO = import Standard.IO;
+  # A text-only, whole-input tee with a fixed output path.
+  main = IO.readText(?text => IO.writeFile("exfol-output.txt")(text)(IO.write(text)(IO.done)));
+};
+main = App.main;

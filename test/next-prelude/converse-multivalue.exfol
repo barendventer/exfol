@@ -1,0 +1,5 @@
+Case = module PreludeCase {
+  P = import Standard.Prelude;
+  subject = P.converse({1=>9;2=>9})(9);
+};
+main = IO.write(Data.source({Case.subject}))(IO.done);

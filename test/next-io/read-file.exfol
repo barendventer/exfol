@@ -1,0 +1,1 @@
+main = IO.readText(?path => IO.readFile(path)(?text => IO.write(text)(IO.done)));

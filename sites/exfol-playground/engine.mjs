@@ -5,7 +5,7 @@ import { WASI, File, OpenFile, PreopenDirectory } from '@bjorn3/browser_wasi_shi
 export function execute(module, { source, query = '', mode = 'inspect', modules = {} }) {
   if (typeof source !== 'string' || source.length > 32768) throw new Error('Source limit: 32,768 characters.');
   if (typeof query !== 'string' || query.length > 4096) throw new Error('Query limit: 4,096 characters.');
-  if (!['inspect', 'check'].includes(mode)) throw new Error('Unknown evaluation mode.');
+  if (!['inspect', 'check', 'next-probe'].includes(mode)) throw new Error('Unknown evaluation mode.');
   if (!modules || typeof modules !== 'object' || Array.isArray(modules)) throw new Error('Modules must be an artifact map.');
   const dependencies = Object.entries(modules);
   if (dependencies.length > 16 || dependencies.reduce((n,[name,text]) => n + name.length + (typeof text === 'string' ? text.length : 1048577),0) > 1048576) throw new Error('Module artifact limit: 16 modules and 1 MiB.');

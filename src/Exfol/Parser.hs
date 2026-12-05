@@ -81,9 +81,10 @@ declaration = importDeclaration <|> assertion <|> emptyDeclaration <|> namedDecl
   where
     importDeclaration = do
       keyword "import"
+      constructor <- Parse.option Syntax.Import (keyword "new" *> pure Syntax.GenerativeImport)
       name <- identifier
       keyword "from"
-      Syntax.Import name <$> stringLiteral
+      constructor name <$> stringLiteral
     assertion = do
       keyword "assert"
       (keyword "empty" *> (Syntax.AssertEmpty <$> expression)) <|> equalityAssertion

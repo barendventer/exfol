@@ -114,9 +114,9 @@ evaluateProgramWith = evaluateProgramWithModules Map.empty
 evaluateProgramWithModules :: Monad m => Map.Map FilePath Artifact.ModuleArtifact -> Fresh.Source m -> Syntax.Program
                           -> m (Either EvaluationError Environment)
 evaluateProgramWithModules dependencies source (Syntax.Program declarations) = do
-  result <- Runtime.runEvaluation (Set.empty, Constraint.emptySupply)
+  result <- Runtime.runEvaluation (Set.empty, Constraint.emptySupply, Set.empty)
     (do
-      environment <- Bindings.declarationsIn dependencies source [] (Environment Map.empty Set.empty Set.empty Constraint.emptySupply [Context.noRefinements]) declarations
+      environment <- Bindings.declarationsIn dependencies source [] (Environment Map.empty Set.empty Set.empty Constraint.emptySupply [Context.noRefinements] Set.empty) declarations
       Bindings.validateCheckpoints environment
       pure environment)
   pure (fmap (\(environment, issued) -> Runtime.withEvaluationState issued environment) result)
@@ -126,17 +126,17 @@ evaluateProgramWithModules dependencies source (Syntax.Program declarations) = d
 -- namespaces and imported re-exports. Final checking precedes artifact creation.
 -- Hidden IDs are bound by the source renderer, never exported as session handles.
 sealModule :: Environment -> Either EvaluationError Artifact.ModuleArtifact
-sealModule environment@(Environment bindings _ _ _ _) = sealModuleExports (Map.keys bindings) environment
+sealModule environment@(Environment bindings _ _ _ _ _) = sealModuleExports (Map.keys bindings) environment
 
 -- | Export selected roots while retaining their complete ambient joint context.
 -- Private variables stay bound in the artifact, not independently instantiated.
 sealModuleExports :: [[String]] -> Environment -> Either EvaluationError Artifact.ModuleArtifact
-sealModuleExports names environment = do
+sealModuleExports names environment@(Environment _ _ _ _ _ owned) = do
   let location = Syntax.Span "<module-seal>" (Syntax.Position 1 1) (Syntax.Position 1 1)
       at = Syntax.Located location
   outcome <- evaluateExpressionOutcome environment (at (Syntax.Tuple [at (Syntax.Name name) | name <- names]))
   source <- either (Left . EvaluationError location) Right (renderSourceOutcome outcome)
-  either (Left . EvaluationError location) Right (Artifact.sealDescription names source)
+  Artifact.withOwnedTags (Set.toAscList owned) <$> either (Left . EvaluationError location) Right (Artifact.sealDescription names source)
 
 -- | Pure inspection/evaluation with allocation disabled. Failed lookup returns
 -- []; a returned false or empty relation is a successful value. No AST is mutated.
@@ -151,8 +151,8 @@ evaluateExpression environment expression = fmap fst $ Identity.runIdentity
 evaluateExpressionWith :: Monad m => Fresh.Source m -> Environment
                        -> Syntax.Located Syntax.Expression
                        -> m (Either EvaluationError ([Value], Environment))
-evaluateExpressionWith source environment@(Environment _ _ issued nextVariable _) expression = do
-  result <- Runtime.runEvaluation (issued, nextVariable) (Expression.expressionIn source [] environment expression)
+evaluateExpressionWith source environment@(Environment _ _ issued nextVariable _ owned) expression = do
+  result <- Runtime.runEvaluation (issued, nextVariable, owned) (Expression.expressionIn source [] environment expression)
   pure (fmap (\(values, nextIssued) -> (values, Runtime.withEvaluationState nextIssued environment)) result)
 
 -- | Inspect completed and stopped expression results without interpreting an
@@ -185,8 +185,8 @@ evaluateExpressionOutcome environment expression = fmap fst $ Identity.runIdenti
 evaluateExpressionOutcomeWith :: Monad m => Fresh.Source m -> Environment
                               -> Syntax.Located Syntax.Expression
                               -> m (Either EvaluationError (EvaluationOutcome, Environment))
-evaluateExpressionOutcomeWith source environment@(Environment _ _ issued nextVariable _) expression = do
-  result <- Runtime.runEvaluation (issued, nextVariable) $ do
+evaluateExpressionOutcomeWith source environment@(Environment _ _ issued nextVariable _ owned) expression = do
+  result <- Runtime.runEvaluation (issued, nextVariable, owned) $ do
     branches <- Expression.expressionAlternativesIn PreserveResiduals source [] environment expression
     explanations <- Runtime.diagnostics
     pure (branches,explanations)
@@ -216,8 +216,8 @@ evaluateExpressionOutcomeWith source environment@(Environment _ _ issued nextVar
 resumeResidual :: Residual -> [(Int, Syntax.Located Syntax.Expression)]
                -> Either EvaluationError EvaluationOutcome
 resumeResidual residual assignments = Identity.runIdentity $ do
-  let environment@(Environment _ _ issued supply _) = residualEnvironment residual
-  result <- Runtime.runEvaluation (issued,supply) $ do
+  let environment@(Environment _ _ issued supply _ owned) = residualEnvironment residual
+  result <- Runtime.runEvaluation (issued,supply,owned) $ do
     branches <- Resume.resume residual assignments
     explanations <- Runtime.diagnostics
     pure (branches,explanations)
@@ -232,7 +232,7 @@ outcomeFrom environment branches explanations = EvaluationOutcome
 
 -- | Read an exit binding or another evaluated definition by qualified name.
 lookupName :: Environment -> [String] -> Either EvaluationError [Value]
-lookupName environment@(Environment bindings _ _ _ _) name
+lookupName environment@(Environment bindings _ _ _ _ _) name
   | Map.member name bindings = evaluateExpression environment
       (Syntax.Located exitSpan (Syntax.Name name))
   | otherwise = Left (EvaluationError exitSpan

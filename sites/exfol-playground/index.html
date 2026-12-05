@@ -8,14 +8,15 @@
 <body>
 <header><a class="brand" href="./" aria-label="Exfol playground home"><span class="mark" aria-hidden="true">{<i>↦</i>}</span>exfol<span class="lab">PLAYGROUND</span></a><span class="engine" id="engine">Loading Haskell engine…</span></header>
 <main>
-<section class="intro"><div><p class="eyebrow">RELATIONS YOU CAN INSPECT</p><h1>Follow the associations.</h1><p>Edit a definition. Ask a question. See what follows—and where evaluation stops.</p></div><span class="milestone">Experiment / residual results</span></section>
+<section class="intro"><div><p class="eyebrow">RELATIONS YOU CAN INSPECT</p><h1>Follow the associations.</h1><p>Edit a definition. Ask a question. See what follows—and where evaluation stops.</p></div><span class="milestone">Next iteration / parity sprint</span></section>
 <div class="workspace">
 <section class="panel source-panel" aria-label="Exfol source editor">
 <div class="panel-top"><div><span class="file-dot" aria-hidden="true"></span><strong>playground.exfol</strong></div><div class="tools"><button id="download" class="quiet" title="Download source">Download</button><button id="reset" class="quiet">Reset</button></div></div>
+<div class="example-picker"><label for="language-mode">LANGUAGE</label><select id="language-mode" aria-label="Language version"><option value="next">Next · new syntax (parity in progress)</option><option value="legacy">Original prototype</option></select></div>
 <div class="example-picker"><label for="example">EXAMPLE</label><select id="example" aria-label="Choose an example"></select></div>
 <p id="description" class="description"></p>
 <div id="editor" aria-label="Source code"></div>
-<div class="insert-bar" aria-label="Insert Exfol syntax"><span>INSERT</span><button data-insert=" => ">=&gt;</button><button data-insert="?">?</button><button data-insert="{  =>  }">{ }</button><button data-insert="[ , ]">[ ]</button><button data-insert=" then ">then</button><button data-insert=" else ">else</button><button id="undo" class="quiet">Undo</button></div>
+<div class="insert-bar" aria-label="Insert Exfol syntax"><span>INSERT</span><button data-insert=" => ">=&gt;</button><button data-insert="?">?</button><button data-insert="{  =>  }">{ }</button><button data-insert="[ , ]">[ ]</button><button data-insert="...">...</button><button data-insert=": not ">: not</button><button id="undo" class="quiet">Undo</button></div>
 <div class="query-area"><label for="query">INSPECT EXPRESSION</label><input id="query" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="query-help"><p id="query-help">Lookup uses <code>relation(value)</code>. Compose with <code>then</code> and <code>else</code>.</p><div id="queries" class="queries" aria-label="Suggested queries"></div></div>
 <div class="actions"><button id="check" class="secondary" disabled>Check definitions</button><button id="run" class="primary" disabled>Inspect expression</button><button id="cancel" class="secondary" hidden>Cancel</button></div>
 <p class="local-note" id="save-note">Your draft stays in this browser. Each run starts a fresh session.</p>

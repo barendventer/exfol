@@ -97,7 +97,10 @@ data GuardedRule = GuardedRule (Pattern.Term Value) (Pattern.Term Value) [(Relat
 -- | Eager lexical bindings retain conditional alternatives. The nonempty list
 -- of module contexts is a disjunction, not independently chosen variable sets.
 -- Required definitions refine it immutably; inspection never updates it.
-data Environment = Environment (Map.Map [String] [Alternative]) (Set.Set [String]) (Set.Set UUID.UUID) Constraint.Supply [Refinements]
+-- The final set tracks this module/session's own source allocations, separately
+-- from issued identities inherited or restored from dependencies. It is used
+-- only when sealing ownership metadata, never as a value-equality component.
+data Environment = Environment (Map.Map [String] [Alternative]) (Set.Set [String]) (Set.Set UUID.UUID) Constraint.Supply [Refinements] (Set.Set UUID.UUID)
   deriving (Show)
 
 -- | A located diagnostic. Unsupported is reported explicitly, not as no match.

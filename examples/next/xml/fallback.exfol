@@ -1,0 +1,16 @@
+# Supply a file path on stdin, without a newline. Only the winning edit commits.
+# The first branch changes the tentative file, then fails a required match.
+main = IO.readText(?path => IO.transaction({
+  IO.readFile(path)(?original =>
+    IO.writeFile(path)(XML.rename("item")("discarded")(original))(
+      IO.readFile(path)(?tentative =>
+        IO.write(XML.requireTag("missing")(tentative))(IO.done)
+      )
+    )
+  );
+  IO.readFile(path)(?original =>
+    IO.writeFile(path)(XML.setAttribute("item")("status")("ready")(original))(
+      IO.write("committed\n")(IO.done)
+    )
+  );
+})(IO.done));

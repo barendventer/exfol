@@ -1,0 +1,2 @@
+match = { (?first, ?second) => first };
+main = IO.write(Data.source(match({1 => "second"; 0 => "first"})))(IO.done);

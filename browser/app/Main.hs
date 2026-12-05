@@ -16,6 +16,7 @@ import qualified Exfol.Evaluator as Evaluator
 import qualified Exfol.Syntax as Syntax
 import qualified Exfol.Parser as Parser
 import qualified Exfol.Fresh.Source as Fresh
+import qualified Exfol.Next.Probe as NextProbe
 import qualified Foreign.C.Types as C
 import qualified Foreign.Marshal.Array as Array
 import Foreign.Ptr (Ptr)
@@ -44,6 +45,13 @@ main = do
   IO.hSetEncoding IO.stdout IO.utf8
   args <- Environment.getArgs
   case args of
+    "next-probe":query:dependencyArguments ->
+      if null dependencyArguments then do
+        source <- readFile "/program.exfol"
+        result <- NextProbe.probeWith fresh "playground.exfol" source query
+        putStrLn (NextProbe.renderJSON result)
+      else putStrLn (NextProbe.renderJSON (NextProbe.InputError
+        "Legacy module artifacts cannot be used by the next-version probe."))
     mode:query:dependencyArguments -> do
       source <- readFile "/program.exfol"
       case Parser.parseProgram "playground.exfol" source of
@@ -65,7 +73,7 @@ main = do
                   case result of
                     Left problem -> emitError (Evaluator.renderError problem)
                     Right (outcome, _) -> emitOutcome outcome
-    _ -> emitError "Expected inspect/check mode and a query"
+    _ -> emitError "Expected inspect/check mode and a query, or next-probe and a query"
 
 -- Artifacts are passed in the per-request WASI filesystem. Dependency source is
 -- never evaluated. The host controls these paths, not Exfol import declarations.

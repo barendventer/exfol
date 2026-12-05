@@ -1,0 +1,11 @@
+# Nested savepoints remain available when later work rejects an earlier choice.
+main = IO.readText(?path => IO.transaction({
+  IO.transaction({
+    IO.writeFile(path)("<wrong/>")(IO.done);
+    IO.writeFile(path)("<wanted/>")(IO.done);
+  })(
+    IO.readFile(path)(?current =>
+      IO.write(XML.requireTag("wanted")(current))(IO.done)
+    )
+  );
+})(IO.done));

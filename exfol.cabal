@@ -3,7 +3,24 @@ name: exfol
 version: 0.1.0.0
 synopsis: Inspectable relations and terminating static analysis
 build-type: Simple
+data-files: library/next/io.exfol
 extra-source-files:
+  examples/next/*.exfol
+  examples/next/io/*.exfol
+  examples/next/xml/*.exfol
+  examples/next/xml/*.xml
+  examples/next/parser/*.exfol
+  library/next/*.exfol
+  test/next-nominal-io/*.exfol
+  test/next-constraints/*.exfol
+  test/next-modules/*.exfol
+  test/next-prelude/*.exfol
+  test/next-probe/*.exfol
+  test/next-evaluation/*.exfol
+  test/next-io/*.exfol
+  test/next-io/*.stdin
+  test/next-io/*.stdout
+  test/next-io/*.stderr
   examples/*.exfol
   examples/modules/*.exfol
   test/integration/*.exfol
@@ -12,6 +29,8 @@ extra-source-files:
   test/higher-order/*.exfol
   test/higher-order/*.stdout
   test/round-trip/*.exfol
+  test/next-invalid.exfol
+  test/next-annotation-invalid.exfol
 
 common warnings
   default-language: Haskell2010
@@ -20,16 +39,16 @@ common warnings
 library
   import: warnings
   hs-source-dirs: src
-  other-modules: Exfol.Evaluator.Modules, Exfol.Evaluator.Table, Exfol.Evaluator.Types, Exfol.Evaluator.Value, Exfol.Evaluator.Result, Exfol.Evaluator.Runtime, Exfol.Evaluator.Context, Exfol.Evaluator.Resume, Exfol.Evaluator.Guard, Exfol.Evaluator.Operation, Exfol.Evaluator.Reduction, Exfol.Evaluator.Expression, Exfol.Evaluator.Bindings, Exfol.Pattern
-  exposed-modules: Exfol.ModuleArtifact, Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Evaluator, Exfol.Fresh, Exfol.Fresh.Source
-  build-depends: base >=4.17 && <5, containers >=0.6 && <0.9, parsec >=3.1 && <3.2, transformers >=0.5 && <0.7, uuid >=1.3 && <1.4, uuid-types >=1.0 && <1.1
+  other-modules: Exfol.Next.Evaluation, Exfol.Evaluator.Nominal, Exfol.Evaluator.Modules, Exfol.Evaluator.Table, Exfol.Evaluator.Types, Exfol.Evaluator.Value, Exfol.Evaluator.Result, Exfol.Evaluator.Runtime, Exfol.Evaluator.Context, Exfol.Evaluator.Resume, Exfol.Evaluator.Guard, Exfol.Evaluator.Operation, Exfol.Evaluator.Reduction, Exfol.Evaluator.Expression, Exfol.Evaluator.Bindings, Exfol.Pattern
+  exposed-modules: Exfol.Next.Probe, Exfol.Next.Core, Exfol.Next.XML, Exfol.Next.XMLCommand, Exfol.Next.IO, Exfol.Next.NativeIO, Exfol.Next.Check, Exfol.Next.Syntax, Exfol.Next.Parser, Exfol.ModuleArtifact, Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Evaluator, Exfol.Fresh, Exfol.Fresh.Source
+  build-depends: directory >=1.3 && <1.4, filepath >=1.4 && <1.6, base >=4.17 && <5, containers >=0.6 && <0.9, parsec >=3.1 && <3.2, transformers >=0.5 && <0.7, uuid >=1.3 && <1.4, uuid-types >=1.0 && <1.1
 
 executable exfol
   import: warnings
   hs-source-dirs: app
   main-is: Main.hs
   other-modules: Modules
-  build-depends: base >=4.17 && <5, exfol, containers >=0.6 && <0.9, filepath >=1.4 && <1.6
+  build-depends: base >=4.17 && <5, exfol, containers >=0.6 && <0.9, filepath >=1.4 && <1.6, directory >=1.3 && <1.4, transformers >=0.5 && <0.7
 
 test-suite parser-tests
   import: warnings
@@ -196,4 +215,100 @@ test-suite module-tests
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Modules.hs
-  build-depends: base >=4.17 && <5, hspec >=2.11 && <3, containers >=0.6 && <0.9, exfol
+  build-depends: base >=4.17 && <5, hspec >=2.11 && <3, containers >=0.6 && <0.9, exfol, transformers >=0.5 && <0.7, uuid-types >=1.0 && <1.1
+
+-- Experimental replacement of primitive operators by higher-order associations.
+-- Behavioral checks and materialization acceptance are deliberately separate.
+test-suite library-operator-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: LibraryOperators.hs
+  build-depends: base >=4.17 && <5, hspec >=2.11 && <3, exfol
+
+-- Family frontend: separate from the prototype's intentionally different syntax.
+test-suite next-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Next.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, directory >=1.3 && <1.4, process >=1.6 && <1.7
+
+executable exfol-next
+  import: warnings
+  other-modules: Paths_exfol
+  autogen-modules: Paths_exfol
+  hs-source-dirs: app
+  main-is: Next.hs
+  build-depends: base >=4.17 && <5, exfol
+
+-- Pure effect handling plus actual process-boundary I/O checks.
+test-suite next-io-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextIO.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, containers >=0.6 && <0.9, transformers >=0.5 && <0.7, process >=1.6 && <1.7, directory >=1.3 && <1.4
+
+test-suite next-xml-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextXML.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, containers >=0.6 && <0.9, process >=1.6 && <1.7, directory >=1.3 && <1.4
+
+test-suite self-parser-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: SelfParser.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7, directory >=1.3 && <1.4
+
+-- Machine-readable pure query tooling; no external handlers are executed.
+test-suite next-probe-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextProbe.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7
+
+-- Required ordinary-library parity; unsupported cases deliberately fail.
+test-suite next-prelude-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextPrelude.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7, directory >=1.3 && <1.4
+
+-- General module and captured-closure conformance for the next iteration.
+test-suite next-modules-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextModules.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7
+
+-- Module-owned nominal I/O requests and explicit driver registry.
+test-suite next-nominal-io-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextNominalIO.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, transformers >=0.5 && <0.7, uuid-types >=1.0 && <1.1, containers >=0.6 && <0.9, directory >=1.3 && <1.4, process >=1.6 && <1.7
+
+-- Required logical-context fidelity and reconstruction integration cases.
+test-suite next-constraints-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextConstraints.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7

@@ -1,0 +1,4 @@
+main = IO.readText(?path => IO.transaction({
+  IO.writeFile(path)("<discarded/>")(IO.write("hidden")(IO.fail));
+  IO.writeError("also hidden")(IO.fail);
+})(IO.done));

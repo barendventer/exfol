@@ -18,7 +18,8 @@ and explicit resumption.
 | `Operation` | Matching, lookup, and relation operations over already resolved operands, shared by source traversal and resumption. |
 | `Guard` | Eager finite guarded-association construction, whole-scope normalization/freshening, partial domain membership, and checked nonemptiness witnesses. |
 | `Reduction` | Generic optional application/self/quote driver; checked structural decrease and bounded expansion, with reusable request data on refusal. |
-| `Modules` | Instantiates one sealed export tuple with effects disabled; preserves joint alternatives and freshens logical scope. Artifact encoding is in `Exfol.ModuleArtifact`; filesystem/cache policy is in the CLI. |
+| `Nominal` | Finite, simultaneous tag substitution through values and joint constraints, preserving canonical constructors. |
+| `Modules` | Restores one sealed export tuple with effects disabled, then explicitly allocates owned-tag replacements for generative imports; preserves joint alternatives and freshens logical scope. Artifact encoding is in `Exfol.ModuleArtifact`; filesystem/cache policy is in the CLI. |
 | `Resume` | Explicit one-pass saved-work traversal and compatible equation refinement. No effect provider or automatic retry loop. |
 | `Bindings` | Sequential declarations, required-binding existence, immutable module-context refinement, and final validation of saved operands. Never replays source to perform a final check. |
 
@@ -71,3 +72,7 @@ modules, including subdirectories. Edit source here, not copied engine files.
 
 See [lexical captures](captures.md) for implemented enclosing-scope references,
 shared logical captures, nonrecursive supporting bindings and their termination argument.
+
+The environment tracks issued tags separately from source-owned tags. Restored
+nominal identities and generative dependency allocations reserve identities but
+do not become local declarations; sealing records only source ownership.

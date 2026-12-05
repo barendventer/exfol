@@ -1,0 +1,21 @@
+# Explicit standard-library catalog. These are ordinary Exfol definitions;
+# importing them must not install host implementations of their algorithms.
+namespace Standard {
+  Prelude = module PreludeModule {
+    identity = ?x => x;
+
+    # Composition follows the prototype's left-to-right convention:
+    # first f, then g. Applications preserve every successful alternative.
+    then = (?f, ?g) => (?x => g(f(x)));
+
+    # A returned empty cloud is a successful value, not a failed lookup.
+    # Precipitation exposes the outputs stored by this choice cloud. Absence
+    # tests the entire left application; an unresolved test cannot fall through.
+    else = (?f, ?g) => (?x => ...{f(x); g(x) : not f(x)});
+
+    # The application in input position requires reverse solving. Keep this
+    # definition exercises general reverse solving; finite tables can also be
+    # materialized. Forward-only execution is not a converse implementation.
+    converse = ?f => (f(?x) => x);
+  };
+}

@@ -1,0 +1,2 @@
+@check.equal({5})
+main = IO.write("hello")(IO.done);

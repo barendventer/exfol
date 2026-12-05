@@ -1,0 +1,10 @@
+namespace Library {
+  Example = module Example {
+    local = 7;
+    answer = ?ignored => local;
+  };
+}
+App = module Application {
+  Alias = import Library.Example;
+  result = Alias.answer(3);
+};

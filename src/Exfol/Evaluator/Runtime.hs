@@ -7,7 +7,7 @@ module Exfol.Evaluator.Runtime
   ( Evaluation, runEvaluation, withEvaluationState
   , rememberCheckpoint, allocateVariables, scopedVariables, constraintFailure
   , instantiateOutput, tryInstantiateOutput, failure, checkpoints
-  , beginDeclaration, expressionRoot, restoreTag, freshValue, recordElimination, diagnostics ) where
+  , beginDeclaration, expressionRoot, restoreTag, freshValue, freshImportedValue, recordElimination, diagnostics ) where
 
 import Exfol.Evaluator.Types
 import qualified Control.Monad.Trans.Class as Trans
@@ -29,6 +29,7 @@ import qualified Exfol.Syntax as Syntax
 data EvaluationState where
   EvaluationState ::
     { issuedTags :: Set.Set UUID.UUID
+    , ownedTags :: Set.Set UUID.UUID
     , variableSupply :: Constraint.Supply
     , resolvedEffects :: Map.Map [Int] Value
     , variableScopes :: Map.Map [Int] [Int]
@@ -40,15 +41,15 @@ type Evaluation m = State.StateT EvaluationState (Except.ExceptT EvaluationError
 
 -- | Seed a session and return its allocation state; effect caches/checkpoints
 -- are local implementation state and cannot leak into a subsequent query.
-runEvaluation :: Monad m => (Set.Set UUID.UUID, Constraint.Supply) -> Evaluation m a
-              -> m (Either EvaluationError (a, (Set.Set UUID.UUID, Constraint.Supply)))
-runEvaluation (issued,supply) action = fmap (fmap discardLocalState)
-  (Except.runExceptT (State.runStateT action (EvaluationState issued supply Map.empty Map.empty [] [])))
+runEvaluation :: Monad m => (Set.Set UUID.UUID, Constraint.Supply, Set.Set UUID.UUID) -> Evaluation m a
+              -> m (Either EvaluationError (a, (Set.Set UUID.UUID, Constraint.Supply, Set.Set UUID.UUID)))
+runEvaluation (issued,supply,owned) action = fmap (fmap discardLocalState)
+  (Except.runExceptT (State.runStateT action (EvaluationState issued owned supply Map.empty Map.empty [] [])))
   where
-    discardLocalState (value, next) = (value, (issuedTags next, variableSupply next))
+    discardLocalState (value, next) = (value, (issuedTags next, variableSupply next, ownedTags next))
 
-withEvaluationState :: (Set.Set UUID.UUID, Constraint.Supply) -> Environment -> Environment
-withEvaluationState (issued, nextVariable) (Environment bindings declared _ _ contexts) = Environment bindings declared issued nextVariable contexts
+withEvaluationState :: (Set.Set UUID.UUID, Constraint.Supply, Set.Set UUID.UUID) -> Environment -> Environment
+withEvaluationState (issued, nextVariable, owned) (Environment bindings declared _ _ contexts _) = Environment bindings declared issued nextVariable contexts owned
 
 rememberCheckpoint :: Monad m => Checkpoint -> Evaluation m ()
 rememberCheckpoint checkpoint = State.modify $ \state ->
@@ -134,7 +135,16 @@ restoreTag node text = case UUID.fromString text of
 -- evaluated in several module alternatives. Paths are structural, not diagnostic
 -- spans. Provider errors/collisions fail without retry or rollback of its state.
 freshValue :: Monad m => Fresh.Source m -> [Int] -> Syntax.Located a -> Evaluation m Value
-freshValue source path node = do
+freshValue = allocateTag True
+
+-- | Generative-import identities belong to the imported instance, not to the
+-- importing module's own declarations. Later generation of the importer must
+-- preserve these dependency-owned identities.
+freshImportedValue :: Monad m => Fresh.Source m -> [Int] -> Syntax.Located a -> Evaluation m Value
+freshImportedValue = allocateTag False
+
+allocateTag :: Monad m => Bool -> Fresh.Source m -> [Int] -> Syntax.Located a -> Evaluation m Value
+allocateTag owned source path node = do
   state <- State.get
   case Map.lookup path (resolvedEffects state) of
     Just value -> pure value
@@ -149,6 +159,7 @@ freshValue source path node = do
               let value = Tag (Core.TagId uuid)
               State.put state
                 { issuedTags = Set.insert uuid (issuedTags state)
+                , ownedTags = if owned then Set.insert uuid (ownedTags state) else ownedTags state
                 , resolvedEffects = Map.insert path value (resolvedEffects state)
                 }
               pure value

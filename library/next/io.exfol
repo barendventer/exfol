@@ -1,0 +1,29 @@
+# Ordinary nominal protocol vocabulary. Drivers explicitly register these tags.
+# Request construction performs no external I/O.
+namespace Standard {
+  IO = module TerminalIO {
+    doneTag = new;
+    failTag = new;
+    readLineTag = new;
+    readTextTag = new;
+    readFileTag = new;
+    writeTag = new;
+    writeLineTag = new;
+    writeErrorTag = new;
+    writeFileTag = new;
+    appendFileTag = new;
+    transactionTag = new;
+
+    done = (doneTag,);
+    fail = (failTag,);
+    readLine = ?continuation => (readLineTag, continuation);
+    readText = ?continuation => (readTextTag, continuation);
+    readFile = ?path => (?continuation => (readFileTag, path, continuation));
+    write = ?text => (?following => (writeTag, text, following));
+    writeLine = ?text => (?following => (writeLineTag, text, following));
+    writeError = ?text => (?following => (writeErrorTag, text, following));
+    writeFile = ?path => (?text => (?following => (writeFileTag, path, text, following)));
+    appendFile = ?path => (?text => (?following => (appendFileTag, path, text, following)));
+    transaction = ?branches => (?following => (transactionTag, branches, following));
+  };
+}

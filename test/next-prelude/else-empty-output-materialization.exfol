@@ -1,0 +1,5 @@
+Case = module PreludeCase {
+  P = import Standard.Prelude;
+  subject = P.else({1=>{}},{1=>99; 2=>9});
+};
+main = IO.write(Data.source({Case.subject}))(IO.done);

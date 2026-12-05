@@ -1,0 +1,5 @@
+Case = module PreludeCase {
+  P = import Standard.Prelude;
+  subject = P.identity(7);
+};
+main = IO.write(Data.source({Case.subject}))(IO.done);

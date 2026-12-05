@@ -1,6 +1,6 @@
 # Effects and eventual self-hosting
 
-Accepted direction, not an implemented effects API: describe effects explicitly
+Accepted general direction: describe effects explicitly
 as inspectable symbolic requests, and execute them through a selected handler.
 A response is supplied to a continuation, which may itself be a relation.
 Construction, inspection, composition, converse and source reconstruction must
@@ -24,7 +24,9 @@ Separate constructing a program, analyzing it with terminating handlers/solvers,
 and running it with a selected execution policy. Unrestricted execution may
 diverge without being logically unsound. Speculative or unsound evaluator results
 must not silently certify mandatory static checks; their trust policy remains to
-be designed. No such evaluators or handlers are implemented by this decision.
+be designed. A narrow next-iteration [terminal I/O prototype](terminal-io.md) now supplies
+native and simulated handlers. It does not implement the final transactional
+branching policy or the general family evaluator.
 
 Eventual self-hosting is a goal. Keep a small documented runtime substrate for
 allocation, storage, external I/O and driving evaluator steps. Language operations

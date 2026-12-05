@@ -1,7 +1,8 @@
 # Module boundaries and free variables
 
-Ordinary sealed imports and separate compilation have a first implementation.
-Generative imports remain planned. Lexical namespace blocks alone are not import
+Ordinary sealed imports, separate compilation and source-dependency graph builds
+have a first implementation.
+Generative imports use `import new Alias from "path"`. Lexical namespace blocks alone are not import
 instances. The implementation seals all selected exports in one reusable source
 expression and instantiates that expression once per import.
 
@@ -14,9 +15,26 @@ expression and instantiates that expression once per import.
 
 The result is `[[5, 5], [6, 6]]`. Import syntax is
 `import Alias from "relative/path.exfolm"`; paths are relative to the importing
-source file. Dependencies must be compiled first. The evaluator receives decoded
-artifacts explicitly and never reads dependency source. Browser import-file UI
-is not implemented; unresolved imports report a missing compiled dependency.
+source file. Explicit artifact imports do not need dependency source. The evaluator
+receives decoded artifacts explicitly and never reads dependency source. The
+browser has a bundled sealed-module example; a general import-file editor/upload
+interface is not implemented. Missing artifacts report a compiled-dependency error.
+
+A source import instead uses `import Alias from "relative/path.exfol"`. Running
+`compile` on the root builds these source dependencies recursively, writing an
+adjacent `.exfolm` for each dependency before checking its importer:
+
+```sh
+./scripts/dev compile examples/modules/source-imports.exfol examples/modules/source-imports.exfolm
+./scripts/dev eval examples/modules/source-imports.exfol
+```
+
+The result is `[5, 6]`. `eval`, `check` and inspection resolve source import names
+to the already compiled adjacent artifacts; they do not rebuild or execute
+dependency source. Run `compile` again to incorporate source changes. An explicit
+`.exfolm` import is loaded directly and never triggers a source build. Other
+artifact filenames are likewise treated as artifacts. Paths are resolved from
+the canonical importing source location, including when the root is a symlink.
 
 By default compilation exports all value bindings, including qualified namespaces
 and imported re-exports. Optional trailing names select roots, for example
@@ -26,9 +44,13 @@ no source-level export declaration yet.
 
 The versioned artifact contains export names, jointly reconstructed source and
 exact cache inputs. It is a prototype format, not a stable ABI. Recompiling with
-unchanged source, selected exports and dependency artifacts reuses it byte-for-byte,
-including nominal identities. Changed inputs invalidate it. Compilation is an
-explicit command rather than an automatic dependency-graph build service.
+unchanged source, selected exports and consumed dependency interfaces reuses it
+byte-for-byte, including nominal identities. Dependency cache provenance is
+excluded from the consumed interface: changing a dependency's source without
+changing its exported expression/context does not rebuild the importer. Changed
+interfaces invalidate affected dependents. The explicit `compile` command builds
+the finite source-dependency graph, memoizes shared dependencies per invocation,
+and reports canonical-path cycles. It is not a background watcher.
 Declaration tag persistence across changed-source rebuilds is not yet guaranteed;
 unchanged cache loads/imports never regenerate tags.
 
@@ -68,8 +90,10 @@ Support incremental compilation by tracking source and dependency-interface
 changes. Reuse unchanged compiled modules; invalidate affected dependents when
 their consumed interface changes. Cache artifacts must preserve logical scopes,
 cross-export correlations, and established nominal identities rather than share
-mutable solver state or regenerate tags merely on cache load. The initial format stores exact compilation inputs instead of hashes. Cross-rebuild
-allocation persistence and a scalable interface fingerprint remain design work.
+mutable solver state or regenerate tags merely on cache load. The initial format stores exact compilation inputs instead of hashes; consumed
+interfaces contain exported names and the jointly reconstructed expression,
+without the dependency's own cache-input history. Cross-rebuild allocation
+persistence and a scalable interface fingerprint remain design work.
 Whole-program optimization may be optional, but must not be necessary for correct
 compilation or checking.
 
@@ -108,8 +132,8 @@ ordinary instances have independent logical variables but compatible nominal
 data families. Aliases likewise preserve tags. Structural normalization must not
 merge distinct nominal declarations.
 
-Support generative module instantiation as a separate, explicit import form;
-concrete syntax is undecided. A generative instance freshens the whole logical
+`import new Alias from "path"` explicitly creates a generative instance.
+A generative instance freshens the whole logical
 context and allocates fresh identities for that module's own `new` declarations.
 Replace each such identity consistently throughout the instance, including
 private values, captured relations, and exported constructors and recognizers.
@@ -121,8 +145,9 @@ would incorrectly replace dependency-owned identities.
 One `new` primitive is sufficient for this direction: module instantiation policy
 determines whether an existing declaration identity is reused or a new instance
 of that declaration is allocated. A second symbol-generation primitive is not
-currently required. Exact allocation lifetime, declaration ownership in compiled
-interfaces, and identity persistence across builds remain implementation questions.
+currently required. Artifacts record ownership of source-local allocations.
+Restored tags and tags allocated by generative dependency imports are not owned
+by the importing module. Identity persistence across edited-source builds remains deferred.
 Repeated references, aliases, rechecking, and cache reuse must not accidentally
 create another generative instance or replay its allocation.
 
@@ -134,7 +159,7 @@ create another generative instance or replay its allocation.
 
 ## Architectural guidelines
 
-These guidelines apply to ordinary imports; generative cases remain planned:
+These guidelines apply to ordinary and generative imports:
 
 - Preserve correlations within a component while making independence between
   instances explicit. Freshening each export independently breaks its internal
@@ -166,8 +191,7 @@ These guidelines apply to ordinary imports; generative cases remain planned:
 Ordinary module-transfer tests cover independent importers,
 diamond re-exports, preserved cross-export correlations, independent repeated
 import instances, shared aliases, call specialization through captured variables,
-retained unresolved obligations, and preserved ordinary-import tags. Future generative
-tests must cover distinct local tags across instances, consistent constructor and
+retained unresolved obligations, and preserved ordinary-import tags. Generative tests cover distinct local tags across instances, consistent constructor and
 recognizer identities within an instance, unchanged dependency tags, deliberate
 bridges, and allocation stability under repeated reference and cache reuse. Raw evaluator values
 and displayed variable IDs remain session-local; they are not an alternative
@@ -179,8 +203,11 @@ that importer refinements never trigger reanalysis of the exporting module.
 ## Termination and representation
 
 Import parses one finite expression and uses existing terminating construction
-and constraint merging. It never recursively loads source or retries a solver to
-a fixed point. Multiple export alternatives receive a shared hidden discriminator
+and constraint merging. The evaluator never recursively loads source or retries a solver to
+a fixed point. The CLI build driver separately walks a finite graph of source
+imports, canonicalizes paths, rejects active-stack cycles (including symlink
+aliases), and memoizes completed build requests. Each uncached module is checked
+against sealed dependencies. No cross-module solver fixed point is introduced. Multiple export alternatives receive a shared hidden discriminator
 so distributing tuple fields into bindings cannot manufacture cross-branch
 combinations. All exports from an import share that context; a second import
 allocates independently. Finite branch products may still be expensive.
@@ -190,5 +217,43 @@ correlated concrete alternatives, captures, diamond re-exports, negative
 constraints, nominal literals, empty exports, scope rejection, and source round
 trips. Process tests remove dependency source before import, preserve cached fresh
 tags, reject invalid exporters, and compare changed-dependency incremental outputs
-with a clean build. Generative imports, automatic dependency builds, stable tags
-across edited-source recompilation, and a stable artifact ABI remain follow-ups.
+with a clean build. Source-graph tests cover shared diamond dependencies, nested
+paths, direct/mutual/symlink cycles, affected-dependent invalidation, unchanged
+siblings and source-only dependency edits. Artifact writes use adjacent temporary
+files and atomic rename; failed validation leaves the previous root artifact
+untouched. Stable declaration tags across edited-source recompilation and a
+stable artifact ABI remain follow-ups.
+
+## Prototype versioning boundary
+
+Durable cross-version serialization is deferred and must not delay prototype
+modules. Round-trip reconstruction may assume the extraction scope and reference
+its existing qualified symbol bindings. It does not need to locate symbols from
+an older program version in a newly compiled scope. Ordinary imports/cache loads
+preserve artifact identities; edited-source rebuilds may allocate new constructor
+symbols and invalidate affected dependents. No declaration-lineage tracking or
+automatic compatibility promise is required now. Data/program archives,
+serialization schemas, content-addressed references and migration relations remain
+[future versioning work](open-questions.md#durable-serialization-and-versioning-backlog).
+Scope-relative reconstruction may remain the default for later interactive
+tooling too. Durable program serialization does not yet imply that inspection
+itself must produce an archive; that interface decision awaits the versioning
+design. The current raw tag literal remains a legacy implementation detail to replace in
+programmer-facing inspection with scope-aware binding references.
+
+## Generative implementation boundary
+
+Version 2 artifacts include nominal ownership metadata. Ordinary imports also
+accept version 1 artifacts; generative imports reject artifacts with unknown
+ownership and request recompilation. Source compilation upgrades those artifacts.
+Instantiation first restores the sealed expression with allocation disabled, then
+allocates one replacement per owned tag and simultaneously substitutes throughout
+values, captures, guards, relation keys and joint constraints. Importer constraints
+and dependency-owned tags are preserved. The traversal and allocation list are
+finite; no lookup fixed point or retry loop is introduced.
+
+This is construction-time nominal allocation, not a general runtime effect
+system. References and cache loads preserve an existing instance. Re-evaluating
+a source-level generative import creates a new instance. The source graph driver
+handles both import forms; `examples/modules/generative.exfol` demonstrates
+separated constructors and independently refined exports.

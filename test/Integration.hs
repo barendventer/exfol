@@ -66,6 +66,144 @@ main = Hspec.hspec $ Hspec.describe "Exfol command-line pipeline" $ do
       cli ["compile",mainFile,clean] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
       readFile clean `Hspec.shouldReturn` after
       cli ["eval",mainFile] `Hspec.shouldReturn` (Exit.ExitSuccess,"5\n","")
+    Hspec.it "builds diamond source dependencies once and keeps import contexts independent" $ withModuleDirectory $ \dir -> do
+      let common = dir Path.</> "common.exfol"
+          left = dir Path.</> "left.exfol"
+          right = dir Path.</> "right.exfol"
+          mainFile = dir Path.</> "main.exfol"
+          output = dir Path.</> "main.exfolm"
+      writeFile common "family=new x=free pair=[x,x]"
+      writeFile left "import D from \"common.exfol\""
+      writeFile right "import D from \"common.exfol\""
+      writeFile mainFile "import A from \"left.exfol\" import B from \"right.exfol\" a={5=>[]}(A.D.x) b={6=>[]}(B.D.x) assert A.D.family==B.D.family main=[A.D.pair,B.D.pair]"
+      cli ["compile",mainFile,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      original <- readFile (dir Path.</> "common.exfolm")
+      length original `Hspec.shouldSatisfy` (> 0)
+      cli ["eval",mainFile] `Hspec.shouldReturn` (Exit.ExitSuccess,"[[5, 5], [6, 6]]\n","")
+      cli ["compile",mainFile,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      readFile (dir Path.</> "common.exfolm") `Hspec.shouldReturn` original
+      -- Runtime loading follows the artifact mapping even when the source paths
+      -- in import declarations no longer exist.
+      mapM_ Directory.removeFile [common,left,right]
+      cli ["eval",mainFile] `Hspec.shouldReturn` (Exit.ExitSuccess,"[[5, 5], [6, 6]]\n","")
+    Hspec.it "rebuilds affected source dependents without changing an independent sibling" $ withModuleDirectory $ \dir -> do
+      let dependency = dir Path.</> "dependency.exfol"
+          sibling = dir Path.</> "sibling.exfol"
+          mainFile = dir Path.</> "main.exfol"
+          output = dir Path.</> "main.exfolm"
+      writeFile dependency "value=3"
+      writeFile sibling "family=new"
+      writeFile mainFile "import D from \"dependency.exfol\" import S from \"sibling.exfol\" main=D.value"
+      cli ["compile",mainFile,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      previous <- readFile output
+      stable <- readFile (dir Path.</> "sibling.exfolm")
+      length previous + length stable `Hspec.shouldSatisfy` (> 0)
+      writeFile dependency "value=5"
+      cli ["compile",mainFile,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      readFile output >>= (\current -> current `Hspec.shouldNotBe` previous)
+      readFile (dir Path.</> "sibling.exfolm") `Hspec.shouldReturn` stable
+      cli ["eval",mainFile] `Hspec.shouldReturn` (Exit.ExitSuccess,"5\n","")
+    Hspec.it "resolves nested source paths relative to each importer" $ withModuleDirectory $ \dir -> do
+      Directory.createDirectory (dir Path.</> "sub")
+      writeFile (dir Path.</> "shared.exfol") "value=7"
+      writeFile (dir Path.</> "sub/child.exfol") "import D from \"../shared.exfol\" value=D.value"
+      writeFile (dir Path.</> "main.exfol") "import C from \"sub/child.exfol\" main=C.value"
+      cli ["compile",dir Path.</> "main.exfol",dir Path.</> "main.exfolm"] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      cli ["eval",dir Path.</> "main.exfol"] `Hspec.shouldReturn` (Exit.ExitSuccess,"7\n","")
+    Hspec.it "rejects source dependency cycles including alternate spellings" $ withModuleDirectory $ \dir -> do
+      let source = dir Path.</> "main.exfol"
+          output = dir Path.</> "main.exfolm"
+      writeFile (dir Path.</> "other.exfol") "import Back from \"main.exfol\""
+      mapM_ (\text -> do
+        writeFile source text
+        (status,stdout,stderr) <- cli ["compile",source,output]
+        status `Hspec.shouldBe` Exit.ExitFailure 1
+        stdout `Hspec.shouldBe` ""
+        stderr `Hspec.shouldContain` "Module dependency cycle:"
+        Directory.doesFileExist output `Hspec.shouldReturn` False)
+        ["import Self from \"./main.exfol\"", "import A from \"other.exfol\""]
+    Hspec.it "reuses an importer when dependency source changes without changing its interface" $ withModuleDirectory $ \dir -> do
+      let dependency = dir Path.</> "dependency.exfol"
+          source = dir Path.</> "main.exfol"
+          output = dir Path.</> "main.exfolm"
+      writeFile dependency "value=3"
+      writeFile source "import D from \"dependency.exfol\" family=new main=D.value"
+      cli ["compile",source,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      previous <- readFile output
+      dependencyBefore <- readFile (dir Path.</> "dependency.exfolm")
+      length previous + length dependencyBefore `Hspec.shouldSatisfy` (> 0)
+      writeFile dependency "# A source-only change\nvalue=3"
+      cli ["compile",source,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      readFile (dir Path.</> "dependency.exfolm") >>= (\current -> current `Hspec.shouldNotBe` dependencyBefore)
+      readFile output `Hspec.shouldReturn` previous
+    Hspec.it "detects a dependency cycle through a symlink" $ withModuleDirectory $ \dir -> do
+      let source = dir Path.</> "main.exfol"
+          alias = dir Path.</> "alias.exfol"
+          output = dir Path.</> "main.exfolm"
+      writeFile source "import Self from \"alias.exfol\""
+      Directory.createFileLink source alias
+      (status,stdout,stderr) <- cli ["compile",source,output]
+      status `Hspec.shouldBe` Exit.ExitFailure 1
+      stdout `Hspec.shouldBe` ""
+      stderr `Hspec.shouldContain` "Module dependency cycle:"
+      Directory.doesFileExist output `Hspec.shouldReturn` False
+    Hspec.it "preserves the last valid root artifact when a dependency rebuild fails" $ withModuleDirectory $ \dir -> do
+      let dependency = dir Path.</> "dependency.exfol"
+          source = dir Path.</> "main.exfol"
+          output = dir Path.</> "main.exfolm"
+      writeFile dependency "value=3"
+      writeFile source "import D from \"dependency.exfol\" main=D.value"
+      cli ["compile",source,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      previous <- readFile output
+      length previous `Hspec.shouldSatisfy` (> 0)
+      writeFile dependency "assert 3==5"
+      (status,stdout,stderr) <- cli ["compile",source,output]
+      status `Hspec.shouldBe` Exit.ExitFailure 1
+      stdout `Hspec.shouldBe` ""
+      stderr `Hspec.shouldContain` "Equality assertion failed"
+      readFile output `Hspec.shouldReturn` previous
+    Hspec.it "matches a clean transitive build after incremental source changes" $ withModuleDirectory $ \dir -> do
+      let dependency = dir Path.</> "dependency.exfol"
+          middle = dir Path.</> "middle.exfol"
+          source = dir Path.</> "main.exfol"
+          output = dir Path.</> "main.exfolm"
+          artifacts = map (dir Path.</>) ["dependency.exfolm","middle.exfolm","main.exfolm"]
+      writeFile dependency "value=3"
+      writeFile middle "import D from \"dependency.exfol\" value=D.value"
+      writeFile source "import M from \"middle.exfol\" main=M.value"
+      cli ["compile",source,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      writeFile dependency "value=9"
+      cli ["compile",source,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      incremental <- readFile output
+      length incremental `Hspec.shouldSatisfy` (> 0)
+      mapM_ Directory.removeFile artifacts
+      cli ["compile",source,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      readFile output `Hspec.shouldReturn` incremental
+      cli ["eval",source] `Hspec.shouldReturn` (Exit.ExitSuccess,"9\n","")
+    Hspec.it "refuses to overwrite the source with its compiled artifact" $ withModuleDirectory $ \dir -> do
+      let source = dir Path.</> "main.exfol"
+      writeFile source "main=3"
+      (status,stdout,stderr) <- cli ["compile",source,source]
+      status `Hspec.shouldBe` Exit.ExitFailure 1
+      stdout `Hspec.shouldBe` ""
+      stderr `Hspec.shouldContain` "must not overwrite its source"
+      readFile source `Hspec.shouldReturn` "main=3"
+    Hspec.it "builds generative source imports and preserves cached instances without replay" $ withModuleDirectory $ \dir -> do
+      let dependency = dir Path.</> "dependency.exfol"
+          source = dir Path.</> "main.exfol"
+          output = dir Path.</> "main.exfolm"
+          runner = dir Path.</> "runner.exfol"
+      writeFile dependency "family=new ctor={?x=>{?v=>?v([family,?x])}} recognize={[family,?x]=>?x}"
+      writeFile source "import new A from \"dependency.exfol\" import new B from \"dependency.exfol\" id={?x=>?x} assert A.recognize(A.ctor(7)(id))==7 assert empty B.recognize(A.ctor(7)(id)) main=[A.family,B.family]"
+      cli ["compile",source,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      saved <- readFile output
+      length saved `Hspec.shouldSatisfy` (> 0)
+      cli ["compile",source,output] `Hspec.shouldReturn` (Exit.ExitSuccess,"","")
+      readFile output `Hspec.shouldReturn` saved
+      Directory.removeFile dependency
+      Directory.removeFile source
+      writeFile runner "import A from \"main.exfolm\" import B from \"main.exfolm\" assert A.main==B.main main=true"
+      cli ["eval",runner] `Hspec.shouldReturn` (Exit.ExitSuccess,"true\n","")
     Hspec.it "rejects an invalid exporter before writing an artifact" $ withModuleDirectory $ \dir -> do
       let source = dir Path.</> "bad.exfol"
           artifact = dir Path.</> "bad.exfolm"

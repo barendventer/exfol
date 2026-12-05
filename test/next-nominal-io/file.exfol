@@ -1,0 +1,5 @@
+App = module Application {
+  IO = import Standard.IO;
+  main = IO.readText(?path => IO.writeFile(path)("file text")(IO.readFile(path)(?text => IO.write(text)(IO.done))));
+};
+main = App.main;

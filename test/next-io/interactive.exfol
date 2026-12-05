@@ -1,0 +1,4 @@
+main = IO.write("Name: ")(IO.readLine({
+  {} => IO.writeLine("EOF")(IO.done);
+  {?name} => IO.writeLine(name)(IO.done);
+}));

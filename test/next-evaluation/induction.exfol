@@ -1,0 +1,8 @@
+machine = {
+  "copy" => {
+    {} => Rec.return({});
+    (?head, ?tail) => Rec.bind(Rec.call("copy")(tail))(?copied =>
+      Rec.return((head, copied)));
+  };
+};
+main = IO.write(Data.source(Rec.run(machine)("copy")((1, (2, {})))))(IO.done);

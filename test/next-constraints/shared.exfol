@@ -1,0 +1,5 @@
+# Repeated references must denote the same logical variable.
+x = free;
+alias = x;
+same = (?a, a) => a;
+finite = {1 => 10; 2 => 20};

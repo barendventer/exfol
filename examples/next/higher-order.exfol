@@ -1,0 +1,20 @@
+# ? introduces an association-local parameter; bare names reference it.
+namespace Relations {
+  identity = ?x => x;
+  constant = ?x => (?ignored => x);
+  eq = (?x, x) => {};
+  converse = ?f => (f(?x) => x);
+  compose = (?f, ?g) => (?x => g(f(x)));
+  # Each supplied argument must exist before a complete alternative is built.
+  pair = ?a => (?b => [a, b]);
+  literalKey = {{3 => 9} => {5 => 25}};
+  @check.equal({5})
+  identityExample = identity(5);
+  @check.equal({{}})
+  equalityExample = eq(3, 3);
+  @check.empty
+  inequalityExample = eq(3, 5);
+  @check.equal({3})
+  converseExample = converse({3 => 9})(9);
+}
+

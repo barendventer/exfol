@@ -1,0 +1,302 @@
+# The grammar is Exfol code. Rec.* only interprets symbolic recursive requests.
+ret = Rec.return;
+bind = Rec.bind;
+call = Rec.call;
+alternatives = Rec.or;
+white = {" " => {}; "\t" => {}; "\n" => {}; "\r" => {}};
+letters = {
+ "a"=>{}; "b"=>{}; "c"=>{}; "d"=>{}; "e"=>{}; "f"=>{}; "g"=>{};
+ "h"=>{}; "i"=>{}; "j"=>{}; "k"=>{}; "l"=>{}; "m"=>{}; "n"=>{};
+ "o"=>{}; "p"=>{}; "q"=>{}; "r"=>{}; "s"=>{}; "t"=>{}; "u"=>{};
+ "v"=>{}; "w"=>{}; "x"=>{}; "y"=>{}; "z"=>{};
+ "A"=>{}; "B"=>{}; "C"=>{}; "D"=>{}; "E"=>{}; "F"=>{}; "G"=>{};
+ "H"=>{}; "I"=>{}; "J"=>{}; "K"=>{}; "L"=>{}; "M"=>{}; "N"=>{};
+ "O"=>{}; "P"=>{}; "Q"=>{}; "R"=>{}; "S"=>{}; "T"=>{}; "U"=>{};
+ "V"=>{}; "W"=>{}; "X"=>{}; "Y"=>{}; "Z"=>{}; "_"=>{};
+};
+digits = {"0"=>{}; "1"=>{}; "2"=>{}; "3"=>{}; "4"=>{}; "5"=>{}; "6"=>{}; "7"=>{}; "8"=>{}; "9"=>{}};
+continuationCharacter = {...letters; ...digits};
+reserved = {"not"=>{}; "new"=>{}; "free"=>{}; "this"=>{}; "module"=>{}; "namespace"=>{}; "import"=>{}; "fresh"=>{}};
+escapeCharacter = {"n"=>"\n"; "r"=>"\r"; "t"=>"\t"; "\""=>"\""; "\\"=>"\\"};
+hex = {
+ "0"=>"0"; "1"=>"1"; "2"=>"2"; "3"=>"3"; "4"=>"4"; "5"=>"5"; "6"=>"6"; "7"=>"7"; "8"=>"8"; "9"=>"9";
+ "a"=>"a"; "b"=>"b"; "c"=>"c"; "d"=>"d"; "e"=>"e"; "f"=>"f";
+ "A"=>"a"; "B"=>"b"; "C"=>"c"; "D"=>"d"; "E"=>"e"; "F"=>"f";
+};
+highSurrogateNibble = {"8"=>{}; "9"=>{}; "a"=>{}; "b"=>{}; "c"=>{}; "d"=>{}; "e"=>{}; "f"=>{}};
+hexWidth = {
+ (?a,{}) => {};
+ (?a,(?b,{})) => {};
+ (?a,(?b,(?c,{}))) => {};
+ (?a,(?b,(?c,(?d,{})))) => {};
+ (?a,(?b,(?c,(?d,(?e,{}))))) => {};
+ (?a,(?b,(?c,(?d,(?e,(?f,{})))))) => {};
+};
+scalarSpelling = {
+ {} => {};
+ (?a,{}) => {};
+ (?a,(?b,{})) => {};
+ (?a,(?b,(?c,{}))) => {};
+ (?a,(?b,(?c,(?d,{})))) => ({} : not ({"d"=>{}}(a) : highSurrogateNibble(b)));
+ (?a,(?b,(?c,(?d,(?e,{}))))) => {};
+ ("1",("0",(?c,(?d,(?e,(?f,{})))))) => {};
+};
+lexeme = ?pending => bind(pending)(?answer =>
+  bind(call("spaces")(answer(1)))(?remaining => ret((answer(0), remaining))));
+rawSymbol = ?spelling => ?stream => call("literal")((Text.characters(spelling), stream));
+symbol = ?spelling => ?stream =>
+  lexeme(call("literal")((Text.characters(spelling), stream)));
+keyword = ?spelling => ?stream =>
+  bind(call("literal")((Text.characters(spelling), stream)))(?answer =>
+    (lexeme(ret(answer)) : not continuationCharacter(answer(1)(0))));
+form = ?punctuation => ?kind => ?stream =>
+  bind(symbol(punctuation)(stream))(?prefix =>
+    bind(symbol("(")(prefix(1)))(?opening =>
+      bind(call("expression")(opening(1)))(?answer =>
+        bind(symbol(")")(answer(1)))(?ending => ret(((kind, answer(0)), ending(1)))))));
+machine = {
+ "spaces" => {
+   {} => ret({});
+   (?current, ?remaining) => alternatives({
+     call("spaces")(remaining) : white(current);
+     call("comment")(remaining) : {"#"=>{}}(current);
+     ret((current, remaining)) : not ...{white(current); {"#"=>{}}(current)};
+   });
+ };
+ "comment" => {
+   {} => ret({});
+   (?current, ?remaining) => alternatives({
+     call("spaces")(remaining) : {"\n"=>{}}(current);
+     call("comment")(remaining) : not {"\n"=>{}}(current);
+   });
+ };
+ "literal" => {
+   ({}, ?stream) => ret(({}, stream));
+   ((?wanted, ?more), (wanted, ?remaining)) =>
+     bind(call("literal")((more, remaining)))(?answer => ret(({}, answer(1))));
+ };
+ "wordTail" => {
+   {} => ret(({}, {}));
+   (?current, ?remaining) => alternatives({
+     bind(call("wordTail")(remaining))(?answer => ret(((current, answer(0)), answer(1)))) : continuationCharacter(current);
+     ret(({}, (current, remaining))) : not continuationCharacter(current);
+   });
+ };
+ "word" => {
+   (?current, ?remaining) =>
+     (bind(call("wordTail")(remaining))(?answer =>
+       ret((Text.fromCharacters((current, answer(0))), answer(1)))) : letters(current));
+ };
+ "identifier" => ?stream =>
+   bind(lexeme(call("word")(stream)))(?answer => (ret(answer) : not reserved(answer(0))));
+ "digitTail" => {
+   {} => ret(({}, {}));
+   (?current, ?remaining) => alternatives({
+     bind(call("digitTail")(remaining))(?answer => ret(((current, answer(0)), answer(1)))) : digits(current);
+     ret(({}, (current, remaining))) : not digits(current);
+   });
+ };
+ "number" => {
+   (?current, ?remaining) =>
+     (bind(lexeme(call("digitTail")(remaining)))(?answer =>
+       ret((("number", Text.fromCharacters((current, answer(0)))), answer(1)))) : digits(current));
+ };
+ "stringTail" => {
+   ("\"", ?remaining) => ret(({}, remaining));
+   ("\\", (?escaped, ?remaining)) =>
+     (bind(call("stringTail")(remaining))(?answer =>
+       ret((("\\", (escaped, answer(0))), answer(1)))) : escapeCharacter(escaped));
+   ("\\", ("u", ("{", ?remaining))) =>
+     bind(call("unicode")(remaining))(?escaped =>
+       bind(call("stringTail")(escaped(1)))(?answer =>
+         bind(call("append")((escaped(0), answer(0))))(?characters =>
+           ret((characters, answer(1))))));
+   (?current, ?remaining) =>
+     (bind(call("stringTail")(remaining))(?answer => ret(((current, answer(0)), answer(1))))
+       : not ...{{"\""=>{}; "\\"=>{}; "\n"=>{}; "\r"=>{}}(current)});
+ };
+ "append" => {
+   ({}, ?right) => ret(right);
+   ((?head, ?tail), ?right) =>
+     bind(call("append")((tail, right)))(?rest => ret((head, rest)));
+ };
+ "hexTail" => {
+   ("}", ?remaining) => ret(({}, remaining));
+   (?current, ?remaining) =>
+     (bind(call("hexTail")(remaining))(?answer =>
+       ret(((hex(current), answer(0)), answer(1)))) : hex(current));
+ };
+ "trimZero" => {
+   {} => ret({});
+   ("0", ?remaining) => call("trimZero")(remaining);
+   (?current, ?remaining) => (ret((current, remaining)) : not {"0"=>{}}(current));
+ };
+ "unicode" => ?stream =>
+   bind(call("hexTail")(stream))({
+     ((?first, ?more), ?remaining) =>
+       bind(call("trimZero")((first, more)))(?trimmed =>
+         (bind(call("append")(((first, more), ("}", {}))))(?ending =>
+           ret((("\\", ("u", ("{", ending))), remaining))) : (scalarSpelling(trimmed) : hexWidth((first, more)))));
+   });
+ "string" => {
+   ("\"", ?remaining) => bind(lexeme(call("stringTail")(remaining)))(?answer =>
+     ret((("string", Text.fromCharacters(answer(0))), answer(1))));
+ };
+ "atom" => ?stream => alternatives({
+   call("name")(stream);
+   bind(rawSymbol("?")(stream))(?prefix =>
+     bind(call("identifier")(prefix(1)))(?answer => ret((("parameter", answer(0)), answer(1)))));
+   call("number")(stream);
+   bind(rawSymbol("-")(stream))(?prefix =>
+     bind(call("number")(prefix(1)))(?answer =>
+       ret((("number", Text.fromCharacters(("-", Text.characters(answer(0)(1))))), answer(1)))));
+   call("module")(stream);
+   form("$")("embed")(stream);
+   form("~")("splice")(stream);
+   call("string")(stream);
+   bind(keyword("new")(stream))(?answer => ret((("new",), answer(1))));
+   bind(keyword("free")(stream))(?answer => ret((("free",), answer(1))));
+   bind(symbol("(")(stream))(?opening => alternatives({
+     bind(call("annotation")(opening(1)))(?firstAnnotation =>
+       bind(call("annotations")(firstAnnotation(1)))(?moreAnnotations =>
+         bind(call("expression")(moreAnnotations(1)))(?value =>
+           bind(symbol(")")(value(1)))(?ending =>
+             ret((("annotatedExpression", (firstAnnotation(0), moreAnnotations(0)), value(0)), ending(1)))))));
+     bind(symbol(")")(opening(1)))(?ending => ret((("array", {}), ending(1))));
+     bind(call("expression")(opening(1)))(?first => alternatives({
+       bind(symbol(")")(first(1)))(?ending => ret((first(0), ending(1))));
+       bind(symbol(",")(first(1)))(?comma =>
+         bind(call("items")((")", ",", comma(1))))(?tail =>
+           ret((("array", (first(0), tail(0))), tail(1)))));
+     }));
+   }));
+   bind(symbol("{")(stream))(?opening =>
+     bind(call("items")(("}", ";", opening(1))))(?answer => ret((("cloud", answer(0)), answer(1)))));
+   bind(symbol("[")(stream))(?opening =>
+     bind(call("items")(("]", ",", opening(1))))(?answer => ret((("complete", answer(0)), answer(1)))));
+   bind(symbol("'")(stream))(?prefix =>
+     bind(symbol("(")(prefix(1)))(?opening =>
+       bind(call("expression")(opening(1)))(?answer =>
+         bind(symbol(")")(answer(1)))(?ending => ret((("quote", answer(0)), ending(1)))))));
+ });
+ "items" => (?closing, ?separator, ?stream) => alternatives({
+   bind(symbol(closing)(stream))(?ending => ret(({}, ending(1))));
+   bind(call("expression")(stream))(?first => alternatives({
+     bind(symbol(closing)(first(1)))(?ending => ret(((first(0), {}), ending(1))));
+     bind(symbol(separator)(first(1)))(?between =>
+       bind(call("items")((closing, separator, between(1))))(?tail =>
+         ret(((first(0), tail(0)), tail(1)))));
+   }));
+ });
+ "selection" => ?stream => alternatives({
+   call("atom")(stream);
+   bind(rawSymbol("...")(stream))(?prefix =>
+     bind(call("selection")(prefix(1)))(?answer => ret((("precipitate", answer(0)), answer(1)))));
+ });
+ "application" => ?stream => bind(call("selection")(stream))(?first =>
+   call("applicationTail")((first(0), first(1))));
+ "applicationTail" => (?left, ?stream) => alternatives({
+   ret((left, stream));
+   bind(call("selection")(stream))(?right =>
+     call("applicationTail")((("apply", left, right(0)), right(1))));
+ });
+ "complement" => ?stream => alternatives({
+   call("application")(stream);
+   call("import")(stream);
+   bind(keyword("not")(stream))(?prefix =>
+     bind(call("complement")(prefix(1)))(?answer => ret((("not", answer(0)), answer(1)))));
+ });
+ "association" => ?stream => bind(call("complement")(stream))(?left => alternatives({
+   ret(left);
+   bind(symbol("=>")(left(1)))(?arrow =>
+     bind(call("association")(arrow(1)))(?right => ret((("associate", left(0), right(0)), right(1)))));
+ }));
+ "expression" => ?stream => bind(call("association")(stream))(?left => alternatives({
+   ret(left);
+   bind(symbol(":")(left(1)))(?colon =>
+     bind(call("expression")(colon(1)))(?right => ret((("guard", left(0), right(0)), right(1)))));
+ }));
+ "name" => ?stream => bind(call("identifier")(stream))(?answer =>
+   call("nameTail")((("name", answer(0)), answer(1))));
+ "nameTail" => (?left, ?stream) => alternatives({
+   ret((left, stream));
+   bind(symbol(".")(stream))(?dot =>
+     bind(call("identifier")(dot(1)))(?right =>
+       call("nameTail")((("qualify", left, right(0)), right(1)))));
+ });
+ "module" => ?stream =>
+   bind(keyword("module")(stream))(?prefix =>
+     bind(call("identifier")(prefix(1)))(?label =>
+       bind(symbol("{")(label(1)))(?opening =>
+         bind(call("declarations")(opening(1)))(?body =>
+           bind(symbol("}")(body(1)))(?ending =>
+             ret((("module", label(0), body(0)), ending(1))))))));
+ "import" => ?stream => bind(keyword("import")(stream))(?prefix => alternatives({
+   bind(call("importTarget")(prefix(1)))(?target => ret((("import", "ordinary", target(0)), target(1))));
+   bind(keyword("fresh")(prefix(1)))(?modifier =>
+     bind(call("importTarget")(modifier(1)))(?target => ret((("import", "fresh", target(0)), target(1)))));
+ }));
+ "importTarget" => ?stream => alternatives({
+   bind(call("name")(stream))(?target => call("applicationTail")((target(0), target(1))));
+   bind(symbol("(")(stream))(?opening =>
+     bind(call("expression")(opening(1)))(?target =>
+       bind(symbol(")")(target(1)))(?ending => call("applicationTail")((target(0), ending(1))))));
+ });
+ "annotation" => ?stream =>
+   bind(rawSymbol("@")(stream))(?prefix =>
+     bind(call("name")(prefix(1)))(?label => alternatives({
+       ret((("annotation", label(0), {}), label(1))) : not {"("=>{}}(label(1)(0));
+       bind(symbol("(")(label(1)))(?opening =>
+         bind(call("arguments")(opening(1)))(?arguments =>
+           ret((("annotation", label(0), arguments(0)), arguments(1)))));
+     })));
+ "arguments" => ?stream => alternatives({
+   bind(symbol(")")(stream))(?ending => ret(({}, ending(1))));
+   call("nonemptyArguments")(stream);
+ });
+ "nonemptyArguments" => ?stream =>
+   bind(call("expression")(stream))(?first => alternatives({
+     bind(symbol(")")(first(1)))(?ending => ret(((first(0), {}), ending(1))));
+     bind(symbol(",")(first(1)))(?comma =>
+       bind(call("nonemptyArguments")(comma(1)))(?tail => ret(((first(0), tail(0)), tail(1)))));
+   }));
+ "annotations" => ?stream => alternatives({
+   ret(({}, stream));
+   bind(call("annotation")(stream))(?first =>
+     bind(call("annotations")(first(1)))(?tail => ret(((first(0), tail(0)), tail(1)))));
+ });
+ "declaration" => ?stream =>
+   bind(call("annotations")(stream))(?metadata =>
+     bind(call("bareDeclaration")(metadata(1)))(?target =>
+       ret((("annotated", metadata(0), target(0)), target(1)))));
+ "bareDeclaration" => ?stream => alternatives({
+   bind(call("identifier")(stream))(?label =>
+     bind(symbol("=")(label(1)))(?equals =>
+       bind(call("expression")(equals(1)))(?value =>
+         bind(symbol(";")(value(1)))(?ending => ret((("binding", label(0), value(0)), ending(1)))))));
+   bind(keyword("namespace")(stream))(?prefix =>
+     bind(call("identifier")(prefix(1)))(?label =>
+       bind(symbol("{")(label(1)))(?opening =>
+         bind(call("declarations")(opening(1)))(?body =>
+           bind(symbol("}")(body(1)))(?ending => ret((("namespace", label(0), body(0)), ending(1))))))));
+   bind(rawSymbol("...")(stream))(?prefix =>
+     bind(call("selection")(prefix(1)))(?value =>
+       bind(symbol(";")(value(1)))(?ending => ret((("spread", value(0)), ending(1))))));
+ });
+ "declarations" => ?stream => alternatives({
+   ret(({}, stream));
+   bind(call("declaration")(stream))(?first =>
+     bind(call("declarations")(first(1)))(?tail => ret(((first(0), tail(0)), tail(1)))));
+ });
+ "program" => ?stream => bind(call("spaces")(stream))(?trimmed =>
+   bind(call("declarations")(trimmed))({ (?tree, {}) => ret(tree) }));
+ "completeExpression" => ?stream => bind(call("spaces")(stream))(?trimmed =>
+   bind(call("expression")(trimmed))({ (?tree, {}) => ret(tree) }));
+};
+parseExpression = ?source => Rec.run(machine)("completeExpression")(Text.characters(source));
+parseProgram = ?source => Rec.run(machine)("program")(Text.characters(source));
+entries = {"expression" => parseExpression; "program" => parseProgram};
+main = IO.readLine({
+  {?mode} => IO.readText(?source => IO.write(Data.source(entries(mode)(source)))(IO.done));
+  {} => IO.fail;
+});

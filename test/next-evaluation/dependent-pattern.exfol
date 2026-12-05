@@ -1,0 +1,4 @@
+# Its second association disappears after the first parameter is bound. The
+# bootstrap solver must refuse to decide its cardinality, not refute the match.
+subject = ((?a, {}(a)) => a)({0 => 7});
+main = IO.write(Data.source({subject}))(IO.done);

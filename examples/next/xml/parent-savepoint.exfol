@@ -1,0 +1,9 @@
+# Failed children restore their parent's tentative state, not the live snapshot.
+main = IO.readText(?path => IO.transaction({
+  IO.writeFile(path)("<parent/>")(
+    IO.transaction({
+      IO.writeFile(path)("<child/>")(IO.fail);
+      IO.readFile(path)(?saved => IO.write(XML.requireTag("parent")(saved))(IO.done));
+    })(IO.done)
+  );
+})(IO.done));

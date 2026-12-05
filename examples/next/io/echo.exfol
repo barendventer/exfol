@@ -1,0 +1,7 @@
+# Run with ./scripts/dev next-run --standard-io examples/next/io/echo.exfol
+App = module Application {
+  IO = import Standard.IO;
+  # Read stdin to EOF, then write exactly that text to stdout.
+  main = IO.readText(?text => IO.write(text)(IO.done));
+};
+main = App.main;

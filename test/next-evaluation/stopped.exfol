@@ -1,0 +1,4 @@
+machine = {
+  "loop" => ?argument => Rec.call("loop")(argument);
+};
+main = IO.write(Data.source(Rec.runWith(25)(machine)("loop")({})))(IO.done);

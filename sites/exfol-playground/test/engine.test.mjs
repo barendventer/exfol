@@ -555,3 +555,48 @@ test('untrusted malformed module artifacts are rejected',()=>{
   const result=execute(module,{source:'import A from "bad"',query:'true',modules:{bad:'not an artifact'}});
   assert.equal(result.kind,'error'); assert.match(result.output,/Malformed module artifact/);
 });
+
+// Internal artifact fixture: ownership is metadata, not programmer-facing UUID
+// allocation syntax. The shared Haskell decoder/interpreter owns all semantics.
+const ownedTag = '00000000-0000-0000-0000-000000000001';
+const ownedExpression = `[tag "${ownedTag}", {?x=>[tag "${ownedTag}",?x]}, {[tag "${ownedTag}",?x]=>?x}]`;
+const ownedArtifact = `(2,"",[["family"],["ctor"],["recognize"]],${JSON.stringify(ownedExpression)},Just ["${ownedTag}"])\n`;
+test('generative imports replace local tags consistently and preserve ordinary imports',()=>{
+  const result=execute(module,{
+    source:'import Original from "owned" import new A from "owned" import new B from "owned" assert A.ctor(5)==[A.family,5] assert A.recognize(A.ctor(5))==5 assert empty B.recognize(A.ctor(5))',
+    query:'[Original.family,A.family,B.family]', modules:{owned:ownedArtifact}
+  });
+  assert.equal(result.kind,'complete',result.output);
+  const identities=[...result.values[0].display.matchAll(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)].map(match=>match[0]);
+  assert.equal(identities[0],ownedTag); assert.equal(new Set(identities).size,3);
+  const restored=inspect('',result.source);
+  assert.notEqual(restored.kind,'error',restored.output); assert.equal(restored.source,result.source);
+});
+test('legacy artifacts cannot silently guess generative ownership',()=>{
+  const result=execute(module,{source:'import new A from "config.exfolm"',query:'true',modules:sealedModules.modules});
+  assert.equal(result.kind,'error'); assert.match(result.output,/ownership metadata/);
+});
+
+// Pure next-version protocol runs through the exact same shipped Wasm adapter.
+const nextProbe = (source, query, modules={}) => execute(module, {source,query,mode:'next-probe',modules});
+for (const [name,source,query,status] of [
+  ['ground success','value = 3;','value','success'],
+  ['empty cloud succeeds','','{}','success'],
+  ['precipitated empty cloud has no outputs','','...{}','no_outputs'],
+  ['source syntax error','value = {;','value','parse_error'],
+  ['unknown name is refused','','missingName','refused'],
+]) test(`next probe: ${name}`,()=>{const r=nextProbe(source,query);assert.equal(r.protocol,'exfol.probe');assert.equal(r.version,1);assert.equal(r.status,status,JSON.stringify(r));assert.equal(r.annotations,'unexecuted');});
+test('next probe refuses legacy artifact arguments',()=>{const r=nextProbe('','{}',{old:'not an artifact'});assert.equal(r.status,'input_error');});
+test('next indexed relations match unordered tuple patterns',()=>{const r=nextProbe('pick = (?a, ?b) => a;','pick({1 => 9; 0 => 5})');assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].source,'5');});
+const nextExamples=JSON.parse(await readFile(new URL('../dist/next-examples.json',import.meta.url)));
+for(const example of nextExamples) test(`next catalog: ${example.id} parses through actual engine`,()=>{const r=nextProbe(example.source,'{}');assert.notEqual(r.status,'parse_error',JSON.stringify(r));});
+for (const [id,query,expected] of [
+  ['next-composition','Case.composed(1)',['20','30']],
+  ['next-composition','Case.overlaid(1)',['2','3']],
+  ['next-composition','Case.overlaid(4)',['40']],
+  ['next-converse','Case.backward(9)',['1','2']],
+  ['next-converse','Case.backward(8)',['3']],
+]) test(`next library: ${query}`,()=>{const example=nextExamples.find(e=>e.id===id),r=nextProbe(example.source,query);assert.equal(r.status,'success',JSON.stringify(r));assert.deepEqual(r.values.map(v=>v.source).sort(),expected.sort());});
+test('next nominal I/O remains inspectable request data',()=>{const example=nextExamples.find(e=>e.id==='next-io-requests'),r=nextProbe(example.source,'App.request');assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].reconstruction,'available');assert.match(r.values[0].source,/Hello from Exfol/);assert.match(r.values[0].source,/writeLineTag/);});
+test('next nominal inspection uses source bindings rather than invented identities',()=>{const example=nextExamples.find(e=>e.id==='next-io-requests'),r=nextProbe(example.source,'App.IO.writeTag');assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].reconstruction,'available');assert.match(r.values[0].source,/writeTag/);assert.doesNotMatch(r.values[0].source,/[0-9a-f]{8}-[0-9a-f]{4}/);});
+test('next Exfol-written parser executes in Wasm',()=>{const example=nextExamples.find(e=>e.id==='next-parser'),r=nextProbe(example.source,'parseExpression("?x => x")');assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].reconstruction,'available');assert.match(r.values[0].source,/associate/);});

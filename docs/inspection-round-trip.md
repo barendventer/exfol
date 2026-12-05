@@ -71,14 +71,30 @@ This is an invariant for ongoing development, not a claim that current
 higher-order extensions must preserve this guarantee. Extend coverage when admitting new values or
 transformations rather than weakening either law.
 
-Let `read` mean parsing and constructing the printed value, and define
-`N(v) = read(show(v))`. Require both:
+Reconstruction may assume the scope in which inspection occurred. This is the
+prototype contract and may remain the default for later REPL/language-server
+tooling; it is not merely a temporary concession. Let `read_E` mean parsing and constructing in that extraction scope E,
+and define `N_E(v) = read_E(show_E(v))`. Require both:
 
-1. **Meaning preservation:** `N(v) ≅ v`. Preserve relational behavior, complete
+1. **Meaning preservation:** `N_E(v) ≅ v`. Preserve relational behavior, complete
    alternatives, domains and exclusions, joint constraints, captures, logical
    sharing, and nominal tag identity.
-2. **Representation stability:** `N(N(v)) = N(v)` in the canonical scoped
-   representation. One round trip reaches a stable serialization form.
+2. **Representation stability:** `N_E(N_E(v)) = N_E(v)` in the canonical scoped
+   representation, with the same bindings and interpretation available.
+
+In particular, nominal symbols may print as existing qualified binding references,
+such as `Maybe.someTag`. Their bindings must still resolve to the same symbols;
+loading another artifact version or generatively instantiating it is a different
+scope. No portable archive, persistent cross-version declaration registry, or
+versioning system is required to satisfy this prototype contract. The user need
+not invent UUID literals or manually translate diagnostic output.
+
+Anonymous/private symbols need a resolvable binding in the extraction context
+(or an explicitly supplied supporting scope). This is a scope/rendering obligation,
+not a reason to reallocate their identities with `new`. The policy for choosing
+readable canonical aliases and exposing those supporting bindings remains to be
+implemented. Logical sharing and joint restrictions must still be retained;
+assuming a nominal scope does not license dropping constraints.
 
 The second law alone is insufficient: printing every relation as `{}` would be
 idempotent while destroying meaning. The first law allows a different internal
@@ -103,11 +119,15 @@ version; byte/hash compatibility across versions remains a separate policy under
 - Serialize nested relation values and lexical captures with their complete
   scopes. Include any necessary local supporting bindings in the emitted
   expression/definition; the user must not supply missing captures manually.
-- Provide an identity-preserving source encoding for nominal tags. Printing `new`
-  allocates another identity and violates the guarantee. The source form `tag "UUID"` restores that identity without an allocation
-  effect. `tag` is contextual; ordinary bindings and calls with that name work.
-  Restored identities are recorded so the injected generator cannot return them
-  later as fresh. This is an identity reference, not an authenticity certificate.
+- Preserve nominal identity through references available in the extraction scope.
+  Prefer readable qualified names. Printing `new` allocates another identity and
+  violates the guarantee. Programmer-facing reconstruction should use `new` only
+  to describe intentional allocation, not to restore an existing symbol.
+  The current implementation still emits and accepts `tag "UUID"` as a legacy
+  scope-independent restoration mechanism; scope-aware name rendering and removal
+  of that literal from the programmer-facing interface remain implementation work.
+  Raw identities may remain in internal artifacts. Existing UUID-based tests
+  exercise stronger transport behavior, not an additional versioning requirement.
 - Keep diagnostic provenance outside the reusable value. If stopped computations
   are printed for reconstruction, preserve their stopped status and resolved
   effects; they must not turn into successful values or execute recursion merely
@@ -127,7 +147,8 @@ an expression like `({ [] => ?s0 where ?s0 != 0 })([])`. It can be pasted after
 `result =`. Complete alternatives become rows of a single relation, preserving
 correlation rather than independently selecting each tuple component. Variables
 in that source are locally scoped; reconstruction does not alias the original
-session. Nominal identities are preserved.
+session. Nominal identities are preserved; the prototype contract permits references to
+existing nominal bindings in the extraction scope.
 
 `renderValue` supplies source for closed values; logical values need their whole
 solution context and must use `renderSourceOutcome`. The diagnostic `inspect` and
@@ -169,3 +190,15 @@ converse/composition, and reconstructs a registry keyed by compose/map/concordan
 builders. Explicit enclosing computations preserve refusal on read, including
 when their saved operands are now closed. All admitted forms retain the same
 meaning-preservation and canonical-second-round-trip requirements.
+
+## Durable serialization is separate future work
+
+Serialization of data and programs across versions remains an eventual goal, but
+is not a prerequisite for this prototype. Whether inspection itself produces a
+durable serialized program or only satisfies the scope-relative round-trip laws
+is deferred until versioning and serialization are designed. A separate archive
+or export operation may supply durable serialization while interactive inspection
+continues to refer to existing bindings. Neither interface choice is settled. It will need explicit schema/semantic
+versions, dependency retention, symbol identity policy and migration relations.
+String-based external labels can connect versions without identifying their fresh
+constructor symbols. See [the versioning backlog](open-questions.md#durable-serialization-and-versioning-backlog).

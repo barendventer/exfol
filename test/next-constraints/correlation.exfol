@@ -1,0 +1,4 @@
+# A lookup has two joint solutions, not independently chosen input/output sets.
+x = free;
+finite = {1 => 10; 2 => 20};
+pair = (x, finite(x));

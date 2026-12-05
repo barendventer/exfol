@@ -16,12 +16,18 @@ Usage: ./scripts/dev TASK [arguments...]
   check    Run the Nix package checks
   docs     Generate Haddock documentation
   repl     Open GHCi for the library
+  next-parse  Parse/reconstruct a language-family source file
+  next-probe  Pure FILE EXPRESSION probe with versioned JSON (no external I/O)
+  next-prelude-test  Required library acceptance tests (known unsupported gaps fail)
+  next-test   Test the frontend, Exfol parser, and existing runtime regressions
+  xml         Edit/extract XML with transactional I/O (XMLStarlet-style subset)
+  next-run    Execute FILE with the explicit terminal/file I/O driver
   parse    Parse an Exfol source file (no evaluation)
   inspect  Inspect FILE EXPRESSION, including stopped computations
   source   Print a reusable expression for FILE EXPRESSION
   sources  Print one reusable expression per result alternative
   explain  Inspect FILE EXPRESSION with branch-elimination explanations
-  compile  Compile FILE to a sealed ARTIFACT (reuses unchanged inputs)
+  compile  Compile FILE and source dependencies to sealed artifacts
   verify   Check FILE definitions and assertions (no exit binding needed)
   eval     Evaluate FILE and print EXIT_NAME (default: main)
   editor   Open pinned VS Code with Haskell, Nix, and Codex extensions
@@ -35,7 +41,7 @@ HELP
   lock) exec nix flake lock "path:$project_root" "$@" ;;
   check) exec nix flake check "path:$project_root" "$@" ;;
   shell) exec nix develop "path:$project_root" "$@" ;;
-  build|test|doctest|docs|repl|parse|inspect|source|sources|explain|compile|verify|eval|editor) ;;
+  next-prelude-test|next-probe|xml|next-run|next-parse|next-test|build|test|doctest|docs|repl|parse|inspect|source|sources|explain|compile|verify|eval|editor) ;;
   *) printf 'Unknown task: %s\nRun ./scripts/dev help\n' "$task" >&2; exit 2 ;;
 esac
 if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
@@ -46,9 +52,15 @@ if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
   exec nix develop "path:$project_root" --command bash "$project_root/scripts/dev" "$task" "$@"
 fi
 case "$task" in
+  next-prelude-test) exec cabal test next-prelude-tests --offline --test-show-details=direct "$@" ;;
+  next-probe) exec cabal run exe:exfol-next --offline -v0 -- probe "$@" ;;
+  next-parse) exec cabal run exe:exfol-next --offline -- parse "$@" ;;
+  xml) exec cabal run exe:exfol-next --offline -v0 -- xml "$@" ;;
+  next-run) exec cabal run exe:exfol-next --offline -v0 -- run "$@" ;;
+  next-test) exec cabal test next-tests next-io-tests next-xml-tests self-parser-tests next-probe-tests next-modules-tests next-nominal-io-tests next-constraints-tests --offline --test-show-details=direct "$@" ;;
   build) exec cabal build all --offline "$@" ;;
   test) exec cabal test all --offline --test-show-details=direct "$@" ;;
-  doctest) exec doctest -isrc src/Exfol/Constraint.hs src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Evaluator/Value.hs src/Exfol/Evaluator/Table.hs src/Exfol/Fresh.hs "$@" ;;
+  doctest) exec doctest -isrc src/Exfol/Next/Probe.hs src/Exfol/Next/Core.hs src/Exfol/Next/Evaluation.hs src/Exfol/Next/XML.hs src/Exfol/Next/Parser.hs src/Exfol/Next/IO.hs src/Exfol/Next/Syntax.hs src/Exfol/Constraint.hs src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Evaluator/Value.hs src/Exfol/Evaluator/Table.hs src/Exfol/Fresh.hs "$@" ;;
   docs) exec cabal haddock all --offline "$@" ;;
   sources) exec cabal run exe:exfol --offline -- sources "$@" ;;
   source) exec cabal run exe:exfol --offline -- source "$@" ;;

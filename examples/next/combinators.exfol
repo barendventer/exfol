@@ -1,0 +1,16 @@
+# Prelude candidates, not yet claims of implemented materialization.
+namespace Combinators {
+  union = ?f => ?g => {...f; ...g};
+  then = ?f => ?g => ?x => g(f(x));
+  else = ?f => ?g => ?x => ...{f(x); g(x) : not f(x)};
+  # Pass relation values, so absence is tested inside the returned association.
+  if = ?predicate => ?body => ?x => (body(x) : predicate(x));
+  unless = ?predicate => ?body => ?x => (body(x) : not predicate(x));
+  @check.equal({9})
+  compositionExample = then({3 => 5})({5 => 9})(3);
+  @check.equal({5})
+  preferredExample = else({3 => 5})({3 => 9})(3);
+  @check.equal({9})
+  fallbackExample = else({3 => 5})({4 => 9})(4);
+}
+

@@ -1,0 +1,12 @@
+# One command builds config.exfol first and reuses its artifact on later builds:
+# ./scripts/dev compile examples/modules/source-imports.exfol examples/modules/source-imports.exfolm
+# ./scripts/dev eval examples/modules/source-imports.exfol
+# eval itself only loads config.exfolm; it never rebuilds dependency source.
+import Left from "config.exfol"
+import Right from "config.exfol"
+leftChoice = { 5 => [] }(Left.value)
+rightChoice = { 6 => [] }(Right.value)
+assert Left.pair == [5, 5]
+assert Right.pair == [6, 6]
+assert Left.family == Right.family
+main = [Left.read([]), Right.read([])]

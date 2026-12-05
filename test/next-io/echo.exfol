@@ -1,0 +1,1 @@
+main = IO.readText(?text => IO.write(text)(IO.done));

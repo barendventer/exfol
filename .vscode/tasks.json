@@ -155,6 +155,28 @@
         "reveal": "always",
         "panel": "dedicated"
       }
+    },
+    {
+      "label": "Exfol Next: Probe expression (pure JSON)",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/dev",
+      "args": [
+        "next-probe",
+        "${file}",
+        "${input:exfolProbeExpression}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "exfolProbeExpression",
+      "type": "promptString",
+      "description": "Exfol expression to inspect in the current file (no external effects)",
+      "default": "{}"
     }
   ]
 }

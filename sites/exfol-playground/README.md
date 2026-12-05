@@ -5,6 +5,14 @@ compiled to WebAssembly. No second JavaScript interpreter or hard-coded result
 replays are used. Sites serves static assets; execution and draft storage stay in
 the visitor's browser. The Site is owner-private by default.
 
+The default **Next** mode uses Exfol.Next.Probe with cryptographic fresh-symbol
+allocation and no external I/O handler. It has seven examples, including actual
+prelude imports, converse, nominal request construction and the Exfol-written
+parser. **Original prototype** remains selectable. Saved drafts are separated by
+mode, and the existing original draft is retained. All 296 actual-Wasm tests pass;
+visual interaction QA was unavailable in this environment. Next annotations are
+unexecuted and the old definition-check action is disabled in Next mode.
+
 Features: editable examples, syntax coloring, lexical completion suggestions,
 paired delimiters, undo/search, mobile insertion keys, local draft restoration,
 source download, strict definition/assertion checking, and expression inspection.
@@ -13,8 +21,9 @@ Unconditional values, constrained values with their restrictions, proved failure
 and stopped work are separate displays.
 
 The coloring/completion layer is editor assistance, not an alternative parser or
-language server. It does not establish scope, membership, or validity. Evaluation
-uses `Exfol.Parser` and `Exfol.Evaluator`. The structural solver rejects impossible finite tuple equalities and retains
+language server. It does not establish scope, membership, or validity. Next evaluation uses `Exfol.Next.Probe` and the shared next evaluator.
+The following supported-fragment description concerns Original mode, which uses
+`Exfol.Parser` and `Exfol.Evaluator`. The structural solver rejects impossible finite tuple equalities and retains
 solved restrictions with inspected results. Subsequent lookups and tuple products
 preserve their joint contexts. General resumption remains unimplemented, exactly
 as in the native evaluator. Source bindings retain proved-satisfiable contexts;

@@ -39,7 +39,8 @@ not standalone source programs.
   `this` is reserved for possible lexical self-reference, not as a payload key. Quotation,
   quasiquotation are not implemented. Ordinary `import Alias from "file.exfolm"`
   declarations instantiate compiled artifacts; the CLI compiler can select exports.
-  Generative imports remain planned. Nonrecursive `let name = initializer in body` expressions are supported. Symbolic builders use ordinary relation syntax, not special forms.
+  Generative imports use `import new Alias from "file.exfolm"`, freshening owned
+  tags while preserving dependency tags. Nonrecursive `let name = initializer in body` expressions are supported. Symbolic builders use ordinary relation syntax, not special forms.
 
 Attached `where` clauses follow an association or declaration initializer and
 contain comma-separated `left = right`, `left != right`, `value in relation`, or

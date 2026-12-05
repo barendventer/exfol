@@ -1,0 +1,260 @@
+# Expression grammar and lexical rules
+
+This is the language-family grammar for expressions, namespaces, module bodies,
+imports and binders. It is a specification, not the implemented prototype parser.
+Parameter introduction and lexical captures follow [the binding rules](bindings-and-captures.md). Project-manifest spelling remains open.
+Quotation and interpolation are specified in [symbolic expressions](symbolic-expressions.md). Partial array products use parentheses; complete products use brackets.
+See [declarations and imports](declaration-syntax.md) for their interpretation.
+
+## Tokenization
+
+Whitespace separates tokens where necessary and otherwise has no significance.
+In particular, `f(x)` and `f (x)` have the same token sequence. Whitespace inside
+strings is data. Comments start with `#` and continue to the end of the line.
+
+Identifiers provisionally use ASCII letters and underscores initially, followed
+by ASCII letters, digits or underscores. This preserves a simple lexical starting
+point without deciding whether a later revision admits Unicode identifiers.
+Keywords are recognized only as complete identifiers: `notable` is an identifier.
+Adjacent tokens use maximal matching: `...` and `=>` are single tokens.
+
+The authoritative [reserved-word list](reserved-words.md) distinguishes active
+keywords from words held for future syntax. The active keywords are `namespace`,
+`module`, `import`, `fresh`, `new`, `free` and `not`; `this` is reserved without
+a production in this grammar.
+
+The punctuation tokens are `(`, `)`, `[`, `]`, `{`, `}`, `,`, `;`, `.`, `...`, `=>`, `:`,
+`?`, `@`, `=`, `'`, `$` and `~`. A single dot separates qualified name components; three dots denote
+selection. `?` must be adjacent to its following identifier. It is not part of
+an ordinary identifier. Signs in numeric literals are not arithmetic operators.
+
+`then`, `else`, `choose`, `if`, `unless` and `reduce` are not reserved by this
+expression grammar. Prelude names and prototype keywords must not silently add
+to the family grammar's reserved set. `as` is not reserved; imports use ordinary
+binders. No separate `static` keyword is introduced: enclosing context determines
+whether a namespace is static.
+
+## Lexical productions
+
+The following productions describe token spelling. Juxtaposition here means
+character concatenation; it does not permit whitespace within a token.
+
+```bnf
+<identifier> ::= <initial> <identifier-tail>
+<identifier-tail> ::= ε | <continuation> <identifier-tail>
+<initial> ::= <letter> | "_"
+<continuation> ::= <initial> | <digit>
+<letter> ::= "A" | … | "Z" | "a" | … | "z"
+<digit> ::= "0" | "1" | "2" | "3" | "4"
+          | "5" | "6" | "7" | "8" | "9"
+
+<variable> ::= "?" <identifier>
+<name> ::= <identifier> | <name> "." <identifier>
+
+<numeric-literal> ::= <digits> | "-" <digits>
+<digits> ::= <digit> | <digit> <digits>
+
+<string-literal> ::= '"' <string-characters> '"'
+<string-characters> ::= ε | <string-character> <string-characters>
+<string-character> ::= <unescaped-character> | "\\" <escape>
+<escape> ::= '"' | "\\" | "n" | "r" | "t"
+           | "u" "{" <hex-digits> "}"
+<hex-digits> ::= <hex-digit> | <hex-digit> <hex-digits>
+<hex-digit> ::= <digit> | "A" | … | "F" | "a" | … | "f"
+```
+
+The ellipses between quoted letters abbreviate finite character ranges; they are
+not the source selection token. `ε` denotes the empty string. Keywords are
+excluded from `<identifier>`. An unescaped string character is a Unicode scalar
+other than double quote, backslash, carriage return or line feed. Unicode escapes
+must contain one to six hexadecimal digits and denote a Unicode scalar, excluding
+surrogates. Literals are lexical syntax; their prelude elaborations remain to be
+defined. Numeric literals do not introduce primitive numeric value kinds.
+
+## Expression productions
+
+Here juxtaposition denotes consecutive tokens, allowing intervening whitespace
+or comments. `<identifier>`, `<numeric-literal>` and `<string-literal>` are tokens
+recognized by the lexical rules. Qualified names use punctuation between tokens;
+variable spelling additionally obeys the adjacency rule above.
+
+```bnf
+<expression> ::= <association>
+               | <association> ":" <expression>
+
+<association> ::= <complement>
+                | <complement> "=>" <association>
+
+<complement> ::= <application>
+               | "not" <complement>
+               | <import-expression>
+
+<application> ::= <precipitation>
+                | <application> <precipitation>
+
+<precipitation> ::= <atom>
+              | "..." <precipitation>
+
+<atom> ::= <name>
+         | <variable>
+         | <literal>
+         | "new"
+         | "free"
+         | <cloud>
+         | <parenthesized>
+         | <complete-product>
+         | <module-expression>
+         | <quotation>
+         | <interpolation>
+         | <tree-splice>
+
+<quotation> ::= "'" "(" <expression> ")"
+<interpolation> ::= "$" "(" <expression> ")"
+<tree-splice> ::= "~" "(" <expression> ")"
+
+<literal> ::= <numeric-literal> | <string-literal>
+
+<cloud> ::= "{" "}"
+           | "{" <cloud-items> "}"
+
+<cloud-items> ::= <expression>
+                 | <expression> ";"
+                 | <expression> ";" <cloud-items>
+
+<parenthesized> ::= "(" <annotations> <expression> ")"
+                  | "(" ")"
+                  | "(" <expression> ")"
+                  | "(" <expression> "," ")"
+                  | "(" <expression> "," <product-items> ")"
+
+<complete-product> ::= "[" "]"
+                      | "[" <product-items> "]"
+
+<product-items> ::= <expression>
+                  | <expression> ","
+                  | <expression> "," <product-items>
+```
+
+## Namespace and module productions
+
+```bnf
+<source> ::= <declarations>
+
+<declarations> ::= ε
+                 | <declaration> <declarations>
+
+<declaration> ::= <bare-declaration>
+                | <annotations> <bare-declaration>
+
+<annotations> ::= <annotation> | <annotation> <annotations>
+<annotation> ::= "@" <name>
+               | "@" <name> "(" <annotation-arguments> ")"
+<annotation-arguments> ::= ε | <expression> | <expression> "," <annotation-arguments-nonempty>
+<annotation-arguments-nonempty> ::= <expression>
+                                 | <expression> "," <annotation-arguments-nonempty>
+
+<bare-declaration> ::= <identifier> "=" <expression> ";"
+                | "namespace" <identifier> <body>
+                | "..." <precipitation> ";"
+
+<body> ::= "{" <declarations> "}"
+
+<module-expression> ::= "module" <identifier> <body>
+
+<import-expression> ::= "import" <import-target>
+                      | "import" "fresh" <import-target>
+
+<import-target> ::= <import-head>
+                  | <import-target> <precipitation>
+
+<import-head> ::= <name>
+                | "(" <expression> ")"
+```
+
+An import target is a named definition, a chain of applications headed by a name,
+or a parenthesized arbitrary expression. The reserved modifier `fresh`
+unambiguously selects generative instantiation after `import`; it has no
+standalone expression meaning. `new` retains its symbol-construction meaning. `import (expression)` supports targets that need
+other expression forms. Import binds less tightly than its target's applications;
+use `(import M)` when applying or selecting the resulting interface.
+
+A body spread contributes association values to the interface. It is not a lexical
+binder. `...(import M);` is a declaration under the spread production: its operand
+is the parenthesized import expression. Arbitrary bare expression statements are
+not admitted. Names on binders' left-hand sides are unqualified identifiers;
+the containing namespace supplies their qualification. A namespace declaration
+needs no trailing semicolon. A binding whose value is a module expression does.
+
+Syntactic placement does not authorize refinement: import expressions require an
+enclosing module context, including inside nested namespaces. A stored association
+with a module body is permitted in a static namespace; the body is constructed
+only upon application. There is no implicit file-level module.
+
+Precipitation spelling additionally requires adjacency between `...` and its operand.
+Repeated precipitation `......x` tokenizes as two precipitation operators. Parentheses allow an
+arbitrary expression as the selected operand.
+
+## Precedence and structural examples
+
+The production levels determine precedence without a conflict-resolution table.
+Application associates left; association construction associates right. Constraints
+associate right syntactically; the meaning of chained constraints is not yet
+specified. Use explicit nested guards or the [structural conjunction library](structural-recursion.md)
+rather than assuming tuple construction conjoins requirements.
+
+| Source | Grouping or role |
+| --- | --- |
+| `f x y` | `(f x) y` |
+| `f(x)` | `f x` |
+| `f(a, b)` | Application to one product argument |
+| `...f x` | `(...f) x` |
+| `...(f x)` | Select from the application result |
+| `not f x` | `not (f x)` |
+| `import F(x)` | Import target is `F(x)` |
+| `(import M)(x)` | Apply the resulting interface to `x` |
+| `import fresh M` | Generative import of `M` |
+| `...(import M)` | Select associations from the imported interface |
+| `a => b => c` | `a => (b => c)` |
+| `a => b : P` | `(a => b) : P` |
+| `a => (b : P)` | Explicitly guarded output |
+| `()` | Empty product |
+| `(x)` | Grouping |
+| `(x,)` | Singleton product |
+| `[]` | Complete empty product; successful `{}` |
+| `[x]` | Complete singleton product |
+| `[a, b] : d` | Complete product with an additional joint requirement `d` |
+| `{}` | Empty choice value |
+| `...{}` | Selection producing no alternatives |
+
+`f not P` is invalid: use `f (not P)`. `choose(x)` parses as ordinary application
+of a name, not as an alternative spelling for precipitation.
+
+## Binding and completeness
+
+`free` constructs a fresh anonymous logical variable in an enclosing module
+refinement context. It is an expression, not a binder. Static namespace values
+cannot acquire open logical captures by evaluating `free`; a stored module
+generator may contain it inside its deferred module body.
+
+Variables have an explicit parser production: `?x` introduces a parameter;
+ordinary `x` references it. Association scope and nested captures follow
+[parameter introduction and lexical references](bindings-and-captures.md).
+These are elaboration checks; the parser alone does not establish binding validity.
+
+The grammar defines syntax, not execution order, result ordering or constraint
+decidability. Enumeration order is implementation-dependent and does not affect
+relational equality. Progress and fairness guarantees remain profile decisions.
+Interpolation and tree splicing are valid only inside quotation, with scope,
+pattern roles and staging defined
+in [symbolic expressions](symbolic-expressions.md). General parameter capture follows the binding rules; quotation and module forms are specified above. No prototype parser change is
+implied by this specification.
+
+Annotations are metadata, specified in [annotations and checks](annotations.md).
+Their names follow `@` immediately. An annotation argument list is consumed when
+`(` follows its name; use explicit `()` for a nullary annotation whose expression
+target begins with `(`. Grouped expression annotations require their own outer
+parentheses, so their extent is unambiguous.
+
+Terminology: `{...}` constructs a **cloud** (a set-valued choice); prefix `...`
+is **precipitation**. See [clouds and precipitation](core-and-syntax.md#clouds-and-precipitation).
+The grammar names do not prescribe enumeration order or evaluation strategy.

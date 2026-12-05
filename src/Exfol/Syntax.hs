@@ -38,6 +38,7 @@ newtype Program = Program [Located Declaration]
 
 -- | Definitions, checked assertions, and nested namespaces.
 data Declaration where
+  GenerativeImport :: String -> FilePath -> Declaration
   Import :: String -> FilePath -> Declaration
   Define :: String -> Located Expression -> Declaration
   Empty :: String -> Maybe (Located Expression) -> Declaration

@@ -1,0 +1,15 @@
+# Source imports build config.exfol automatically. Ordinary imports retain its
+# constructor identity; import new creates an independent nominal family.
+# ./scripts/dev compile examples/modules/generative.exfol examples/modules/generative.exfolm
+# ./scripts/dev eval examples/modules/generative.exfol
+import Original from "config.exfol"
+import new Left from "config.exfol"
+import new Right from "config.exfol"
+same = { [?a, ?a] => [] }
+assert empty same([Original.family, Left.family])
+assert empty same([Left.family, Right.family])
+leftChoice = { 5 => [] }(Left.value)
+rightChoice = { 6 => [] }(Right.value)
+assert Left.read([]) == 5
+assert Right.read([]) == 6
+main = [Left.pair, Right.pair]

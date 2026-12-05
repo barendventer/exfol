@@ -1,0 +1,15 @@
+namespace Structures {
+  Cell = ?element => module CellModule {
+    tag = new;
+    value = element;
+    identity = ?x => x;
+  };
+  demonstration = module Demonstration {
+    unknown = free;
+    Ordinary = import Structures.Cell(unknown);
+    @check.equal({5})
+    identityExample = Ordinary.identity(5);
+    Separate = import fresh Structures.Cell(unknown);
+    ...(import Structures.Cell(5));
+  };
+}

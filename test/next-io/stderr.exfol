@@ -1,0 +1,1 @@
+main = IO.writeError("diagnostic\n")(IO.write("result\n")(IO.done));

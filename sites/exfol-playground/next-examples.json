@@ -1,0 +1,88 @@
+[
+  {
+    "id": "next-clouds",
+    "title": "Clouds and precipitation",
+    "description": "A cloud is a value. Precipitation (...) exposes its members as alternative outputs. The empty cloud is distinct from no outputs.",
+    "source": "cloud = {3; 6; 3;};\nemptyCloud = {};\n",
+    "queries": [
+      "cloud",
+      "...cloud",
+      "emptyCloud",
+      "...emptyCloud",
+      "(...{3; 6}, ...{1; 2; 4})"
+    ]
+  },
+  {
+    "id": "next-products",
+    "title": "Products and definedness",
+    "description": "Parentheses construct indexed relations. Square brackets additionally require every field to produce an output; an empty cloud remains a successful field value.",
+    "source": "partial = (3, ...{});\ncomplete = [3, {}];\npick = (?first, ?second) => first;\n",
+    "queries": [
+      "partial",
+      "complete",
+      "[3, ...{}]",
+      "pick((5, 9))",
+      "pick({1 => 9; 0 => 5})"
+    ]
+  },
+  {
+    "id": "next-composition",
+    "title": "Prelude: composition and overlay",
+    "description": "Ordinary Exfol higher-order relations, imported explicitly. The complete prelude source is included here as the browser's current module catalog.",
+    "prelude": true,
+    "source": "Case = module Demo {\nP = import Standard.Prelude;\nf = {1 => 2; 1 => 3;};\ng = {2 => 20; 3 => 30;};\nbackup = {1 => 99; 4 => 40;};\ncomposed = P.then((f, g));\noverlaid = P.else((f, backup));\n};\n",
+    "queries": [
+      "Case.composed(1)",
+      "Case.overlaid(1)",
+      "Case.overlaid(4)",
+      "Case.overlaid(8)",
+      "Case.P.identity({})"
+    ]
+  },
+  {
+    "id": "next-converse",
+    "title": "Prelude: converse and reverse solving",
+    "description": "The ordinary Exfol converse relation solves an application in input position. Multiple original inputs become multiple converse outputs.",
+    "prelude": true,
+    "source": "Case = module Demo {\nP = import Standard.Prelude;\nf = {1 => 9; 2 => 9; 3 => 8;};\nbackward = P.converse(f);\n};\n",
+    "queries": [
+      "Case.f(1)",
+      "Case.backward(9)",
+      "Case.backward(8)"
+    ]
+  },
+  {
+    "id": "next-induction",
+    "title": "Symbolic finite recursion",
+    "description": "A generic bounded interpreter executes Exfol request data. The copy algorithm and its machine are ordinary Exfol relations. Budget exhaustion is refusal, not failure.",
+    "source": "machine = {\n  \"copy\" => {\n    {} => Rec.return({});\n    (?head, ?tail) => Rec.bind(Rec.call(\"copy\")(tail))(?copied => Rec.return((head, copied)));\n  };\n};\n",
+    "queries": [
+      "Rec.run(machine)(\"copy\")((1, (2, {})))",
+      "Rec.run(machine)(\"copy\")({})"
+    ]
+  },
+  {
+    "id": "next-io-requests",
+    "title": "Nominal suspended I/O requests",
+    "description": "An explicitly imported ordinary module allocates fresh nominal tags and constructs request data. Inspection performs no external I/O; a separately selected driver interprets the registered tags.",
+    "io": true,
+    "source": "App = module Demo {\n  IO = import Standard.IO;\n  request = IO.writeLine(\"Hello from Exfol\")(IO.done);\n};\n",
+    "queries": [
+      "App.request",
+      "App.IO.writeTag",
+      "App.IO.done"
+    ]
+  },
+  {
+    "id": "next-parser",
+    "title": "An Exfol parser written in Exfol",
+    "description": "The grammar itself is Exfol code, using generic bounded symbolic recursion. These queries parse text into ordinary indexed relation data. The source also contains its native-console entry point; this pure probe never executes it.",
+    "parser": true,
+    "source": "",
+    "queries": [
+      "parseExpression(\"?x => x\")",
+      "parseProgram(\"identity = ?x => x;\")",
+      "parseExpression(\"{3; 5}\")"
+    ]
+  }
+]
