@@ -28,6 +28,15 @@ Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
 
+## Shared variable parity progress
+
+The next evaluator now propagates finite joint substitutions and disequalities
+through aliases, calls, guards and required declarations. Constrained inspection
+returns one reusable expression preserving shared identities across alternatives;
+strict I/O refuses contexts it cannot retain. See [support and boundaries](next-constraints.md).
+Reusable stopped computations remain the next parity priority. Logical module
+contexts and full symbolic relational solving remain later gates.
+
 ## Current priority: next-version parity sprint
 
 The current priority order follows [the project feedback](../user_inputs/dec4_3pm.txt):

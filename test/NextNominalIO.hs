@@ -53,6 +53,12 @@ main = hspec $ do
       program <- linked "main = Standard.IO.done;"
       let result = State.evalState (Effects.prepareRegisteredWith Fresh.rotating Effects.standardIORegistry program) [UUID.nil]
       fmap (const ()) result `shouldSatisfy` leftContaining "repeated"
+    it "accepts a resolved request after a required logical refinement" $ do
+      plan <- prepared "x=free; required={1=>{}}(x); main=Standard.IO.done;"
+      fmap Effects.output (Effects.simulate Effects.emptyWorld plan) `shouldBe` Right ""
+    it "rejects an unresolved logical main at the strict driver boundary" $ do
+      program <- linked "main=free;"
+      fmap (const ()) (prepareWith Effects.standardIORegistry program) `shouldSatisfy` isLeft
   describe "finite materialization preserves unresolved allocations" $ do
     it "does not execute a finite rule's new while constructing or inspecting it" $
       noSpeculativeAllocation
@@ -67,6 +73,52 @@ main = hspec $ do
       let allocated = probeAllocation
             "domain = {1=>{}}; f = ?x => (new : domain(x));" "f(1)"
       fmap (length . snd) allocated `shouldBe` Right 9
+    it "shares one resolved declaration allocation across required logical alternatives" $ do
+      let source = "x = free; finite = {1=>{};2=>{}}; required = finite(x); tag = new;"
+          inspect query = State.runState
+            (Probe.probeWith Fresh.fromList "branch-allocation" source query)
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = inspect "tag"
+      result `shouldBe` Probe.Success [Probe.Reusable "tag"]
+      remaining `shouldBe` [UUID.fromWords 0 0 0 identifier | identifier <- [2..10]]
+      -- Reusing the source reference must not re-run its resolved new. A new
+      -- probe prepares the source once, then inspects that same named identity.
+      inspect "({tag => tag})(tag)" `shouldBe` (result, remaining)
+    it "keeps allocations in separate actual calls independent" $ do
+      let allocated = probeAllocation "make = ?ignored => new;" "(make(1), make(2))"
+      fmap (length . snd) allocated `shouldBe` Right 8
+    it "distinguishes source allocations reached in different logical alternatives" $ do
+      let source = "x=free; finite={1=>{};2=>{}}; required=finite(x); first={1=>{}}; second={2=>{}}; tags={(1=>(new:first(x)));(2=>(new:second(x)))};"
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "positional-allocation" source "tags")
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+      case result of
+        Probe.Success _ -> pure ()
+        Probe.Constrained _ -> pure ()
+        other -> fail ("expected successful symbolic tags; got " ++ show other)
+      -- Each guarded source occurrence runs in one world. Counting dynamic
+      -- allocator calls alone would alias the two distinct source positions.
+      remaining `shouldBe` [UUID.fromWords 0 0 0 identifier | identifier <- [3..10]]
+    it "reconstructs nominal references and logical variables in one joint source" $ do
+      let source = "x=free; tag=new;"
+          inspect query = State.evalState
+            (Probe.probeWith Fresh.fromList "nominal-logical-source" source query)
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+      representation <- case inspect "(x,tag)" of
+        Probe.Constrained [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected joint reusable nominal/logical source; got " ++ show other)
+      representation `shouldSatisfy` List.isInfixOf "tag"
+      inspect representation `shouldBe` Probe.Constrained [Probe.Reusable representation]
+  describe "allocation inside symbolic construction" $ do
+    it "evaluates one guarded allocation once across successful contexts" $ do
+      let allocated = probeAllocation "x=free; finite={1=>{};2=>{}};" "new : finite(x)"
+      fmap (length . snd) allocated `shouldBe` Right 9
+    it "shares one indexed output allocation across required contexts" $ do
+      let allocated = probeAllocation "x=free; finite={1=>{};2=>{}}; required=finite(x);" "{x=>new}"
+      fmap (length . snd) allocated `shouldBe` Right 9
+    it "keeps two distinct guarded allocation occurrences separate" $ do
+      let allocated = probeAllocation "x=free; finite={1=>{};2=>{}};" "{(new : finite(x)); (new : finite(x))}"
+      fmap (length . snd) allocated `shouldBe` Right 8
   describe "runtime registration checks symbol identity" $ do
     it "does not dispatch a string that happens to spell an operation name" $ do
       plan <- prepared "main = (\"write\", \"bad\", Standard.IO.done);"
@@ -122,6 +174,7 @@ probeAllocation source query =
         (Probe.probeWith Fresh.fromList "allocation-source" source query) identifiers
   in case result of
     Probe.Success values -> Right (values, remaining)
+    Probe.Constrained values -> Right (values, remaining)
     other -> Left ("allocation probe failed: " ++ show other)
 
 noSpeculativeAllocation :: String -> String -> IO ()

@@ -1,0 +1,12 @@
+# Ported from examples/booleans.exfol.
+# This slice has no Boolean literals: these ordinary string values name the two cases.
+# allowed("b") succeeds even though its result names false.
+true = "true";
+false = "false";
+negate = {true => false; false => true};
+and = {(false, false) => false; (false, true) => false; (true, false) => false; (true, true) => true};
+yes = ?x => x;
+no = {};
+allowed = {"a" => {}; "b" => false};
+positive = ?x => x : allowed(x);
+negative = ?x => x : not allowed(x);

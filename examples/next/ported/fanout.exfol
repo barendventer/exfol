@@ -1,0 +1,10 @@
+# Ported from examples/relational-wiring.exfol.
+# observe(1) stores both colors at index 0 and the score at index 1.
+# [unknown, observe(unknown)] has two alternatives, with unknown 1 or 2.
+fanout = (?f, ?g) => (?x => [f(x), g(x)]);
+product = (?f, ?g) => ((?x, ?y) => [f(x), g(y)]);
+colors = {1 => "red"; 1 => "blue"; 2 => "green"};
+scores = {1 => 10; 2 => 20};
+observe = fanout(colors, scores);
+separate = product(colors, scores);
+unknown = free;

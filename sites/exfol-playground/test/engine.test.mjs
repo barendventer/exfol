@@ -600,3 +600,62 @@ for (const [id,query,expected] of [
 test('next nominal I/O remains inspectable request data',()=>{const example=nextExamples.find(e=>e.id==='next-io-requests'),r=nextProbe(example.source,'App.request');assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].reconstruction,'available');assert.match(r.values[0].source,/Hello from Exfol/);assert.match(r.values[0].source,/writeLineTag/);});
 test('next nominal inspection uses source bindings rather than invented identities',()=>{const example=nextExamples.find(e=>e.id==='next-io-requests'),r=nextProbe(example.source,'App.IO.writeTag');assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].reconstruction,'available');assert.match(r.values[0].source,/writeTag/);assert.doesNotMatch(r.values[0].source,/[0-9a-f]{8}-[0-9a-f]{4}/);});
 test('next Exfol-written parser executes in Wasm',()=>{const example=nextExamples.find(e=>e.id==='next-parser'),r=nextProbe(example.source,'parseExpression("?x => x")');assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].reconstruction,'available');assert.match(r.values[0].source,/associate/);});
+
+// Joint contexts must survive the actual Wasm protocol and source round trip.
+test('next constrained variables preserve shared identity on reconstruction',()=>{
+  const r=nextProbe('x=free; alias=x;','(x,alias)');
+  assert.equal(r.status,'constrained',JSON.stringify(r));
+  assert.equal(r.values.length,1);assert.equal(r.values[0].reconstruction,'available');
+  const source=`restored = ${r.values[0].source};`;
+  const yes=nextProbe(source,'({(3,3)=>7})(restored)');
+  assert.equal(yes.status,'success',JSON.stringify(yes));assert.equal(yes.values[0].source,'7');
+  assert.equal(nextProbe(source,'({(3,5)=>7})(restored)').status,'no_outputs');
+  const again=nextProbe(source,'restored');
+  assert.equal(again.status,'constrained',JSON.stringify(again));assert.equal(again.values[0].source,r.values[0].source);
+});
+test('next negative constraints exclude a value after reconstruction',()=>{
+  const r=nextProbe('x=free;','x : not ({3=>{}})(x)');
+  assert.equal(r.status,'constrained',JSON.stringify(r));
+  const source=`restored = ${r.values[0].source};`;
+  assert.equal(nextProbe(source,'({3=>7})(restored)').status,'no_outputs');
+  assert.equal(nextProbe(source,'({5=>7})(restored)').values[0].source,'7');
+});
+test('next required declarations refine previous aliases',()=>{
+  const r=nextProbe('x=free; alias=x; same=(?a,a)=>a; required=same((x,3));','alias');
+  assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].source,'3');
+});
+test('next complete fields cannot combine incompatible witnesses',()=>{
+  assert.equal(nextProbe('x=free; f={1=>10}; g={2=>20};','[f(x),g(x)]').status,'no_outputs');
+});
+
+// Ported prototype examples execute through the same Wasm engine as the sandbox.
+const portedExpectations = JSON.parse(await readFile(new URL('./ported-expectations.json', import.meta.url)));
+for (const expected of portedExpectations) test(`ported example: ${expected.id}: ${expected.query}`, () => {
+  const example = nextExamples.find(item => item.id === expected.id);
+  assert.ok(example, `missing sandbox example ${expected.id}`);
+  const result = nextProbe(example.source, expected.query);
+  assert.equal(result.status, expected.status, JSON.stringify(result));
+  assert.deepEqual((result.values ?? []).map(value => {
+    assert.equal(value.reconstruction, 'available', JSON.stringify(value));
+    return value.source;
+  }).sort(), expected.sources);
+});
+for (const query of ['(same((x,3)),same((x,5)))', 'same(((x,),(x,f(x))))']) {
+  test(`next conditional source is canonically stable: ${query}`, () => {
+    const original = nextProbe('x=free; same=(?a,a)=>a; f={1=>10};', query);
+    assert.equal(original.status, 'constrained', JSON.stringify(original));
+    const source = original.values[0].source;
+    const restored = nextProbe(`restored=${source};`, 'restored');
+    assert.equal(restored.status, 'constrained', JSON.stringify(restored));
+    assert.equal(restored.values[0].source, source);
+  });
+}
+test('next precipitation retains restrictions on its cloud', () => {
+  const result = nextProbe('x=free; f={1=>10}; c={3;5}:not f(x);', '(x,...c)');
+  assert.equal(result.status, 'constrained', JSON.stringify(result));
+  const restored = `restored=${result.values[0].source};`;
+  assert.equal(nextProbe(restored, '({{0=>1;1=>3;1=>5}=>7})(restored)').status, 'no_outputs');
+  const allowed = nextProbe(restored, '({{0=>2;1=>3;1=>5}=>7})(restored)');
+  assert.equal(allowed.status, 'success', JSON.stringify(allowed));
+  assert.equal(allowed.values[0].source, '7');
+});

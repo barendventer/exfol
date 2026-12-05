@@ -43,12 +43,16 @@ formatting. Example success:
 | Status | Meaning | Exit |
 | --- | --- | --- |
 | `success` | One or more outputs; each has reusable `source` or an explicit reconstruction-unavailable message | 0 |
+| `constrained` | Successful joint symbolic space; one reusable expression retains shared variables and restrictions | 0 |
 | `no_outputs` | Completed query produced no outputs; `values` is empty | 0 |
 | `parse_error` | Source or query syntax error, with `stage` and `message` | 1 |
 | `refused` | Unsupported evaluation, unresolved work or exhausted budget; not proof of absence | 1 |
 | `input_error` | Source file could not be read | 1 |
 
-A returned `{}` is a successful value, not `no_outputs`. Closed captured rules
+A returned `{}` is a successful value, not `no_outputs`. A `constrained` result
+is also successful: it is not interrupted evaluation. Its single source expression
+allocates shared variables once across every returned alternative. See
+[joint contexts](next-constraints.md). Closed captured rules
 now reconstruct with hygienic binders. `Probe.probeWith` accepts an injected
 fresh source and reconstructs named nominal values through their extraction-scope
 bindings. Anonymous symbols, legacy runtime operation objects and stopped work

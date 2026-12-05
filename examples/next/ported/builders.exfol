@@ -1,0 +1,15 @@
+# Ported from examples/combination-builders.exfol.
+# combined(0) yields 3 and 4; chosen(1) returns an empty relation value.
+# This slice uses ordinary strings for the two Boolean cases.
+compose = (?first, ?second) => (?x => second(first(x)));
+overlay = (?first, ?second) => (?x => ...{first(x); second(x) : not first(x)});
+true = "true";
+false = "false";
+negate = {true => false; false => true};
+twice = compose(negate, negate);
+first = {0 => 1; 0 => 2};
+second = {1 => 3; 2 => 3; 2 => 4};
+combined = compose(first, second);
+preferred = {1 => {}; 2 => false};
+fallback = {1 => 9; 2 => 9; 3 => 9};
+chosen = overlay(preferred, fallback);

@@ -6,10 +6,10 @@ replays are used. Sites serves static assets; execution and draft storage stay i
 the visitor's browser. The Site is owner-private by default.
 
 The default **Next** mode uses Exfol.Next.Probe with cryptographic fresh-symbol
-allocation and no external I/O handler. It has seven examples, including actual
+allocation and no external I/O handler. It has fifteen examples, including actual
 prelude imports, converse, nominal request construction and the Exfol-written
 parser. **Original prototype** remains selectable. Saved drafts are separated by
-mode, and the existing original draft is retained. All 296 actual-Wasm tests pass;
+mode, and the existing original draft is retained. The 341-case actual-Wasm suite checks every ported demo query;
 visual interaction QA was unavailable in this environment. Next annotations are
 unexecuted and the old definition-check action is disabled in Next mode.
 

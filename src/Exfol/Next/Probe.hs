@@ -21,6 +21,7 @@ data Output where
 
 data Result where
   Success :: [Output] -> Result
+  Constrained :: [Output] -> Result
   NoOutputs :: Result
   ParseError :: String -> String -> Result
   InputError :: String -> Result
@@ -49,7 +50,11 @@ probeWith allocator path source query = case Parser.parseProgram path source of
       pure $ case result of
         Left problem -> Refused problem
         Right (_, []) -> NoOutputs
-        Right (bindings, values) -> Success (map (reconstruct bindings) values)
+        Right (bindings, values)
+          | any Evaluation.hasLogicalContext values -> Constrained [case Evaluation.reconstructValuesIn bindings values of
+              Left problem -> Unavailable problem
+              Right sourceExpression -> Reusable (Syntax.renderExpression sourceExpression)]
+          | otherwise -> Success (map (reconstruct bindings) values)
   where
     reconstruct bindings value = case Evaluation.reconstructValueIn bindings value of
       Left problem -> Unavailable problem
@@ -61,6 +66,7 @@ renderJSON :: Result -> String
 renderJSON result = "{\"protocol\":\"exfol.probe\",\"version\":1,\"annotations\":\"unexecuted\"," ++ body ++ "}"
   where
     body = case result of
+      Constrained outputs -> "\"status\":\"constrained\",\"values\":[" ++ List.intercalate "," (map output outputs) ++ "]"
       Success outputs -> "\"status\":\"success\",\"values\":[" ++ List.intercalate "," (map output outputs) ++ "]"
       NoOutputs -> "\"status\":\"no_outputs\",\"values\":[]"
       ParseError stage message -> "\"status\":\"parse_error\",\"stage\":" ++ string stage ++ ",\"message\":" ++ string message

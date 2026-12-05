@@ -1,0 +1,233 @@
+[
+  {
+    "id": "ported-booleans",
+    "query": "negate(true)",
+    "status": "success",
+    "sources": [
+      "\"false\""
+    ]
+  },
+  {
+    "id": "ported-booleans",
+    "query": "and(true, false)",
+    "status": "success",
+    "sources": [
+      "\"false\""
+    ]
+  },
+  {
+    "id": "ported-booleans",
+    "query": "positive(\"b\")",
+    "status": "success",
+    "sources": [
+      "\"b\""
+    ]
+  },
+  {
+    "id": "ported-booleans",
+    "query": "negative(\"c\")",
+    "status": "success",
+    "sources": [
+      "\"c\""
+    ]
+  },
+  {
+    "id": "ported-booleans",
+    "query": "no(1)",
+    "status": "no_outputs",
+    "sources": []
+  },
+  {
+    "id": "ported-booleans",
+    "query": "allowed(\"a\")",
+    "status": "success",
+    "sources": [
+      "{}"
+    ]
+  },
+  {
+    "id": "ported-equality",
+    "query": "eq(5, 5)(9)",
+    "status": "success",
+    "sources": [
+      "9"
+    ]
+  },
+  {
+    "id": "ported-equality",
+    "query": "eq(3, 5)",
+    "status": "no_outputs",
+    "sources": []
+  },
+  {
+    "id": "ported-equality",
+    "query": "eq(unknown, 5)",
+    "status": "success",
+    "sources": [
+      "(?q0 => q0)"
+    ]
+  },
+  {
+    "id": "ported-equality",
+    "query": "eq(unknown, [unknown])",
+    "status": "no_outputs",
+    "sources": []
+  },
+  {
+    "id": "ported-equality",
+    "query": "eq([1, 2], [1, 2])(7)",
+    "status": "success",
+    "sources": [
+      "7"
+    ]
+  },
+  {
+    "id": "ported-builders",
+    "query": "twice(true)",
+    "status": "success",
+    "sources": [
+      "\"true\""
+    ]
+  },
+  {
+    "id": "ported-builders",
+    "query": "combined(0)",
+    "status": "success",
+    "sources": [
+      "3",
+      "4"
+    ]
+  },
+  {
+    "id": "ported-builders",
+    "query": "chosen(1)",
+    "status": "success",
+    "sources": [
+      "{}"
+    ]
+  },
+  {
+    "id": "ported-builders",
+    "query": "chosen(2)",
+    "status": "success",
+    "sources": [
+      "\"false\""
+    ]
+  },
+  {
+    "id": "ported-builders",
+    "query": "chosen(3)",
+    "status": "success",
+    "sources": [
+      "9"
+    ]
+  },
+  {
+    "id": "ported-fanout",
+    "query": "observe(1)",
+    "status": "success",
+    "sources": [
+      "{(0 => \"red\"); (0 => \"blue\"); (1 => 10)}"
+    ]
+  },
+  {
+    "id": "ported-fanout",
+    "query": "separate(2, 1)",
+    "status": "success",
+    "sources": [
+      "{(0 => \"green\"); (1 => 10)}"
+    ]
+  },
+  {
+    "id": "ported-fanout",
+    "query": "observe(3)",
+    "status": "no_outputs",
+    "sources": []
+  },
+  {
+    "id": "ported-fanout",
+    "query": "fanout({1 => {}}, scores)(1)",
+    "status": "success",
+    "sources": [
+      "{(0 => {}); (1 => 10)}"
+    ]
+  },
+  {
+    "id": "ported-fanout",
+    "query": "[unknown, observe(unknown)]",
+    "status": "success",
+    "sources": [
+      "{(0 => 1); (1 => {(0 => \"red\"); (0 => \"blue\"); (1 => 10)})}",
+      "{(0 => 2); (1 => {(0 => \"green\"); (1 => 20)})}"
+    ]
+  },
+  {
+    "id": "ported-relation-keys",
+    "query": "transported(5)",
+    "status": "success",
+    "sources": [
+      "{(0 => 5); (1 => 5)}"
+    ]
+  },
+  {
+    "id": "ported-relation-keys",
+    "query": "registry(duplicate)",
+    "status": "success",
+    "sources": [
+      "\"duplicate\""
+    ]
+  },
+  {
+    "id": "ported-relation-keys",
+    "query": "finiteRegistry({2 => 20; 1 => 10})",
+    "status": "success",
+    "sources": [
+      "\"table\""
+    ]
+  },
+  {
+    "id": "ported-relation-keys",
+    "query": "finiteRegistry({1 => 10})",
+    "status": "no_outputs",
+    "sources": []
+  },
+  {
+    "id": "ported-knights-and-knaves",
+    "query": "solve(free, free, free)",
+    "status": "success",
+    "sources": [
+      "{(0 => \"knave\"); (1 => \"knight\"); (2 => \"knave\")}"
+    ]
+  },
+  {
+    "id": "ported-knights-and-knaves",
+    "query": "solve(false, true, false)",
+    "status": "success",
+    "sources": [
+      "{(0 => \"knave\"); (1 => \"knight\"); (2 => \"knave\")}"
+    ]
+  },
+  {
+    "id": "ported-knights-and-knaves",
+    "query": "solve(true, false, true)",
+    "status": "no_outputs",
+    "sources": []
+  },
+  {
+    "id": "ported-shared-choice",
+    "query": "shared(choice(0))",
+    "status": "success",
+    "sources": [
+      "{(0 => \"a\"); (1 => 10)}",
+      "{(0 => \"b\"); (1 => 20)}"
+    ]
+  },
+  {
+    "id": "ported-shared-choice",
+    "query": "independent(0)",
+    "status": "success",
+    "sources": [
+      "{(0 => \"a\"); (0 => \"b\"); (1 => 10); (1 => 20)}"
+    ]
+  }
+]

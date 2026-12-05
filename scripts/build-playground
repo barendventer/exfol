@@ -25,6 +25,8 @@ cp "$project_root/src/Exfol/Evaluator/"*.hs engine/src/Exfol/Evaluator/
 cp "$project_root/src/Exfol/Next/"*.hs engine/src/Exfol/Next/
 cp "$project_root/library/next/"*.exfol engine/library/next/
 cp "$project_root/examples/next/parser/expression.exfol" engine/examples/next/parser/
+mkdir -p engine/examples/next/ported
+cp "$project_root/examples/next/ported/"*.exfol engine/examples/next/ported/
 cp "$project_root/src/Exfol/Fresh/Source.hs" engine/src/Exfol/Fresh/
 cp "$project_root/flake.lock" engine/flake.lock
 cp "$project_root/browser/toolchain.nix" engine/flake.nix

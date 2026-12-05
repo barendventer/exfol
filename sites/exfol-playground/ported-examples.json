@@ -1,0 +1,88 @@
+[
+  {
+    "id": "ported-booleans",
+    "title": "Booleans and success guards",
+    "description": "Ordinary strings name true and false. A false result and an empty relation are successful values; a failed lookup produces no output.",
+    "queries": [
+      "negate(true)",
+      "and(true, false)",
+      "positive(\"b\")",
+      "negative(\"c\")",
+      "no(1)",
+      "allowed(\"a\")"
+    ],
+    "sourceFile": "ported/booleans.exfol"
+  },
+  {
+    "id": "ported-equality",
+    "title": "Equality and the occurs check",
+    "description": "Repeated parameters impose equality. A finite value cannot contain itself.",
+    "queries": [
+      "eq(5, 5)(9)",
+      "eq(3, 5)",
+      "eq(unknown, 5)",
+      "eq(unknown, [unknown])",
+      "eq([1, 2], [1, 2])(7)"
+    ],
+    "sourceFile": "ported/equality.exfol"
+  },
+  {
+    "id": "ported-builders",
+    "title": "Higher-order relation builders",
+    "description": "Composition preserves every successful path. Overlay prefers a successful left result, including false and an empty value.",
+    "queries": [
+      "twice(true)",
+      "combined(0)",
+      "chosen(1)",
+      "chosen(2)",
+      "chosen(3)"
+    ],
+    "sourceFile": "ported/builders.exfol"
+  },
+  {
+    "id": "ported-fanout",
+    "title": "Relational fanout and products",
+    "description": "Two observations share an input; a field can retain several outputs in its indexed relation. Square brackets require every field to succeed.",
+    "queries": [
+      "observe(1)",
+      "separate(2, 1)",
+      "observe(3)",
+      "fanout({1 => {}}, scores)(1)",
+      "[unknown, observe(unknown)]"
+    ],
+    "sourceFile": "ported/fanout.exfol"
+  },
+  {
+    "id": "ported-relation-keys",
+    "title": "Relations as values and keys",
+    "description": "Transporting a relation does not execute it. Finite relation keys compare their association sets independently of order.",
+    "queries": [
+      "transported(5)",
+      "registry(duplicate)",
+      "finiteRegistry({2 => 20; 1 => 10})",
+      "finiteRegistry({1 => 10})"
+    ],
+    "sourceFile": "ported/relation-keys.exfol"
+  },
+  {
+    "id": "ported-knights-and-knaves",
+    "title": "Knights and knaves",
+    "description": "Alice says Bob is a knave; Bob says Alice and Carol share a kind; Carol says Alice is a knight. Solve the three truth constraints together.",
+    "queries": [
+      "solve(free, free, free)",
+      "solve(false, true, false)",
+      "solve(true, false, true)"
+    ],
+    "sourceFile": "ported/knights-and-knaves.exfol"
+  },
+  {
+    "id": "ported-shared-choice",
+    "title": "Shared and independent choices",
+    "description": "Passing one choice into fanout preserves its correlations. Calling the choice separately retains independent alternatives in each output field.",
+    "queries": [
+      "shared(choice(0))",
+      "independent(0)"
+    ],
+    "sourceFile": "ported/shared-choice.exfol"
+  }
+]

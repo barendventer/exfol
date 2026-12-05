@@ -1,0 +1,10 @@
+# Ported from examples/relational-wiring.exfol.
+# shared(choice(0)) yields two correlated indexed relations: ["a",10] and ["b",20].
+# independent(0) has both letters at index 0 and both numbers at index 1.
+fanout = (?f, ?g) => (?x => [f(x), g(x)]);
+compose = (?f, ?g) => (?x => g(f(x)));
+choice = {0 => 1; 0 => 2};
+letters = {1 => "a"; 2 => "b"};
+numbers = {1 => 10; 2 => 20};
+shared = fanout(letters, numbers);
+independent = fanout(compose(choice, letters), compose(choice, numbers));

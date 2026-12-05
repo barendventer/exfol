@@ -91,18 +91,18 @@ function render(result){
 }
 function renderNext(result){
   if(matchMedia('(max-width:850px)').matches)$('result-panel').scrollIntoView({behavior:'smooth',block:'start'});
-  const labels={success:'Successful outputs',no_outputs:'No outputs',parse_error:'Parse diagnostic',input_error:'Input diagnostic',refused:'Evaluation refused'};
-  $('status').textContent=labels[result.status]||'Unknown response';$('status').className='badge '+(result.status==='success'?'complete':'neutral');
+  const labels={success:'Successful outputs',constrained:'Constrained solution space',no_outputs:'No outputs',parse_error:'Parse diagnostic',input_error:'Input diagnostic',refused:'Evaluation refused'};
+  $('status').textContent=labels[result.status]||'Unknown response';$('status').className='badge '+(['success','constrained'].includes(result.status)?'complete':'neutral');
   $('results').replaceChildren();$('raw').hidden=false;$('output').textContent=JSON.stringify(result,null,2);
-  $('summary').textContent=result.status==='success'?'Pure next-version evaluation. Annotations are retained but not executed by this probe.':result.status==='no_outputs'?'No outputs were produced. This differs from returning the empty cloud.':'No conclusion of absence was established. The next implementation may lack a required capability.';
-  for(const value of result.values||[])card(value.reconstruction==='available'?'Reusable expression':'Successful value; reconstruction unavailable',value.source??value.message);
+  $('summary').textContent=result.status==='constrained'?'Successful symbolic results. The reusable expression retains shared variables and their joint restrictions; this is not stopped evaluation.':result.status==='success'?'Pure next-version evaluation. Annotations are retained but not executed by this probe.':result.status==='no_outputs'?'No outputs were produced. This differs from returning the empty cloud.':'No conclusion of absence was established. The next implementation may lack a required capability.';
+  for(const value of result.values||[])card(value.reconstruction==='available'?(result.status==='constrained'?'Joint reusable expression':'Reusable expression'):'Successful value; reconstruction unavailable',value.source??value.message);
   if(result.message)card('Diagnostic',result.message,'error-card');
   if(result.status==='no_outputs')card('No outputs','∅');
 }
 function switchMode(mode){
   if(active)cancel('Language switched. No conclusion was established.');persist();languageMode=mode;examples=catalogs[mode];$('language-mode').value=mode;
   $('example').replaceChildren(...examples.map(example=>{const option=node('option',example.title);option.value=example.id;return option;}));
-  $('query-help').textContent=mode==='next'?'Explicit imports; relation(value) application; ...cloud precipitation. Pure probe only. Required parity gaps can produce refusals.':'Original syntax: relation(value), then and else. Original solver backend.';
+  $('query-help').textContent=mode==='next'?'Explicit imports; relation(value) application; ...cloud precipitation. Pure probe only. Parity gaps can produce refusals.':'Original syntax: relation(value), then and else. Original solver backend.';
   view.dispatch({effects:languageSlot.reconfigure(language())});
   const draft=drafts[mode],initial=examples.find(example=>example.id===draft?.example)||examples[0];choose(initial,draft);
   lastRequest=null;markStale();$('results').replaceChildren();$('raw').hidden=true;$('output').textContent='';$('elapsed').textContent='';$('status').textContent='Ready';$('summary').textContent=mode==='next'?'Next syntax uses the actual next evaluator. This is a parity preview, not full prototype equivalence.':'Original prototype evaluator selected.';enableControls();

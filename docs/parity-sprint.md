@@ -55,25 +55,18 @@ not the desired standard-library resolution model.
 ## Delivered and verified slice
 
 Closed module/import execution, finite reverse solving and scoped closure
-reconstruction now pass all 28 current prelude acceptance tests. Nominal I/O has
-12 independent tests; module/scope/inverse behavior has 22. The normal bootstrap
-regression command covers 614 passing cases, with 90 doctests passing separately.
-CodeMirror has Next/Original modes and seven next-version examples; 296 tests
-exercise actual Wasm, including nominal request inspection and the Exfol parser.
-Visual interaction QA was unavailable because no browser automation surfaces
-were exposed. Publication status is reported separately from implementation.
+reconstruction now pass 582 prelude acceptance/reference tests. Joint variable
+refinement and source reconstruction have 45 tests; nominal I/O and allocation
+have 25; module/scope/inverse behavior has 22. The normal next regression command
+covers 672 passing cases. CodeMirror has Next/Original modes and fifteen next-version
+examples, including shared-variable inspection. Visual interaction QA remains
+separate from the actual Wasm engine tests and is not claimed here.
 
-Full parity is not claimed: free-variable refinement, logical export contexts,
+Full parity is not claimed: logical export contexts,
 generative imports, arbitrary inverse synthesis, quotation evaluation, reusable
 residuals and resumed fresh allocation remain gaps. The old implementation is
 retained. The nominal driver uses `next-run --standard-io`; compatibility named
 operations are rejected by that driver and remain isolated to the legacy path.
-
-The verified Next/Original playground update was published privately on
-2026-12-04 at https://exfol-playground-kai.barendventer.chatgpt.site, retaining
-its existing audience. Source commit: 21dcd75acc3b700604d2dfb9d005e941d11a81c1.
-Native repository changes remain uncommitted; the Sites source snapshot is a
-separate publication repository.
 
 ## Finite prelude construction
 
@@ -93,5 +86,5 @@ exercise construction, inspection and actual calls. Atomic application alternati
 have no outputs; they do not abort other successful alternatives.
 
 Full symbolic operator parity remains unfinished. The current implementation also
-still uses a global bootstrap budget, and shared logical-context acceptance work
-remains incomplete. These limitations are separate from finite prelude construction.
+still uses a global bootstrap budget. The implemented finite/local joint-context
+slice does not include logical module exports or arbitrary inverse synthesis. These limitations are separate from finite prelude construction.

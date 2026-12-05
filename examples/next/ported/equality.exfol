@@ -1,0 +1,6 @@
+# Ported from examples/equality-relation.exfol.
+# eq(3, 5) and eq(unknown, [unknown]) have no outputs.
+# eq(unknown, 5) succeeds with the identity relation as its output.
+yes = ?value => value;
+eq = (?x, x) => yes;
+unknown = free;

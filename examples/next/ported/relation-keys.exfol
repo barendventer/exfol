@@ -1,0 +1,9 @@
+# Ported from examples/relation-keys.exfol.
+# finiteRegistry({2 => 20; 1 => 10}) returns "table"; a missing association fails.
+# registry reuses the same transported closure value as its key.
+duplicate = ?x => [x, x];
+identity = ?value => value;
+transported = identity(duplicate);
+registry = {duplicate => "duplicate"};
+table = {1 => 10; 2 => 20};
+finiteRegistry = {table => "table"};

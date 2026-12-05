@@ -20,18 +20,18 @@ comparison does not certify complete support in the original prototype.
 | Forward concrete lookup and alternatives | Implemented | Implemented under cloud/precipitation semantics |
 | Arrays/products | Primitive tuple representation | Indexed association desugaring, including complete products |
 | Recursion interpretation | Generic symbolic structural protocols | Generic fueled Rec protocols; Exfol parser demonstrates them |
-| Output-only and named logical variables | Implemented refinement/alias contexts | Initial `free`/substitution support; shared-context acceptance cases still fail |
-| Joint equations/disequalities, retained constraints | Implemented supported fragment | Initial partial implementation; fidelity acceptance cases still fail |
+| Output-only and named logical variables | Implemented refinement/alias contexts | Implemented finite joint refinement, aliases and call-local freshness |
+| Joint equations/disequalities, retained constraints | Implemented supported fragment | Finite structural equations/disequalities and joint reconstruction |
 | Prelude composition, overlay and converse | Primitive operations plus library experiments | Actual Exfol definitions; finite-table materialization plus lookup/reconstruction tests |
 | Converse and inverse solving | Supported prototype fragment | Finite/structural inverse matching; underdetermined cases refuse |
 | Higher-order matching/equality | Richer scoped support, with documented limits | Concrete row-set/finite inverse patterns; canonical higher-order equality still limited |
 | Nominal freshness | Injectable allocation implemented | Injected nominal allocation and explicit tag registries; generative imports still refuse |
 | Modules, sealing and separate compilation | Implemented supported imports/artifacts | Closed module/ordinary import execution; logical contexts and separate compilation remain missing |
 | Quoted symbolic syntax | Prototype symbolic expression facilities | Quotation/embed/splice syntax only |
-| Reusable inspection | Successful contexts and individual stopped alternatives | Closed data and captured rules reconstruct; named nominal requests use extraction-scope references; stopped work remains unavailable |
+| Reusable inspection | Successful contexts and individual stopped alternatives | Closed data, captured rules and joint constrained outputs reconstruct; nominal references use extraction scope; stopped work remains unavailable |
 | Assertion checks | Integrated checks | Metadata/check protocol exists; probe/driver does not execute checks |
 | External I/O | Separate next-iteration addition | Native/simulated handlers and transaction harness available |
-| Browser/CodeMirror | Preserved Original mode | Explicit Next mode, seven examples and actual shared Wasm probe |
+| Browser/CodeMirror | Preserved Original mode | Explicit Next mode, fifteen examples and actual shared Wasm probe |
 
 Evidence lives in docs/evaluation.md, docs/module-boundaries.md,
 docs/inspection-round-trip.md, Exfol.Next.Core, Exfol.Next.Evaluation,
@@ -109,7 +109,7 @@ tests, not those annotations.
    Integrate assertion observations.
 4. Maintain the implemented explicit next-version browser mode over shared APIs.
    Extend its matched grammar assistance/examples as supported capabilities grow.
-   The current 296 Wasm tests cover prelude operations, nominal request inspection
+   The current 341 Wasm tests cover prelude operations, nominal request inspection
    and the Exfol parser. Visual browser interaction QA was unavailable in this
    environment; do not claim it was performed.
 5. Once those capabilities are reviewed, promote the new commands/examples in
@@ -137,15 +137,40 @@ boundaries; repeatedly traversing accumulated immutable data is unnecessary.
 The bootstrap's global budget remains a documented limitation rather than the
 intended default termination policy.
 
-### Verification and remaining acceptance failures
+### Joint-context parity
 
-The finite-materialization change passes **582 prelude tests**, including process
-fixtures and exhaustive finite references, **90 doctests**, and **296 shared
-WebAssembly/frontend tests**. The complete
-`next-test` command currently runs 626 cases: 618 pass and eight fail. Seven
-failures belong to the unfinished logical-context/constraint acceptance suite;
-the other checks that strict I/O preparation rejects `main = free` rather than
-accepting an unresolved plan. These failures were present before this
-materialization work and remain active. All 77 self-parser cases and all 16
-nominal I/O cases pass. Do not describe this as complete next-version parity or a
-green full test run.
+[joint logical contexts](next-constraints.md) now support named refinement,
+correlated alternatives, structural disequalities, occurs checks and joint reusable
+source. The active acceptance suite also checks set duplicate collapse, symmetric
+conditional equality, partial versus complete products, whole-association guard
+scope and fresh variables after earlier source branching. Strict I/O preparation
+rejects unresolved main values. These close the eight previously recorded failures.
+
+Logical module exports still refuse until whole-context sealing/freshening is
+implemented. Allocation in dependent calls or parameter matches can also refuse
+when sharing one structural source occurrence has not been justified. Independent
+construction and direct guarded/indexed allocations are shared without effect
+replay; a positional trace is never used as identity. Stopped computation source,
+full higher-order matching, generative imports, checking annotations and the default
+execution policy remain later parity work.
+
+Current native evidence: **672 next regression cases and 582 prelude cases pass**.
+This includes 45 joint-context and 25 allocation/I/O cases. The old eight failures
+are closed. Dependent computed-pattern cardinality remains an explicit refusal
+boundary; the `dependent-pattern.exfol` test does not demonstrate a successful
+match. See [the exact constraint boundary](next-constraints.md).
+
+Independent review covers conditional equality, duplicate collapse, capture,
+nominal reconstruction and allocation sharing. Conditional member normalization
+retains only restrictions not already supplied by the enclosing context, so
+reconstruction does not accumulate guards on subsequent round trips.
+
+Seven prototype examples have next-language ports in `examples/next/ported/`.
+The playground reads those canonical files at build time and tests every displayed
+query in the actual WebAssembly engine. They cover Boolean guards, equality and
+occurs checks, higher-order builders, fanout, relation keys, knights and knaves,
+and shared versus independent choices. Strings name the Boolean cases; no new
+primitive Boolean kind or application-specific host implementation is introduced.
+
+Current verification also includes 90 doctests and 341 WebAssembly/frontend cases.
+All 30 displayed queries in the seven ports have exact status/output expectations.

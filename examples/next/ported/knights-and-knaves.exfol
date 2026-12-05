@@ -1,0 +1,11 @@
+# Ported from examples/knights-and-knaves.exfol.
+# Strings name the two Boolean cases; failure is still absence of an output.
+# solve(free, free, free) yields ["knave", "knight", "knave"].
+true = "true";
+false = "false";
+negate = {true => false; false => true};
+sameKind = {(true, true) => true; (true, false) => false; (false, true) => false; (false, false) => true};
+eq = (?x, x) => {};
+role = {true => "knight"; false => "knave"};
+# A single relation keeps every clue in the same joint solution context.
+solve = (?alice, ?bob, ?carol) => [role(alice), role(bob), role(carol)] : eq(alice, negate(bob)) : eq(bob, sameKind(alice, carol)) : eq(carol, alice);

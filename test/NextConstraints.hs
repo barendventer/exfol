@@ -67,6 +67,153 @@ main = hspec $ do
         `shouldBe` Probe.Success [Probe.Reusable "\"yes\""]
       again <- oneSource (Probe.probe "restored" restore "restored")
       again `shouldBe` reconstructed
+  describe "joint reconstructed alternatives" $ do
+    it "does not collapse independent variables into one identity" $ do
+      reconstructed <- oneSource (Probe.probe "independent" "x=free; y=free;" "(x,y)")
+      let source = "restored = " ++ reconstructed ++ ";"
+      expect source "({(3,5)=>7})(restored)" ["7"]
+      expect source "({(3,3)=>7})(restored)" ["7"]
+    it "retains a shared variable across separate returned alternatives" $ do
+      reconstructed <- oneSource (Probe.probe "shared-alternatives" "x=free;" "...{(x,1);(x,2)}")
+      let source = "outputs = " ++ reconstructed ++ "; first = (?a,1)=>a; second = (?b,2)=>b; same=(?v,v)=>v; selected = first(outputs); required = same((selected,3));"
+      expect source "second(outputs)" ["3"]
+  describe "named refinement and independent branches" $ do
+    it "specializes earlier aliases after a later required declaration" $
+      expect "x = free; alias = x; same = (?a, a) => a; required = same((x, 3));" "alias" ["3"]
+    it "retains the correlation between a required lookup and its input" $ do
+      let source = "x = free; finite = {1=>10; 2=>20}; selected = finite(x); onlyTwo = {2=>{}}; required = onlyTwo(x);"
+      expect source "(x, selected)" ["{(0 => 2); (1 => 20)}"]
+    it "does not conjoin requirements from different alternative branches" $
+      expect "x = free; same = (?a, a) => a;" "...{same((x, 1)); same((x, 2))}" ["1", "2"]
+    it "does not erase a successful empty cloud used as a condition" $
+      expect "x = free; same = (?a, a) => {};" "x : same((x, 3))" ["3"]
+    it "does not mutate a compiled context between independent probes" $ do
+      let source = "x = free; same = (?a, a) => a;"
+      expect source "x : same((x, 3))" ["3"]
+      expect source "x : same((x, 5))" ["5"]
+    it "allocates independent output variables for separate calls" $ do
+      let source = "make = ?ignored => free; a = make(0); b = make(0); same = (?x, x) => x;"
+      expect source "b : same((a, 3)) : same((b, 5))" ["5"]
+    it "preserves an escaping variable shared by an alias" $
+      expect "make = ?ignored => free; a = make(0); b = a; same = (?x, x) => x;"
+        "same((a, 3)) : same((b, 5))" []
+  describe "contradictory required declarations" $ do
+    it "does not resurrect an earlier context after a later contradiction" $
+      expect "x=free; alias=x; same=(?a,a)=>a; first=same((x,3)); second=same((alias,5));" "alias" []
+    it "retains inconsistency established by an occurs check in a declaration" $
+      expect "x=free; same=(?a,a)=>a; impossible=same((x,(x,)));" "x" []
+  describe "structural constraints and occurs checks" $ do
+    it "refutes a variable equated with a finite structure containing itself" $
+      expect "x = free; same = (?a, a) => a;" "same((x, (x,)))" []
+    it "refutes a variable captured in its own proposed relation value" $
+      expect "x = free; same = (?a, a) => a;" "same((x, ?ignored => x))" []
+    it "does not treat an unused lexical capture as a recursive value" $
+      expect "x = free; same = (?a, a) => a;" "same((x, ?ignored => 3))(9)" ["3"]
+    it "ignores unused generated captures in complete-product closures" $
+      expect "x=free; same=(?a,a)=>a; box=[x,(?ignored=>3)];"
+        "same((x,box(1)))(9)" ["3"]
+    it "keeps tuple disequality joint instead of excluding each component" $ do
+      let source = "x = free; y = free; pair = (x,y) : not ({(3,5)=>{}})((x,y));"
+      reconstructed <- oneSource (Probe.probe "tuple-disequality" source "pair")
+      expect ("restored = " ++ reconstructed ++ ";") "({(3,5)=>1})(restored)" []
+      expect ("restored = " ++ reconstructed ++ ";") "({(3,7)=>1})(restored)" ["1"]
+      expect ("restored = " ++ reconstructed ++ ";") "({(2,5)=>1})(restored)" ["1"]
+    it "propagates a retained disequality through an alias" $
+      expect "x = free; alias = x; restricted = x : not ({3=>{}})(x); same = (?a,a)=>a;"
+        "same((alias,3))" []
+  describe "complement of joint success contexts" $ do
+    it "retains disequality between two unresolved variables" $ do
+      let source = "x=free; y=free; same=(?a,a)=>{}; pair=(x,y):not same((x,y));"
+      representation <- oneSource (Probe.probe "variable-disequality" source "pair")
+      let restored = "restored=" ++ representation ++ ";"
+      expect restored "({(3,3)=>7})(restored)" []
+      expect restored "({(3,5)=>7})(restored)" ["7"]
+    it "complements a disjunction without excluding crossed pairs" $ do
+      let source = "x=free; y=free; forbidden={(1,10)=>{};(2,20)=>{}}; pair=(x,y):not forbidden((x,y));"
+      representation <- oneSource (Probe.probe "joint-complement" source "pair")
+      let restored = "restored=" ++ representation ++ ";"
+      expect restored "({(1,10)=>7;(2,20)=>7})(restored)" []
+      expect restored "({(1,20)=>7;(2,10)=>7})(restored)" ["7"]
+  describe "partial and complete product contexts" $ do
+    it "retains a partial indexed relation when one field fails" $
+      expect "x = 3; finite = {1=>10; 2=>20};" "(x, finite(x))" ["{(0 => 3)}"]
+    it "eliminates a complete product when one field fails" $
+      expect "x = 3; finite = {1=>10; 2=>20};" "[x, finite(x)]" []
+    it "retains correlations while a complete product narrows its parameter" $ do
+      let source = "x = free; finite = {1=>10; 2=>20}; pair = [x, finite(x)];"
+      representations <- sources (Probe.probe "complete" source "pair")
+      let restored = "restored = ...{" ++ List.intercalate ";" representations ++ "};"
+      expect restored "({(1,10)=>1; (2,20)=>2})(restored)" ["1", "2"]
+      expect restored "({(1,20)=>1; (2,10)=>2})(restored)" []
+  describe "correlated existence across product fields" $ do
+    it "cannot combine witnesses from incompatible field contexts" $
+      expect "x = free; first = {1=>10}; second = {2=>20};" "[first(x), second(x)]" []
+    it "preserves the empty partial array outside both field domains" $ do
+      let source = "x = free; first = {1=>10}; second = {2=>20}; partial = (first(x), second(x));"
+      representation <- oneSource (Probe.probe "partial-absence" source "x : ({{}=>7})(partial)")
+      let restored = "restored=" ++ representation ++ ";"
+      expect restored "({1=>7;2=>7})(restored)" []
+      expect restored "({3=>7})(restored)" ["7"]
+  describe "set equality under refinement" $ do
+    it "allows refinement to collapse duplicate cloud members" $
+      expect "x=free; same=(?a,a)=>a;" "x : same(({x;1},{1}))" ["1"]
+    it "preserves the same duplicate-collapse solutions in reverse order" $
+      expect "x=free; same=(?a,a)=>a;" "x : same(({1},{x;1}))" ["1"]
+    it "allows refinement to collapse duplicate associations" $
+      expect "x=free; same=(?a,a)=>a;" "x : same(({0=>x;0=>1},{0=>1}))" ["1"]
+    it "treats conditional member equality symmetrically" $ do
+      let source = "x=free; f={1=>10}; same=(?a,a)=>a;"
+      left <- oneSource (Probe.probe "conditional-left" source "same(((x,f(x)),(x,)))")
+      right <- oneSource (Probe.probe "conditional-right" source "same(((x,),(x,f(x))))")
+      expect ("restored=" ++ left ++ ";") "({(1,)=>7})(restored)" []
+      expect ("restored=" ++ right ++ ";") "({(1,)=>7})(restored)" []
+      expect ("restored=" ++ left ++ ";") "({(2,)=>7})(restored)" ["7"]
+      expect ("restored=" ++ right ++ ";") "({(2,)=>7})(restored)" ["7"]
+  describe "captures inside module-producing closures" $ do
+    it "retains enclosing values used by a returned module" $ do
+      let source = "make=?a=>(?ignored=>module M{value=a;}); f=make(7);"
+      representation <- oneSource (Probe.probe "module-capture" source "f")
+      let restored = "restored=" ++ representation ++ ";"
+      expect restored "restored(0)(\"value\")" ["7"]
+      stableSource source "f"
+  describe "precipitating constrained clouds" $ do
+    it "retains the cloud constraint on every precipitated alternative" $ do
+      let source = "x=free; f={1=>10}; c={3;5}:not f(x);"
+      representation <- oneSource (Probe.probe "constrained-cloud" source "(x,...c)")
+      let restored = "restored=" ++ representation ++ ";"
+      expect restored "({{0=>1;1=>3;1=>5}=>7})(restored)" []
+      expect restored "({{0=>2;1=>3;1=>5}=>7})(restored)" ["7"]
+      stableSource source "(x,...c)"
+  describe "canonical conditional contexts" $ do
+    it "does not accumulate guards on conditional tuple fields" $
+      stableSource "x=free; same=(?a,a)=>a;" "(same((x,3)),same((x,5)))"
+    it "normalizes inherited guards in both equality orientations" $ do
+      let source = "x=free; same=(?a,a)=>a; f={1=>10};"
+      stableSource source "same(((x,),(x,f(x))))"
+      stableSource source "same(((x,f(x)),(x,)))"
+    it "specializes conditional members against each required world" $ do
+      let source = "x=free; domain={1=>{};2=>{}}; required=domain(x); f={1=>10}; g={2=>20};"
+      representations <- sources (Probe.probe "required-members" source "(x,f(x),g(x))")
+      let restored = "restored=...{" ++ List.intercalate ";" representations ++ "};"
+      expect restored "({{0=>1;1=>10}=>7;{0=>2;2=>20}=>7})(restored)" ["7"]
+      expect restored "({{0=>1;1=>10;2=>20}=>7})(restored)" []
+      stableSources source "(x,f(x),g(x))"
+    it "retains conditional negative members through reconstruction" $ do
+      let source = "x=free; f={1=>10};"
+      stableSource source "(f(x), 20 : not f(x))"
+  describe "fresh declarations after context branching" $ do
+    it "shares one new logical variable across earlier context alternatives" $ do
+      let source = "x=free; finite={1=>{};2=>{}}; required=finite(x); y=free; pairs=(x,y);"
+      representation <- oneSource (Probe.probe "branch-free" source "pairs")
+      let restored = "pairs=" ++ representation ++ "; first=(1,?a)=>a; second=(2,?b)=>b; same=(?v,v)=>v; selected=first(pairs); required=same((selected,3));"
+      expect restored "second(pairs)" ["3"]
+  describe "association-local constraint scope" $ do
+    it "retains introduced parameters in a whole-association guard" $ do
+      let source = "f = (?x => x) : not ({3=>{}})(x);"
+      expect source "f(3)" []
+      expect source "f(5)" ["5"]
+    it "propagates a guarded input pattern's refinements" $
+      expect "same=(?a,a)=>a; f=(?x : same((x,3)))=>x; y=free;" "f(y)" ["3"]
   describe "constraint process protocol" $ do
     it "returns reusable constrained output through JSON without external effects" $ do
       (code, output, errors) <- Process.readProcessWithExitCode "exfol-next"
@@ -81,6 +228,7 @@ fixture name = readFile ("test/next-constraints/" ++ name ++ ".exfol")
 
 sources :: Probe.Result -> IO [String]
 sources (Probe.Success outputs) = mapM outputSource outputs
+sources (Probe.Constrained outputs) = mapM outputSource outputs
 sources other = fail ("expected reusable successful constrained solution space; got " ++ show other)
 
 outputSource :: Probe.Output -> IO String
@@ -93,3 +241,29 @@ oneSource result = do
   case answers of
     [source] -> pure source
     other -> fail ("expected one joint scoped representation; got " ++ show other)
+
+-- Ground observations compare complete output sets while retaining informative
+-- Hspec expected/actual failures for every individual source/query case.
+expect :: String -> String -> [String] -> IO ()
+expect source query expected = case Probe.probe "constraint-regression" source query of
+  Probe.NoOutputs -> expected `shouldBe` []
+  Probe.Success outputs -> do
+    actual <- mapM outputSource outputs
+    List.sort (List.nub actual) `shouldBe` List.sort (List.nub expected)
+  other -> fail ("expected ground outputs " ++ show expected ++ "; got " ++ show other)
+
+-- Check immediate canonical stability, then repeat once more to catch guard growth.
+stableSource :: String -> String -> IO ()
+stableSource source query = do
+  first <- oneSource (Probe.probe "canonical-context" source query)
+  second <- oneSource (Probe.probe "canonical-context" ("restored=" ++ first ++ ";") "restored")
+  second `shouldBe` first
+  third <- oneSource (Probe.probe "canonical-context" ("restored=" ++ second ++ ";") "restored")
+  third `shouldBe` second
+
+stableSources :: String -> String -> IO ()
+stableSources source query = do
+  first <- sources (Probe.probe "canonical-alternatives" source query)
+  second <- sources (Probe.probe "canonical-alternatives"
+    ("restored=...{" ++ List.intercalate ";" first ++ "};") "restored")
+  List.sort second `shouldBe` List.sort first

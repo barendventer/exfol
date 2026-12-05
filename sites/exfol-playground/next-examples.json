@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "next-constraints",
+    "title": "Shared variables and constraints",
+    "description": "Aliases share a logical variable. Successful refinements preserve correlations; inspection reconstructs a joint symbolic solution space.",
+    "source": "x = free;\nalias = x;\nsame = (?a, a) => a;\nfinite = {1 => 10; 2 => 20};\npending = free;\n",
+    "queries": [
+      "(x, alias)",
+      "alias : same((x, 3))",
+      "same((x, 3)) : same((alias, 5))",
+      "[x, finite(x)]",
+      "pending : not ({3 => {}})(pending)"
+    ]
+  },
+  {
     "id": "next-composition",
     "title": "Prelude: composition and overlay",
     "description": "Ordinary Exfol higher-order relations, imported explicitly. The complete prelude source is included here as the browser's current module catalog.",
