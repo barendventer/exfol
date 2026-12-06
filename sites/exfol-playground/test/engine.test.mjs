@@ -639,6 +639,24 @@ for (const expected of portedExpectations) test(`ported example: ${expected.id}:
     assert.equal(value.reconstruction, 'available', JSON.stringify(value));
     return value.source;
   }).sort(), expected.sources);
+  if (expected.status === 'stopped') {
+    assert.equal(result.residual.reconstruction, 'available', JSON.stringify(result));
+    assert.equal(result.residual.source, expected.residual);
+    const again = nextProbe(example.source, result.residual.source);
+    assert.equal(again.status, 'stopped', JSON.stringify(again));
+    assert.equal(again.residual.source, result.residual.source);
+  } else if (expected.status === 'constrained') {
+    assert.equal(result.values.length, 1, JSON.stringify(result));
+    const again = nextProbe(example.source, result.values[0].source);
+    assert.equal(again.status, 'constrained', JSON.stringify(again));
+    assert.equal(again.values[0].source, result.values[0].source);
+  }
+});
+test('every displayed port query has an executable expectation', () => {
+  const displayed = nextExamples.filter(example => example.id.startsWith('ported-'))
+    .flatMap(example => example.queries.map(query => JSON.stringify([example.id, query]))).sort();
+  const checked = portedExpectations.map(expected => JSON.stringify([expected.id, expected.query])).sort();
+  assert.deepEqual(checked, displayed);
 });
 for (const query of ['(same((x,3)),same((x,5)))', 'same(((x,),(x,f(x))))']) {
   test(`next conditional source is canonically stable: ${query}`, () => {

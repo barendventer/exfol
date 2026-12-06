@@ -1,0 +1,8 @@
+# Ported from examples/partial-evaluation.exfol.
+# Ordinary strings stand in for the prototype Boolean literals.
+true = "true";
+false = "false";
+unknown = free;
+cond = {(true, ?chosen, ?unused) => chosen; (false, ?unused, ?chosen) => chosen};
+partial = cond(true, [5, unknown], 0);
+irrelevant = cond(true, 5, unknown);

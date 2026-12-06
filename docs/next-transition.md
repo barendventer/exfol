@@ -31,7 +31,7 @@ comparison does not certify complete support in the original prototype.
 | Reusable inspection | Successful contexts and individual stopped alternatives | Closed data, captured rules and joint constrained outputs reconstruct; nominal references use extraction scope; stopped application continuations reconstruct |
 | Assertion checks | Integrated checks | Metadata/check protocol exists; probe/driver does not execute checks |
 | External I/O | Separate next-iteration addition | Native/simulated handlers and transaction harness available |
-| Browser/CodeMirror | Preserved Original mode | Explicit Next mode, fifteen examples and actual shared Wasm probe |
+| Browser/CodeMirror | Preserved Original mode | Explicit Next mode, eighteen examples and actual shared Wasm probe |
 
 Evidence lives in docs/evaluation.md, docs/module-boundaries.md,
 docs/inspection-round-trip.md, Exfol.Next.Core, Exfol.Next.Evaluation,
@@ -109,7 +109,7 @@ tests, not those annotations.
    Integrate assertion observations.
 4. Maintain the implemented explicit next-version browser mode over shared APIs.
    Extend its matched grammar assistance/examples as supported capabilities grow.
-   The current 352 Wasm tests cover prelude operations, nominal request inspection
+   The current 377 Wasm tests cover prelude operations, nominal request inspection
    and the Exfol parser. Visual browser interaction QA was unavailable in this
    environment; do not claim it was performed.
 5. Once those capabilities are reviewed, promote the new commands/examples in
@@ -165,15 +165,16 @@ nominal reconstruction and allocation sharing. Conditional member normalization
 retains only restrictions not already supplied by the enclosing context, so
 reconstruction does not accumulate guards on subsequent round trips.
 
-Seven prototype examples have next-language ports in `examples/next/ported/`.
+Ten prototype examples have next-language ports in `examples/next/ported/`.
 The playground reads those canonical files at build time and tests every displayed
 query in the actual WebAssembly engine. They cover Boolean guards, equality and
 occurs checks, higher-order builders, fanout, relation keys, knights and knaves,
-and shared versus independent choices. Strings name the Boolean cases; no new
+shared versus independent choices, captures, partial evaluation and stopped
+application continuations. Strings name the Boolean cases; no new
 primitive Boolean kind or application-specific host implementation is introduced.
 
-Current verification also includes 91 doctests and 352 WebAssembly/frontend cases.
-All 30 displayed queries in the seven ports have exact status/output expectations.
+Current verification also includes 91 doctests and 377 WebAssembly/frontend cases.
+All 51 displayed queries in the ten ports have exact status/output expectations.
 
 The [stopped application slice](next-stopped-lookups.md) has independent
 conformance review. It retains surrounding function/argument applications and

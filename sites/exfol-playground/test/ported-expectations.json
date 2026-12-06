@@ -229,5 +229,165 @@
     "sources": [
       "{(0 => \"a\"); (0 => \"b\"); (1 => 10); (1 => 20)}"
     ]
+  },
+  {
+    "id": "ported-captures",
+    "query": "five(99)",
+    "status": "success",
+    "sources": [
+      "5"
+    ]
+  },
+  {
+    "id": "ported-captures",
+    "query": "seven(99)",
+    "status": "success",
+    "sources": [
+      "7"
+    ]
+  },
+  {
+    "id": "ported-captures",
+    "query": "onlyFive(5)",
+    "status": "success",
+    "sources": [
+      "\"accepted\""
+    ]
+  },
+  {
+    "id": "ported-captures",
+    "query": "onlyFive(7)",
+    "status": "no_outputs",
+    "sources": []
+  },
+  {
+    "id": "ported-captures",
+    "query": "shared(1)",
+    "status": "success",
+    "sources": [
+      "7"
+    ]
+  },
+  {
+    "id": "ported-partial-evaluation",
+    "query": "partial",
+    "status": "constrained",
+    "sources": [
+      "((?free0 => {(0 => 5); (1 => free0)}) free)"
+    ]
+  },
+  {
+    "id": "ported-partial-evaluation",
+    "query": "irrelevant",
+    "status": "success",
+    "sources": [
+      "5"
+    ]
+  },
+  {
+    "id": "ported-partial-evaluation",
+    "query": "cond(false, unknown, 5)",
+    "status": "success",
+    "sources": [
+      "5"
+    ]
+  },
+  {
+    "id": "ported-partial-evaluation",
+    "query": "[unknown, cond(unknown, 5, 9)]",
+    "status": "success",
+    "sources": [
+      "{(0 => \"false\"); (1 => 9)}",
+      "{(0 => \"true\"); (1 => 5)}"
+    ]
+  },
+  {
+    "id": "ported-partial-evaluation",
+    "query": "unknown",
+    "status": "constrained",
+    "sources": [
+      "((?free0 => free0) free)"
+    ]
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "accept(x)",
+    "status": "success",
+    "sources": [
+      "\"true\""
+    ]
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "choices(0)",
+    "status": "constrained",
+    "sources": [
+      "((?free0 => ...({1; free0})) free)"
+    ]
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "f",
+    "status": "constrained",
+    "sources": [
+      "((?free0 => free0) free)"
+    ]
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "f(1)",
+    "status": "stopped",
+    "sources": [],
+    "residual": "((?free0 => (free0 1)) free)"
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "ignore(f(1))",
+    "status": "stopped",
+    "sources": [],
+    "residual": "((?free0 => ((?q0 => 7) (free0 1))) free)"
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "(f(1))(5)",
+    "status": "stopped",
+    "sources": [],
+    "residual": "((?free0 => ((free0 1) 5)) free)"
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "resume({1 => {}})",
+    "status": "success",
+    "sources": [
+      "7"
+    ]
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "resume({})",
+    "status": "no_outputs",
+    "sources": []
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "ignore(f(1)) : eq(f, {1 => {}})",
+    "status": "success",
+    "sources": [
+      "7"
+    ]
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "ignore(f(1)) : eq(f, {})",
+    "status": "no_outputs",
+    "sources": []
+  },
+  {
+    "id": "ported-stopped-applications",
+    "query": "({3 => {}})(choices(0)) : ({5 => {}})(choices(0))",
+    "status": "success",
+    "sources": [
+      "{}"
+    ]
   }
 ]

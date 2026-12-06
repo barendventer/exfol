@@ -58,7 +58,7 @@ Closed module/import execution, finite reverse solving and scoped closure
 reconstruction now pass 582 prelude acceptance/reference tests. Joint variable
 refinement and source reconstruction have 45 tests; nominal I/O and allocation
 have 30; stopped-computation inspection has 18; module/scope/inverse behavior has 22. The normal next regression command
-covers 695 passing cases. CodeMirror has Next/Original modes and fifteen next-version
+covers 695 passing cases. CodeMirror has Next/Original modes and eighteen next-version
 examples, including shared-variable inspection. Visual interaction QA remains
 separate from the actual Wasm engine tests and is not claimed here.
 

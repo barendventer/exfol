@@ -1,0 +1,13 @@
+# Ported from examples/residuals.exfol, then extended with pending applications.
+# The original free value and finite lookup already worked; the nested stopped
+# application continuations are the newly enabled part of this demonstration.
+# Stopped work is distinct from success and from proved absence of outputs.
+x = free;
+alias = x;
+accept = {1 => "true"};
+# The output-only variable is allocated per call, matching the original rule.
+choices = ?input => (...{1; free} : {0 => {}}(input));
+f = x;
+ignore = ?ignored => 7;
+eq = (?same, same) => {};
+resume = ?relation => ignore(relation(1));

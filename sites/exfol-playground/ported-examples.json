@@ -84,5 +84,50 @@
       "independent(0)"
     ],
     "sourceFile": "ported/shared-choice.exfol"
+  },
+  {
+    "id": "ported-captures",
+    "title": "Captured values and shared hidden variables",
+    "description": "Nested relations capture their outer values. A later required use refines a shared variable visible through both relation keys.",
+    "sourceFile": "ported/captures.exfol",
+    "queries": [
+      "five(99)",
+      "seven(99)",
+      "onlyFive(5)",
+      "onlyFive(7)",
+      "shared(1)"
+    ]
+  },
+  {
+    "id": "ported-partial-evaluation",
+    "title": "Partial evaluation with symbolic selectors",
+    "description": "A selected result can retain a free component. An unknown selector produces constrained alternatives rather than an unconditional choice.",
+    "sourceFile": "ported/partial-evaluation.exfol",
+    "queries": [
+      "partial",
+      "irrelevant",
+      "cond(false, unknown, 5)",
+      "[unknown, cond(unknown, 5, 9)]",
+      "unknown"
+    ]
+  },
+  {
+    "id": "ported-stopped-applications",
+    "title": "Reusable stopped application continuations",
+    "description": "A free relation value is successful data; applying it remains stopped. Nested calls retain the existence obligation of an ignored argument and can resume when their relation is supplied.",
+    "sourceFile": "ported/stopped-applications.exfol",
+    "queries": [
+      "accept(x)",
+      "choices(0)",
+      "f",
+      "f(1)",
+      "ignore(f(1))",
+      "(f(1))(5)",
+      "resume({1 => {}})",
+      "resume({})",
+      "ignore(f(1)) : eq(f, {1 => {}})",
+      "ignore(f(1)) : eq(f, {})",
+      "({3 => {}})(choices(0)) : ({5 => {}})(choices(0))"
+    ]
   }
 ]

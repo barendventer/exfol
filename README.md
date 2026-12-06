@@ -77,7 +77,7 @@ The original representation skeleton in `Exfol.Core` is distinct from the
 next iteration's `Exfol.Next.Core`.
 
 The [CodeMirror playground](sites/exfol-playground/README.md) offers explicit next-version and original modes, both running shared Haskell
-through WebAssembly. Next mode includes the new syntax and fifteen examples; the
+through WebAssembly. Next mode includes the new syntax and eighteen examples; the
 original mode and its saved drafts remain available. Build with `./scripts/dev playground-build` and preview with
 `./scripts/dev playground-serve`. Migration must change the shared backend,
 editor assistance, example catalog and tests together; changing highlighting

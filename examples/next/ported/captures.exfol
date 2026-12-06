@@ -1,0 +1,10 @@
+# Ported from examples/captures.exfol.
+# Its separate let-binding example is omitted: Next has no let syntax.
+constant = ?value => (?ignored => value);
+five = constant(5);
+seven = constant(7);
+only = ?value => (value => "accepted");
+onlyFive = only(5);
+unknown = free;
+shared = {0 => unknown; 1 => unknown};
+accepted = {7 => {}}(shared(0));
