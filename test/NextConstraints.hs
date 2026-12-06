@@ -11,6 +11,11 @@ import Test.Hspec (hspec, describe, it, shouldBe, shouldSatisfy)
 main :: IO ()
 main = hspec $ do
   describe "shared logical constraints in pure probes" $ do
+    it "intersects cloud membership constraints without choosing one witness" $ do
+      let source = "unknown = free; equalTo = ?expected => (expected => expected); belongingTo = ?cloud => (?input => equalTo(input)(...cloud));"
+      expect source
+        "unknown: belongingTo({1;2;3;4})(unknown): belongingTo({3;4;5})(unknown)"
+        ["3", "4"]
     it "unifies a repeated parameter with a concrete value" $ do
       source <- fixture "shared"
       Probe.probe "shared" source "same((x, 3))"
@@ -102,6 +107,69 @@ main = hspec $ do
       expect "x=free; alias=x; same=(?a,a)=>a; first=same((x,3)); second=same((alias,5));" "alias" []
     it "retains inconsistency established by an occurs check in a declaration" $
       expect "x=free; same=(?a,a)=>a; impossible=same((x,(x,)));" "x" []
+  describe "dependency-scoped contradictory refinements" $ do
+    it "eliminates a contradictory variable and its aliases but preserves an independent constant" $ do
+      source <- fixture "dependency-scope"
+      expect source "x" []
+      expect source "alias" []
+      expect source "seven" ["7"]
+    it "preserves independent associations in a partial array" $ do
+      source <- fixture "dependency-scope"
+      expect source "(x, seven)" ["{(1 => 7)}"]
+      expect source "{0=>x;1=>seven}" ["{(1 => 7)}"]
+      expect source "...{x;seven}" ["7"]
+    it "still requires every field of a complete product" $ do
+      source <- fixture "dependency-scope"
+      expect source "[x, seven]" []
+    it "does not erase an independent logical variable" $ do
+      source <- fixture "dependency-scope"
+      expect source "y : same((y,9))" ["9"]
+    it "preserves an independent lookup through a nested closure" $ do
+      source <- fixture "dependency-scope"
+      expect source "independent(0)(0)" ["7"]
+      expect source "dependent(0)(0)" []
+    it "retains an existence dependency even when the saved result is ground" $ do
+      let source = "x=free; gate=7:({3=>{}})(x); selected={3=>30}(x); bad={5=>{}}(x); independent=9;"
+      expect source "gate" []
+      expect source "selected" []
+      expect source "independent" ["9"]
+    it "prunes a saved partial relation without discarding its independent row" $ do
+      let source = "x=free; retained={0=>x;1=>7}; same=(?a,a)=>a; first=same((x,3)); second=same((x,5));"
+      expect source "retained" ["{(1 => 7)}"]
+      stableSource source "retained"
+    it "preserves independent rows saved between successful and contradictory refinements" $ do
+      let source = "x=free; same=(?a,a)=>a; first=same((x,3)); retained={0=>x;1=>7}; second=same((x,5));"
+      expect source "retained" ["{(1 => 7)}"]
+    it "preserves pruned captures through source reconstruction" $ do
+      let source = "x=free; f=?ignored=>{0=>x;1=>7}; same=(?a,a)=>a; first=same((x,3)); second=same((x,5));"
+      representation <- oneSource (Probe.probe "pruned-capture" source "f")
+      expect ("restored=" ++ representation ++ ";") "restored(0)" ["{(1 => 7)}"]
+      stableSource source "f"
+    it "propagates inconsistency through a joint constraint without erasing an unrelated variable" $ do
+      let source = "x=free; y=free; z=free; joint=({(1,10)=>{};(2,20)=>{}})((x,y)); bad={3=>{}}(x);"
+      expect source "y" []
+      expect source "z : ({9=>{}})(z)" ["9"]
+    it "eliminates only incompatible worlds of a disjunctive required declaration" $ do
+      let source = "x=free; y=free; same=(?a,a)=>a; required=...{same((x,3));same((y,4))}; selected=same((x,5));"
+      expect source "x" ["5"]
+      expect source "y" ["4"]
+      expect source "required" ["4"]
+    it "preserves an independent disjunct after another variable becomes impossible" $ do
+      let source = "x=free; y=free; either=...{({1=>{}})(x);({2=>{}})(y)}; first=({3=>{}})(x); second=({4=>{}})(x);"
+      expect source "x" []
+      expect source "y" ["2"]
+      expect source "either" ["{}"]
+    it "prunes earlier module exports after contradictory local refinements" $ do
+      let source = "M=module Example {x=free; retained={0=>x;1=>7}; seven=7; same=(?a,a)=>a; first=same((x,3)); second=same((x,5));};"
+      expect source "M.seven" ["7"]
+      expect source "M.retained" ["{(1 => 7)}"]
+      expect source "M.x" []
+    it "retains a separate correlated solution space after another component becomes inconsistent" $ do
+      source <- fixture "dependency-scope"
+      expect source "pair : ({(1,10)=>{}; (2,20)=>{}})(pair)"
+        ["{(0 => 1); (1 => 10)}", "{(0 => 2); (1 => 20)}"]
+      expect source "({(1,20)=>7;(2,10)=>7})(pair)" []
+      stableSources source "pair"
   describe "structural constraints and occurs checks" $ do
     it "refutes a variable equated with a finite structure containing itself" $
       expect "x = free; same = (?a, a) => a;" "same((x, (x,)))" []
@@ -215,6 +283,12 @@ main = hspec $ do
     it "propagates a guarded input pattern's refinements" $
       expect "same=(?a,a)=>a; f=(?x : same((x,3)))=>x; y=free;" "f(y)" ["3"]
   describe "constraint process protocol" $ do
+    it "preserves an independent binding after a contradiction through the CLI" $ do
+      (code, output, errors) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe", "test/next-constraints/dependency-scope.exfol", "seven"] ""
+      code `shouldBe` Exit.ExitSuccess
+      errors `shouldBe` ""
+      output `shouldBe` Probe.renderJSON (Probe.Success [Probe.Reusable "7"]) ++ "\n"
     it "returns reusable constrained output through JSON without external effects" $ do
       (code, output, errors) <- Process.readProcessWithExitCode "exfol-next"
         ["probe", "test/next-constraints/guard.exfol", "pending : not ({3 => {}})(pending)"] ""

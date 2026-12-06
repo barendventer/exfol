@@ -56,6 +56,13 @@ main = hspec $ do
     it "accepts a resolved request after a required logical refinement" $ do
       plan <- prepared "x=free; required={1=>{}}(x); main=Standard.IO.done;"
       fmap Effects.output (Effects.simulate Effects.emptyWorld plan) `shouldBe` Right ""
+    it "retains an independent main after another binding becomes contradictory" $ do
+      plan <- prepared "x=free; first={1=>{}}(x); second={2=>{}}(x); main=Standard.IO.write(\"once\")(Standard.IO.done);"
+      fmap Effects.output (Effects.simulate Effects.emptyWorld plan) `shouldBe` Right "once"
+    it "prunes a saved dependent main before the driver can execute it" $ do
+      program <- linked "x=free; main=Standard.IO.write(\"must not run\")(Standard.IO.done):({1=>{}})(x); contradiction={2=>{}}(x);"
+      fmap (const ()) (prepareWith Effects.standardIORegistry program)
+        `shouldSatisfy` leftContaining "no request or result"
     it "rejects an unresolved logical main at the strict driver boundary" $ do
       program <- linked "main=free;"
       fmap (const ()) (prepareWith Effects.standardIORegistry program) `shouldSatisfy` isLeft
@@ -87,6 +94,13 @@ main = hspec $ do
     it "keeps allocations in separate actual calls independent" $ do
       let allocated = probeAllocation "make = ?ignored => new;" "(make(1), make(2))"
       fmap (length . snd) allocated `shouldBe` Right 8
+    it "allocates an independent nominal binding once after another component becomes inconsistent" $ do
+      let source = "x=free; same=(?a,a)=>a; first=same((x,3)); second=same((x,5)); tag=new;"
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "independent-allocation" source "tag")
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+      result `shouldBe` Probe.Success [Probe.Reusable "tag"]
+      remaining `shouldBe` [UUID.fromWords 0 0 0 identifier | identifier <- [2..10]]
     it "distinguishes source allocations reached in different logical alternatives" $ do
       let source = "x=free; finite={1=>{};2=>{}}; required=finite(x); first={1=>{}}; second={2=>{}}; tags={(1=>(new:first(x)));(2=>(new:second(x)))};"
           (result, remaining) = State.runState

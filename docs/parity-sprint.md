@@ -56,11 +56,18 @@ not the desired standard-library resolution model.
 
 Closed module/import execution, finite reverse solving and scoped closure
 reconstruction now pass 582 prelude acceptance/reference tests. Joint variable
-refinement and source reconstruction have 45 tests; nominal I/O and allocation
-have 30; stopped-computation inspection has 18; module/scope/inverse behavior has 22. The normal next regression command
-covers 695 passing cases. CodeMirror has Next/Original modes and eighteen next-version
+refinement and source reconstruction have 61 tests; nominal I/O and allocation
+have 33; stopped-computation inspection has 18; module/scope/inverse behavior has 22.
+Query-local introductions and the pure probe protocol have 28 tests. The next
+regression suites cover 829 passing cases. CodeMirror has Next/Original modes and eighteen next-version
 examples, including shared-variable inspection. Visual interaction QA remains
 separate from the actual Wasm engine tests and is not claimed here.
+
+Inspector queries can introduce local names directly, such as
+`cond(false, ?x, ?y)`. Scope resolution precedes hygienic indexed lowering and
+preserves nested association scopes. Both successful constrained values and
+stopped lookups reconstruct with explicit variable scope. The actual Wasm suite
+has 391 passing cases, including the updated partial-evaluation demo queries.
 
 Full parity is not claimed: logical export contexts,
 generative imports, arbitrary inverse synthesis, quotation evaluation, general

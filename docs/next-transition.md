@@ -2,6 +2,12 @@
 
 ## Status
 
+[Dependency-scoped refinement](dependency-scoped-refinement.md) now preserves
+independent module values when another binding becomes impossible. Saved partial
+relations, captured closures and closed surviving exports are covered. Whole-context
+sealing/freshening of logical module exports remains required for full parameterized
+module parity and the cross-module empty-domain alternative to `Void`.
+
 The next implementation is an executable bootstrap slice, not a feature-equivalent
 replacement for the original prototype. Development can focus on it without
 removing the prototype, changing existing CLI meanings, or claiming that old
@@ -104,14 +110,19 @@ tests, not those annotations.
    gaps rather than testing that unsupported errors are desirable.
 2. Restore reusable source for relations, joint constrained values and refused
    work, including sharing and resolved effects. Preserve canonical second rounds.
+   [Query-local introductions](roadmap.md#query-local-variable-introductions-implemented)
+   are implemented, including `cond(false, ?x, ?y)`, lexical sharing, isolated query contexts and
+   faithful reconstruction of successful and stopped results. Broader continuation
+   and logical module context support remain open.
 3. Extend implemented closed namespace/module execution and nominal identity to
    joint logical export contexts, generative imports and incremental builds.
    Integrate assertion observations.
 4. Maintain the implemented explicit next-version browser mode over shared APIs.
    Extend its matched grammar assistance/examples as supported capabilities grow.
-   The current 377 Wasm tests cover prelude operations, nominal request inspection
-   and the Exfol parser. Visual browser interaction QA was unavailable in this
-   environment; do not claim it was performed.
+   The current 391 Wasm tests cover prelude operations, nominal request inspection,
+   dependency-scoped contradiction elimination, cloud membership intersection,
+   query-local scope/reconstruction and the Exfol parser. Visual browser interaction
+   QA was unavailable in this environment; do not claim it was performed.
 5. Once those capabilities are reviewed, promote the new commands/examples in
    place and retire the old implementation in a separately reviewable change.
    Decide the legacy compatibility/archive policy then. No retirement or command

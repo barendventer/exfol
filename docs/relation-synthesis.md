@@ -127,3 +127,30 @@ This direction builds on the existing separation of successful constrained
 solution spaces, pending lookups and concrete values. It does not change bare
 assertion equality into extensional equality or claim that the current solver
 can invert composition.
+
+## Future higher-order use case: deriving a conversion
+
+Explore recovering a curry-like operation from the definition of `uncurry`
+through general higher-order solving, rather than recognizing those library
+names or hardcoding a pair of conversions. This remains deferred to relational
+synthesis work; it does not expand the current implementation milestone.
+
+The general converse of a conversion describes its preimages. For `uncurry`,
+that means all curried relation values which flatten to the requested relation.
+Empty inner relations and different groupings of relation-valued alternatives
+can erase information when flattened. The solver must retain the resulting
+family of preimages rather than invent a unique inverse.
+
+A selector could restrict that family to a specified canonical representation.
+Alternatively, a proposed adjoint can be constrained by an explicit adjunction
+law after the relevant order or category has been chosen. Neither a preferred
+representative nor that additional structure follows from `uncurry` alone.
+Bare representation equality remains distinct from any semantic equality used
+by such a law. Finite-domain demonstrations can exhaustively check their declared
+domain; unresolved general obligations must remain unresolved.
+
+The nearer-term demo supplies the candidate operations and checks a finite
+adjunction under cloud inclusion. Later synthesis could reuse those laws as
+constraints on unknown candidate operations. This is intended to demonstrate
+general code-as-relation inference without a host implementation of the desired
+conversion.

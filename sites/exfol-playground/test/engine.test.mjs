@@ -624,6 +624,63 @@ test('next required declarations refine previous aliases',()=>{
   const r=nextProbe('x=free; alias=x; same=(?a,a)=>a; required=same((x,3));','alias');
   assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].source,'3');
 });
+const contradictoryComponent='x=free; alias=x; seven=7; same=(?a,a)=>a; first=same((x,3)); second=same((alias,5));';
+for(const [query,status,outputs] of [
+  ['x','no_outputs',[]],
+  ['alias','no_outputs',[]],
+  ['seven','success',['7']],
+  ['(x,seven)','success',['{(1 => 7)}']],
+  ['[x,seven]','no_outputs',[]],
+  ['{0=>x;1=>seven}','success',['{(1 => 7)}']],
+]) test(`next contradiction is dependency-scoped: ${query}`,()=>{
+  const r=nextProbe(contradictoryComponent,query);
+  assert.equal(r.status,status,JSON.stringify(r));
+  assert.deepEqual(r.values.map(value=>value.source),outputs);
+});
+test('next cloud membership constraints intersect all alternatives',()=>{
+  const source='unknown=free; equalTo=?expected=>(expected=>expected); belongingTo=?cloud=>(?input=>equalTo(input)(...cloud));';
+  const r=nextProbe(source,'unknown:belongingTo({1;2;3;4})(unknown):belongingTo({3;4;5})(unknown)');
+  assert.equal(r.status,'success',JSON.stringify(r));
+  assert.deepEqual(r.values.map(value=>value.source).sort(),['3','4']);
+});
+test('next query-local variables share references and retain constraints',()=>{
+  const r=nextProbe('same=(?a,a)=>a;','(?x,x):same((x,3))');
+  assert.equal(r.status,'success',JSON.stringify(r));
+  assert.deepEqual(r.values.map(value=>value.source),['{(0 => 3); (1 => 3)}']);
+  assert.equal(nextProbe('same=(?a,a)=>a;','?x:same((x,3)):same((x,5))').status,'no_outputs');
+});
+test('next query-local scope is fresh between probes and rejects collisions',()=>{
+  const first=nextProbe('','?x');
+  assert.equal(first.status,'constrained',JSON.stringify(first));
+  assert.equal(nextProbe('','x').status,'refused');
+  assert.equal(nextProbe('x=7;','?x').status,'refused');
+  assert.equal(nextProbe('','(?x,?x)').status,'refused');
+});
+test('next query introductions round-trip independent variable identities',()=>{
+  const r=nextProbe('','(?x,?y)');
+  assert.equal(r.status,'constrained',JSON.stringify(r));
+  const source=`restored=${r.values[0].source};`;
+  const matched=nextProbe(source,'({(3,5)=>7})(restored)');
+  assert.equal(matched.status,'success',JSON.stringify(matched));
+  assert.equal(matched.values[0].source,'7');
+  assert.equal(nextProbe(source,'restored').values[0].source,r.values[0].source);
+});
+test('next query introductions survive stopped source reconstruction',()=>{
+  const r=nextProbe('','?f(3)');
+  assert.equal(r.status,'stopped',JSON.stringify(r));
+  assert.equal(r.residual.reconstruction,'available');
+  const again=nextProbe('',r.residual.source);
+  assert.equal(again.status,'stopped',JSON.stringify(again));
+  assert.equal(again.residual.source,r.residual.source);
+});
+test('next query scope respects association and inert annotation boundaries',()=>{
+  const scoped=nextProbe('','((?inner=>inner)(3),?outer):({5=>{}})(outer)');
+  assert.equal(scoped.status,'success',JSON.stringify(scoped));
+  assert.equal(scoped.values[0].source,'{(0 => 3); (1 => 5)}');
+  const annotated=nextProbe('x=7;','(7:((@hint() (?a=>a)):?x))');
+  assert.equal(annotated.status,'success',JSON.stringify(annotated));
+  assert.equal(annotated.values[0].source,'7');
+});
 test('next complete fields cannot combine incompatible witnesses',()=>{
   assert.equal(nextProbe('x=free; f={1=>10}; g={2=>20};','[f(x),g(x)]').status,'no_outputs');
 });

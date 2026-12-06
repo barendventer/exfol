@@ -34,10 +34,10 @@ main = hspec $ do
     it "finishes normally when an earlier requirement determines the callable" $
       Probe.probe "determined" "f=free; same=(?a,a)=>a; required=same((f,{3=>9}));" "f(3)"
         `shouldBe` Probe.Success [Probe.Reusable "9"]
-    it "cannot resurrect a contradictory context while constructing a guarded rule" $
+    it "preserves an independent guarded rule after an unrelated contradiction" $
       Probe.probe "contradictory-context"
         "x=free; same=(?a,a)=>a; first=same((x,3)); second=same((x,5));"
-        "(?y=>y):{}" `shouldBe` Probe.NoOutputs
+        "((?y=>y):{})(7)" `shouldBe` Probe.Success [Probe.Reusable "7"]
     it "retains the argument obligation even when the parameter is ignored" $ do
       source <- stoppedSource (Probe.probe "required-argument" "f=free;" "(?ignored=>7)(f(1))")
       stable source

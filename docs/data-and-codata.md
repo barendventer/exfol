@@ -109,8 +109,14 @@ be constructed without evaluating its payload. See the standard library's
 Exfol's corresponding operation is to restrict a relation's solution space.
 A branch whose joint constraints have no satisfying assignment contributes no
 associations. Other branches survive. A separate empty ground value or a name
-for an absent lookup result is not needed for this branch elimination. An
-executable example using tagged tuples is:
+for an absent lookup result is not needed for this branch elimination.
+
+Next's [dependency-scoped refinement](dependency-scoped-refinement.md) preserves
+independent contributions when a variable becomes impossible. Whole-context
+logical module exports still need sealing/freshening support before this rationale
+is fully demonstrated across parameterized imports.
+
+An executable prototype example using tagged tuples is:
 
 ```text
 alternatives = { 0 => ["left", 1]; 0 => ["right", 2] }

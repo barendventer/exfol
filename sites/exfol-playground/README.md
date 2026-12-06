@@ -9,7 +9,7 @@ The default **Next** mode uses Exfol.Next.Probe with cryptographic fresh-symbol
 allocation and no external I/O handler. It has eighteen examples, including actual
 prelude imports, converse, nominal request construction and the Exfol-written
 parser. **Original prototype** remains selectable. Saved drafts are separated by
-mode, and the existing original draft is retained. The 377-case actual-Wasm suite checks every ported demo query;
+mode, and the existing original draft is retained. The 391-case actual-Wasm suite checks every ported demo query, query-local variables and dependency-scoped contradiction elimination;
 visual interaction QA was unavailable in this environment. The stopped-lookup preview displays saved computation source separately from
 successful values. Pending function and argument calls retain their surrounding applications;
 product/guard and mixed-result checkpoints remain unavailable. Next annotations are

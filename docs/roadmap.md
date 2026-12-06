@@ -30,17 +30,29 @@ evaluation. Separately selected program evaluators may diverge.
 
 ## Shared variable parity progress
 
+Dependency-scoped declaration refinement now eliminates dependent contributions
+while preserving independent constants, alternatives, partial relation rows and
+closed module exports. Saved captures retain that behavior through inspection
+and reconstruction. See [dependency-scoped refinement](dependency-scoped-refinement.md)
+for the algorithm, termination argument and remaining logical export gate.
+
 The next evaluator now propagates finite joint substitutions and disequalities
 through aliases, calls, guards and required declarations. Constrained inspection
 returns one reusable expression preserving shared identities across alternatives;
 strict I/O refuses contexts it cannot retain. See [support and boundaries](next-constraints.md).
 Stopped lookups and their surrounding applications now have a structured
 inspection path and reusable source; see [the exact boundary](next-stopped-lookups.md).
-Product/guard continuations, mixed outcomes and budget checkpoints remain the next parity
-priority. Logical module contexts and full symbolic relational solving remain
+Query-local introductions are implemented in shared native/browser probe APIs.
+Product/guard continuations, mixed outcomes and budget checkpoints remain parity
+work. Logical module contexts and full symbolic relational solving remain
 later gates.
 
 ## Current priority: next-version parity sprint
+
+The [dependency-scoped local refinement correction](dependency-scoped-refinement.md)
+is implemented; whole-context sealing/freshening of logical module exports remains
+required. Further work must preserve independent-branch survival and the distinction
+between direct existence dependencies and ambient proof facts.
 
 The current priority order follows [the project feedback](../user_inputs/dec4_3pm.txt):
 
@@ -54,6 +66,37 @@ The current priority order follows [the project feedback](../user_inputs/dec4_3p
    primitive atoms remain distinct from relations in the accepted design.
 4. Add explicitly requested bounded exploration of potentially unbounded work,
    then assess printer conventions and bidirectional syntax improvements.
+
+### Query-local variable introductions (implemented)
+
+Inspector expressions may introduce named logical variables using `?name`
+without adding declarations to the source editor first. The native probe and
+actual browser evaluator share the same scope-aware elaboration.
+
+- `cond(false, ?x, ?y)` in the partial-evaluation example returns the symbolic
+  variable `y`; the unused `x` contributes no restriction to that result.
+- Query-owned introductions allocate distinct variables once per query. Ordinary
+  lexical references to their names preserve identity, including repeated uses
+  across calls, alternatives and constraints. Respect existing name-collision
+  rules and keep nested association binders and quotation stages separate;
+  their introductions must not be hoisted into the query scope.
+- Exercise successful narrowing, contradictory refinements and independent
+  variables. Query-local refinement must not mutate source bindings or leak
+  into a subsequent probe. A new query establishes a fresh local context.
+- Successful constrained outputs and stopped computations retain their local
+  variable scope and joint constraints in reusable source. Require meaning
+  preservation and stable canonical source on the second round trip.
+- Tests cover the shared probe API, actual CLI process and browser WebAssembly
+  engine. The partial-evaluation demo includes the motivating query. Required
+  cases are passing integration tests, not expected refusals.
+
+Elaboration traverses finite surface syntax and allocates once per query-owned
+introduction before hygienic indexed lowering. Query scope covers the whole
+expression, so `(x, ?x)` and `(?x, x)` share the same meaning. Explicit source
+associations, modules, quotation stages and inert annotation arguments remain
+separate scopes; generated array rows do not create source binder scopes.
+Reconstruction binds query variables explicitly and retains canonical source.
+See [scope and lowering](next-desugaring.md#query-local-introductions).
 
 The default core must not reject work it has established terminates merely because
 an arbitrary fuel allowance ran out. Explicitly selected budgeted evaluators remain
@@ -957,6 +1000,17 @@ source rendering alone does not implement that API.
 - State and check round-trip laws, especially for `no` versus `{ "a" => no }`.
 - Determine whether the chosen structure supports an adjunction; do not assume
   an invertible encoding alone establishes one.
+- Add a higher-order finite adjunction-checking demo: supply a proposed left and
+  right operation and finite ordered domains, then check the adjunction law over
+  every admitted pair. Begin with direct relational image and its universal
+  preimage under cloud inclusion, with an explicit input universe. Check vacuous
+  success for inputs with no outputs. This is planned library/test work, not a
+  primitive or a claim that general adjunctions are decidable.
+- Retain deriving a curry-like operation from `uncurry` as a later higher-order
+  synthesis use case. General converse would describe all preimages, including
+  distinctions erased by uncurrying. A canonical representative or an adjoint
+  requires additional representation/order constraints; do not choose one
+  silently. See [the synthesis goal](relation-synthesis.md#future-higher-order-use-case-deriving-a-conversion).
 
 Completion criterion: each conversion states what information it preserves and
 whether it preserves intermediate lookup success.

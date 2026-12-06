@@ -1,5 +1,12 @@
 # Binding inference within a module
 
+Next implements [dependency-scoped refinement](dependency-scoped-refinement.md):
+contradictions remove dependent contributions while independent branches survive.
+Whole-context logical module exports remain a separate parity gap. The original
+first-order implementation described below has a global module context; its
+global annihilation behavior is not a rule for Next to preserve. Nonemptiness
+checks and diagnostics remain separate from value propagation.
+
 The first-order evaluator stores each eager binding's successful alternatives
 with their constraints. The module context is a disjunction of compatible joint
 assignments. A required definition conjoins its success condition with that context;

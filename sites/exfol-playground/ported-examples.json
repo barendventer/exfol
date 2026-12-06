@@ -101,12 +101,14 @@
   {
     "id": "ported-partial-evaluation",
     "title": "Partial evaluation with symbolic selectors",
-    "description": "A selected result can retain a free component. An unknown selector produces constrained alternatives rather than an unconditional choice.",
+    "description": "A selected result can retain a free component. Introduce query-local variables with ?x and ?y directly in the inspector; unused arguments leave no constraint. An unknown selector produces constrained alternatives.",
     "sourceFile": "ported/partial-evaluation.exfol",
     "queries": [
       "partial",
       "irrelevant",
       "cond(false, unknown, 5)",
+      "cond(false, ?x, ?y)",
+      "cond(false, ?x, 5)",
       "[unknown, cond(unknown, 5, 9)]",
       "unknown"
     ]

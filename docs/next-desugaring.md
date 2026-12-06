@@ -31,6 +31,33 @@ parameters introduced by the pattern remain deferred until matching. This is
 context-sensitive elaboration, not a runtime array value category. The bootstrap
 fragment cannot yet solve arbitrary dependencies between computed input patterns.
 
+## Query-local introductions
+
+Both pure query APIs resolve executable `?name` introductions into a fresh query
+scope before `Core.lower` emits indexed rows. All ordinary references to that
+name in the submitted expression share one variable, including references before
+the introduction's textual position. Duplicate introductions and collisions with
+visible source names are rejected. Another query starts a fresh immutable scope.
+
+Explicit associations own their introductions, including whole-association guards;
+query traversal does not hoist them. Annotations are transparent around a target,
+but their arguments remain inert. Module bodies and quotation stages are not
+traversed for query variables. This does not implement quotation execution.
+
+Array desugaring is hygienic, rather than textual substitution of unresolved
+binders. In `(?x, x)`, `x` belongs to the query before generated indexed rows are
+introduced. Its explicit reference expansion is `({0=>x;1=>x}):?x`. In contrast,
+raw `{0=>?x;1=>x}` places an introduction inside a source association; it is not
+a spelling that moves the introduction to query scope. Tuple-generated rows do
+not introduce new source scopes. After scope resolution, array and complete
+product construction still use ordinary core associations and guards.
+
+Query variable spellings are not returned as extraction-scope bindings.
+Reconstruction therefore emits their scope explicitly, preserving identities,
+constraints and stopped computations without assuming the original query's names
+exist when the output is pasted elsewhere. The traversal and the number of
+allocations are finite; it does not execute or replay source definitions.
+
 ## Ordinary relation matching
 
 A cloud pattern matches an unordered set; an association pattern matches a row's

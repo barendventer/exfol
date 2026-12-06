@@ -1,5 +1,10 @@
 # Joint logical contexts in the next evaluator
 
+Declaration refinement is [dependency-scoped](dependency-scoped-refinement.md):
+contradictions remove dependent contributions while independent definitions and
+alternatives survive. Local guard worlds remain joint contexts; they are separate
+from the declaration requirements followed when demanding a value.
+
 ## Contract
 
 A `free` occurrence supplies a successful symbolic value. An alias retains that
@@ -12,8 +17,20 @@ disequalities. Combining required computations intersects their contexts;
 alternative matches form a disjunction. A contradictory branch contributes no
 outputs. The solver must not replace a solution space with one witness, combine
 incompatible witnesses, or independently widen the domains of related variables.
-Required source declarations refine their enclosing context in source order.
+Required source declarations retain dependency-scoped requirements in source order.
+Each requirement keeps its joint alternatives. Direct dependencies determine which
+requirements are followed; proof facts used while deriving an alternative do not
+automatically make independent siblings depend on them. A genuinely joint match
+still requires its variables to coexist.
 Inspection starts from a copy and does not refine future independent queries.
+
+Query expressions may introduce fresh names directly, for example
+`cond(false, ?x, ?y)`. Query-owned names share identity across references and
+alternatives in that expression. They are separate from association-local binders
+and are allocated before hygienic array lowering; see
+[query scope](next-desugaring.md#query-local-introductions). Successful variables
+remain successful constrained data, while applying an unknown callable remains
+stopped work with explicit reusable scope.
 
 Partial indexed arrays retain conditional association members. A failed member
 does not eliminate the whole array. Complete products require their fields to
@@ -57,7 +74,9 @@ execution boundary, not a proof of absence.
 
 Logical module exports currently refuse rather than alias an unsealed context
 between importers. Whole-context sealing, import freshening and separate
-compilation remain the module parity milestone.
+compilation remain the module parity milestone. Closed surviving exports are
+pruned before sealing, so an impossible local binding need not prevent independent
+concrete exports from being imported.
 
 ## Checking boundary
 

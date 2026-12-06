@@ -20,7 +20,7 @@ import qualified Exfol.Next.Syntax as Syntax
 import qualified Exfol.Next.Core as Core
 import qualified Exfol.Next.XML as XML
 
-data Key = Conditions | Required | LogicalBinding Int | Source [String] | Generated Int | ModuleScope deriving (Eq, Ord, Show)
+data Key = Conditions | Required | Refinement [Int] | LogicalBinding Int | Source [String] | Generated Int | ModuleScope deriving (Eq, Ord, Show)
 type Environment = Map.Map Key [Value]
 data Value where
   Solved :: [(Int, Value)] -> Value -> Value
@@ -133,7 +133,7 @@ prepareBindingsWith source program = boundedWith source $ do
   environment <- bindProgram program
   mainValue <- case Map.lookup (Source ["main"]) environment of
     Nothing -> reject "missing main binding"
-    Just values -> single values
+    Just values -> concatMapM (refineStored environment) values >>= single
   pure ([(name, values) | (Source name, values) <- Map.toList environment], mainValue)
 
 -- | Evaluate a query in sequential source scope, without requiring @main@ or
@@ -145,8 +145,10 @@ probeValues program expression = fmap snd (Identity.runIdentity
 probeValuesWith :: Monad m => Fresh.Source m -> Syntax.Program -> Syntax.Expression -> m (Either String ([([String], [Value])], [Value]))
 probeValuesWith source program expression = boundedWith source $ do
   environment <- bindProgram program
-  values <- evaluate environment (Core.lower expression) >>= fmap List.nub . mapM materialize
-  normalized <- concatMapM (normalizeContext Map.empty) values
+  (queryScope, query) <- prepareQuery environment expression
+  values <- evaluate queryScope query >>= fmap List.nub . mapM materialize
+  observed <- concatMapM (observeRefinements queryScope) values
+  normalized <- concatMapM (normalizeContext Map.empty) observed
   let projected = List.nub (map project normalized)
   pure ([(name, members) | (Source name, members) <- Map.toList environment], projected)
 
@@ -162,13 +164,72 @@ inspectValuesWith :: Monad m => Fresh.Source m -> Syntax.Program -> Syntax.Expre
   -> m (Either String ([([String], [Value])], Inspection))
 inspectValuesWith allocator program expression = boundedWith allocator $ do
   environment <- bindProgram program
-  result <- inspectTail environment (Core.lower expression)
+  (queryScope, query) <- prepareQuery environment expression
+  result <- inspectTail queryScope query
   normalized <- case result of
     CompleteInspection values -> do
-      expanded <- mapM materialize values >>= concatMapM (normalizeContext Map.empty)
+      expanded <- mapM materialize values >>= concatMapM (observeRefinements queryScope)
+        >>= concatMapM (normalizeContext Map.empty)
       pure (CompleteInspection (List.nub (map project expanded)))
     StoppedInspection lookupValue -> pure (StoppedInspection lookupValue)
   pure ([(name,members) | (Source name,members) <- Map.toList environment], normalized)
+
+-- | Introductions in the submitted expression belong to a fresh query scope,
+-- rather than an association pattern. Allocate each once before evaluation so
+-- references in separate alternatives retain identity. Association/module and
+-- quotation boundaries remain untouched; annotation arguments are inert.
+-- Both traversals descend finite syntax, and allocation is bounded by the finite
+-- number of introductions. Source bindings are immutable and are returned to
+-- reconstruction separately, so query-local spellings never become assumed
+-- extraction-scope names.
+prepareQuery :: Monad m => Environment -> Syntax.Expression -> Evaluation m (Environment, Core.Expression)
+prepareQuery environment expression = do
+  (rewritten, introductions) <- visit expression
+  scope <- foldM introduce environment introductions
+  pure (scope, Core.lower rewritten)
+  where
+    introduce :: Monad n => Environment -> String -> Evaluation n Environment
+    introduce scope name
+      | Map.member (Source [name]) scope = reject ("parameter would shadow an existing name: " ++ name)
+      | otherwise = do
+          values <- evaluateBare scope Core.Free
+          pure (Map.insert (Source [name]) values scope)
+    visit :: Monad n => Syntax.Expression -> Evaluation n (Syntax.Expression, [String])
+    visit node = do
+      tick
+      case node of
+        Syntax.Introduce name -> pure (Syntax.Name [name], [name])
+        Syntax.Array fields -> children Syntax.Array fields
+        Syntax.Complete fields -> children Syntax.Complete fields
+        Syntax.Choice members -> children Syntax.Choice members
+        Syntax.Apply function argument -> binary Syntax.Apply function argument
+        Syntax.Guard target _ | association target -> pure (node, [])
+        Syntax.Guard target condition -> binary Syntax.Guard target condition
+        Syntax.Not condition -> unary Syntax.Not condition
+        Syntax.Select operand -> unary Syntax.Select operand
+        Syntax.Import fresh target -> unary (Syntax.Import fresh) target
+        Syntax.Annotated annotations target -> unary (Syntax.Annotated annotations) target
+        _ -> pure (node, [])
+    association :: Syntax.Expression -> Bool
+    association (Syntax.Associate {}) = True
+    association (Syntax.Annotated _ target) = association target
+    association _ = False
+    children :: Monad n => ([Syntax.Expression] -> Syntax.Expression) -> [Syntax.Expression]
+      -> Evaluation n (Syntax.Expression, [String])
+    children constructor nodes = do
+      results <- mapM visit nodes
+      pure (constructor (map fst results), concatMap snd results)
+    unary :: Monad n => (Syntax.Expression -> Syntax.Expression) -> Syntax.Expression
+      -> Evaluation n (Syntax.Expression, [String])
+    unary constructor node = do
+      (rewritten,names) <- visit node
+      pure (constructor rewritten,names)
+    binary :: Monad n => (Syntax.Expression -> Syntax.Expression -> Syntax.Expression)
+      -> Syntax.Expression -> Syntax.Expression -> Evaluation n (Syntax.Expression, [String])
+    binary constructor left right = do
+      (first,firstNames) <- visit left
+      (second,secondNames) <- visit right
+      pure (constructor first second, firstNames ++ secondNames)
 
 inspectTail :: Monad m => Environment -> Core.Expression -> Evaluation m Inspection
 inspectTail environment _ | Just [] <- Map.lookup Required environment = pure (CompleteInspection [])
@@ -182,6 +243,9 @@ inspectTail environment expression = do
       if allocating then CompleteInspection <$> evaluate environment expression else do
         functions <- inspectTail environment function
         arguments <- inspectTail environment argument
+        case arguments of
+          CompleteInspection values -> checkCallAllocation environment function values
+          _ -> pure ()
         inspectApplication functions arguments
     Core.Guard (Core.Associate input _) _ | binds input ->
       CompleteInspection <$> evaluate environment expression
@@ -390,7 +454,10 @@ bindProgram :: Monad m => Syntax.Program -> Evaluation m Environment
 bindProgram (Syntax.Program declarations) = fst <$> bindDeclarations Map.empty declarations
 
 bindDeclarations :: Monad m => Environment -> [Syntax.Declaration] -> Evaluation m (Environment, [Value])
-bindDeclarations initial declarations = foldM bind (initial, []) declarations
+bindDeclarations initial declarations = do
+  (environment, exports) <- foldM bind (initial, []) declarations
+  retained <- concatMapM (refineStored environment) exports
+  pure (environment, retained)
   where
     bind (environment, exports) declaration = do
       tick
@@ -402,9 +469,11 @@ bindDeclarations initial declarations = foldM bind (initial, []) declarations
           let next = Map.insert (Source [name]) combined environment
               contexts = [scopeResult scope (Cloud []) | value <- values,
                 scope <- contextsPure value]
+              inputs = expressionLogicalIds environment (Core.lower expression)
+              dependencies = List.nub (if null inputs then concatMap logicalIds values else inputs)
               required
-                | null values && not (independent environment (Core.lower expression)) = Map.insert Required [] next
-                | any contextual values = Map.insert Required contexts next
+                | not (null dependencies) && (null values || any contextual values) =
+                    retainRefinement dependencies contexts next
                 | otherwise = next
           pure (required,
             exports ++ [Row (StringValue name) value | value <- values])
@@ -506,7 +575,7 @@ evaluateBare environment expression = do
     Core.New -> (:[]) <$> allocate
     Core.Number number -> pure [IntegerValue number]
     Core.Name name -> case Map.lookup (Source name) environment of
-      Just values -> pure (map (scopeResult environment . resolve environment) values)
+      Just values -> concatMapM (refineStored environment . resolve environment) values
       Nothing | root:_:_ <- name, Map.member (Source [root]) environment -> qualifiedName environment name
       Nothing -> case name of
         ["Rec", operation] | elem operation ["return", "call", "bind", "or", "run", "runWith"] -> pure [Operation ("Rec." ++ operation) []]
@@ -560,6 +629,7 @@ evaluateBare environment expression = do
     Core.Apply function argument -> do
       functions <- evaluate environment function
       arguments <- evaluate environment argument
+      checkCallAllocation environment function arguments
       fmap (List.nub . concat) $ sequence [apply f a | f <- functions, a <- arguments]
     _ -> reject "unresolved expression: the I/O prototype is not the general family evaluator"
   where
@@ -582,8 +652,10 @@ precipitate environment value = do
 qualifiedName :: Monad m => Environment -> [String] -> Evaluation m [Value]
 qualifiedName environment (root:members@(_:_)) = case Map.lookup (Source [root]) environment of
   Nothing -> reject ("unresolved name: " ++ List.intercalate "." (root:members))
-  Just roots -> foldM (\values member -> fmap (List.nub . concat)
-    (mapM (`apply` StringValue member) values)) roots members
+  Just roots -> do
+    retained <- concatMapM (refineStored environment) roots
+    foldM (\values member -> fmap (List.nub . concat)
+      (mapM (`apply` StringValue member) values)) retained members
 qualifiedName _ name = reject ("unresolved name: " ++ List.intercalate "." name)
 
 importClosed :: Monad m => Value -> Evaluation m Value
@@ -1461,6 +1533,86 @@ negateAnswer scope answer = do
 -- worlds. This is a dependency proof, not positional replay of effect traces.
 independent :: Environment -> Core.Expression -> Bool
 independent environment expression = all (null . logicalIds) (concat (Map.elems (usedCapture (Core.Choice []) expression environment)))
+
+-- | Retain a requirement's direct support separately from ambient facts used
+-- to derive its alternatives. Overlapping supports are not merged: doing so
+-- would make an independent disjunct depend on the existence of its sibling.
+retainRefinement :: [Int] -> [Value] -> Environment -> Environment
+retainRefinement identifiers contexts = Map.insert (Refinement (List.sort (List.nub identifiers))) contexts
+
+expressionLogicalIds :: Environment -> Core.Expression -> [Int]
+expressionLogicalIds environment expression = List.nub
+  (concatMap logicalIds (concat (Map.elems (usedCapture (Core.Choice []) expression environment))))
+
+-- | At an observation boundary, specialize conditional members jointly against
+-- the surviving worlds. During construction these facts stay on individual
+-- contributions, so later contradictions cannot erase independent members.
+observeRefinements :: Monad m => Environment -> Value -> Evaluation m [Value]
+observeRefinements environment value = do
+  refineContexts Map.empty (refinementEntries environment) value
+
+refinementEntries :: Environment -> [([Int], [Value])]
+refinementEntries environment = [(ids,contexts) | (Refinement ids,contexts) <- Map.toList environment]
+
+-- | Follow directed supports separately in each alternative. Every descent
+-- consumes one requirement record, and structural admission uses the existing
+-- finite budget. No branch is replaced by a chosen satisfiability witness.
+refineContexts :: Monad m => Environment -> [([Int], [Value])] -> Value -> Evaluation m [Value]
+refineContexts scope pending value =
+  let identifiers = logicalIds value
+      relevant = [(ids,contexts) | (ids,contexts) <- pending, any (`elem` identifiers) ids]
+  in case relevant of
+    [] -> attach scope value
+    (ids,contexts):_ -> concatMapM (\context -> do
+      next <- admit scope context
+      concatMapM (\branch -> do
+        answers <- attach branch value
+        concatMapM (refineContexts branch (filter ((/= ids) . fst) pending)) answers) next) contexts
+
+-- | Specialize saved data at its contribution boundaries. A cloud retains its
+-- surviving members and a rule retains its interface until a captured value is
+-- actually demanded. Proof wrappers retain existence dependencies even when
+-- their payload has become a ground value.
+refineStored :: Monad m => Environment -> Value -> Evaluation m [Value]
+refineStored environment value | not (hasRefinements environment) = pure [scopeResult environment value]
+refineStored environment value = do
+  tick
+  case value of
+    Cloud members -> do
+      retained <- concatMapM (refineStored environment) members
+      pure [Cloud (List.nub retained)]
+    Row key result -> do
+      keys <- refineStored environment key
+      results <- refineStored environment result
+      concatMapM (\(left,right) -> do
+        scopes <- admit environment left >>= concatMapM (`admit` right)
+        pure [scopeResult scope (Row (resolve scope (bare left)) (resolve scope (bare right)))
+          | scope <- scopes]) [(left,right) | left <- keys, right <- results]
+    Rule input output captured -> do
+      let updated = Map.union refinements captured
+      specialized <- mapM (concatMapM (refineStored updated)) (usedCapture input output captured)
+      pure [Rule input output specialized]
+    Sealed interface -> map Sealed <$> refineStored environment interface
+    _ -> do
+      refineContexts environment (refinementEntries environment) value
+  where
+    refinements = Map.filterWithKey (\key _ -> case key of Refinement _ -> True; _ -> False) environment
+
+hasRefinements :: Environment -> Bool
+hasRefinements environment = case Map.lookupGE (Refinement []) environment of
+  Just (Refinement _, _) -> True
+  _ -> False
+
+-- A single source call under several logical worlds must not replay nominal
+-- allocation. Until structural occurrence sharing covers dependent calls,
+-- retain the existing refusal boundary before invoking any alternative.
+checkCallAllocation :: Monad m => Environment -> Core.Expression -> [Value] -> Evaluation m ()
+checkCallAllocation environment function arguments
+  | length arguments > 1 && any contextual arguments = do
+      allocating <- callMayAllocate environment function
+      if allocating then reject "allocation in a call under distinct logical contexts requires structural occurrence sharing"
+        else pure ()
+  | otherwise = pure ()
 
 mayAllocate :: Monad m => Environment -> Core.Expression -> Evaluation m Bool
 mayAllocate environment expression = do

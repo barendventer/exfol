@@ -1,0 +1,11 @@
+# Contradiction removes only contributions depending on x.
+x = free;
+alias = x;
+seven = 7;
+y = free;
+same = (?a,a) => a;
+pair = ...{(1,10);(2,20)};
+independent = ?ignored => (?alsoIgnored => seven);
+dependent = ?ignored => (?alsoIgnored => alias);
+first = same((x,3));
+second = same((alias,5));

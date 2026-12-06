@@ -294,6 +294,22 @@
   },
   {
     "id": "ported-partial-evaluation",
+    "query": "cond(false, ?x, ?y)",
+    "status": "constrained",
+    "sources": [
+      "((?free0 => free0) free)"
+    ]
+  },
+  {
+    "id": "ported-partial-evaluation",
+    "query": "cond(false, ?x, 5)",
+    "status": "success",
+    "sources": [
+      "5"
+    ]
+  },
+  {
+    "id": "ported-partial-evaluation",
     "query": "[unknown, cond(unknown, 5, 9)]",
     "status": "success",
     "sources": [

@@ -2,6 +2,14 @@
 
 ## Accepted direction
 
+- Refinement is dependency-scoped: an inconsistent binding removes dependent
+  contributions, not unrelated cloud branches or module exports. Sealing exports
+  the surviving relation and correlated constraints; eliminated bindings are
+  absent. Next implements dependency-scoped local refinement and pruning of closed
+  exports; whole-context logical export sealing/freshening remains planned.
+  See [acceptance requirements](dependency-scoped-refinement.md). Explicit checking
+  failures remain separate from these value semantics.
+
 - Application algorithms must be implemented in Exfol. Host support may provide
   generic evaluation/solving, external I/O and temporary representation marshalling;
   it must not bypass missing language capabilities with host parsers or application

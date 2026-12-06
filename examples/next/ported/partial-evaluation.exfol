@@ -1,5 +1,7 @@
 # Ported from examples/partial-evaluation.exfol.
 # Ordinary strings stand in for the prototype Boolean literals.
+# Inspector expressions may introduce query-local variables directly:
+# cond(false, ?x, ?y) returns y without a constraint on the unused x.
 true = "true";
 false = "false";
 unknown = free;
