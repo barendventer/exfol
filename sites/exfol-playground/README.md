@@ -9,10 +9,15 @@ The default **Next** mode uses Exfol.Next.Probe with cryptographic fresh-symbol
 allocation and no external I/O handler. It has eighteen examples, including actual
 prelude imports, converse, nominal request construction and the Exfol-written
 parser. **Original prototype** remains selectable. Saved drafts are separated by
-mode, and the existing original draft is retained. The 391-case actual-Wasm suite checks every ported demo query, query-local variables and dependency-scoped contradiction elimination;
-visual interaction QA was unavailable in this environment. The stopped-lookup preview displays saved computation source separately from
-successful values. Pending function and argument calls retain their surrounding applications;
-product/guard and mixed-result checkpoints remain unavailable. Next annotations are
+mode, and the existing original draft is retained. The 410-case actual-Wasm suite
+checks every ported demo query, query-local variables, dependency-scoped
+contradiction elimination, structural continuations and importer refinement.
+Visual interaction QA was unavailable in this environment. The stopped-lookup
+preview displays saved computation source separately from successful values.
+Pending calls, products, clouds and guards retain their surrounding computation.
+Mixed outcomes show known previews and one residual for the whole computation;
+the previews must not be added to that residual as independent alternatives.
+Next annotations are
 unexecuted and the old definition-check action is disabled in Next mode.
 
 Features: editable examples, syntax coloring, lexical completion suggestions,
@@ -111,7 +116,7 @@ browser does not preserve sessions between requests or offer assignment controls
 
 ## Reusable result source
 
-Complete first-order results include a `source` expression separate from diagnostic
+In Original mode, complete first-order results include a `source` expression separate from diagnostic
 output; the UI shows it in a Reusable expression card. Paste it into a definition
 to reconstruct the joint solution space, including restrictions and restored tag
 identities. Single stopped results also return ordinary computation source. Mixed outcomes

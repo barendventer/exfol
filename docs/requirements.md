@@ -6,7 +6,13 @@
   contributions, not unrelated cloud branches or module exports. Sealing exports
   the surviving relation and correlated constraints; eliminated bindings are
   absent. Next implements dependency-scoped local refinement and pruning of closed
-  exports; whole-context logical export sealing/freshening remains planned.
+  exports. Next also retains logical export contexts and stopped work across
+  ordinary imports; generative imports and separate compilation remain planned.
+  A sealed interface must also retain stopped export computations and their shared
+  variables. Refining an imported instance can resume those computations, without
+  replaying completed allocations or modifying another instance. Pending export
+  existence is distinct from proved absence. See the
+  [active acceptance cases](agents/work/structural-stopped-work.md).
   See [acceptance requirements](dependency-scoped-refinement.md). Explicit checking
   failures remain separate from these value semantics.
 

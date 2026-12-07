@@ -93,12 +93,13 @@
               env.haskell.cabal-install
               env.haskell.haskell-language-server
               env.haskell.doctest
+              env.pkgs.coreutils
               env.pkgs.pkg-config
               env.pkgs.git
               env.pkgs.nil
               env.pkgs.nixfmt-rfc-style
               env.editor
-            ];
+            ] ++ env.pkgs.lib.optionals env.pkgs.stdenv.isLinux [ env.pkgs.systemd ];
             withHoogle = true;
           };
         });

@@ -140,6 +140,263 @@ main = hspec $ do
           again `shouldBe` representation
           after `shouldBe` remaining
         other -> fail ("expected same stopped lookup after reconstruction; got " ++ show other)
+    it "retains a resolved nominal field around stopped structural work" $ do
+      let source = "f=free; tag=new;"
+          inspect query = State.runState
+            (Probe.probeWith Fresh.fromList "structural-nominal" source query)
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = inspect "[tag,f(1)]"
+      representation <- case result of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable structural nominal stop; got " ++ show other)
+      representation `shouldSatisfy` List.isInfixOf "tag"
+      representation `shouldSatisfy` (not . List.isInfixOf "new")
+      remaining `shouldBe` [UUID.fromWords 0 0 0 identifier | identifier <- [2..10]]
+      case inspect representation of
+        (Probe.Stopped (Probe.Reusable again) _, after) -> do
+          again `shouldBe` representation
+          after `shouldBe` remaining
+        other -> fail ("expected stable structural nominal stop; got " ++ show other)
+    it "does not allocate a deferred guarded new while stopping or reconstructing" $ do
+      let source = "f=free;"
+          inspect query = State.runState
+            (Probe.probeWith Fresh.fromList "future-nominal" source query)
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = inspect "new:f(1)"
+      representation <- case result of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable deferred allocation; got " ++ show other)
+      representation `shouldSatisfy` List.isInfixOf "new"
+      remaining `shouldBe` [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+      case inspect representation of
+        (Probe.Stopped (Probe.Reusable again) _, after) -> do
+          again `shouldBe` representation
+          after `shouldBe` remaining
+        other -> fail ("expected stable deferred allocation; got " ++ show other)
+    it "does not allocate inside a deferred module while reconstructing" $ do
+      let source = "f=free;"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          inspect query = State.runState
+            (Probe.probeWith Fresh.fromList "future-module-nominal" source query) identifiers
+          (result, remaining) = inspect "(module M{tag=new;}):f(1)"
+      representation <- case result of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable deferred module; got " ++ show other)
+      remaining `shouldBe` identifiers
+      case inspect representation of
+        (Probe.Stopped (Probe.Reusable again) _, after) -> do
+          again `shouldBe` representation
+          after `shouldBe` identifiers
+        other -> fail ("expected stable deferred module; got " ++ show other)
+    it "retains ordinary-import nominal identity while resuming pending exports" $ do
+      let source = "Template=module Pending{tag=new;target=free;result=target(1);};" ++
+            "App=module Application{A=import Template;B=import Template;required=({{1=>9}=>{}})(A.target);same={A.tag=>7}(B.tag);result=[same,A.result];};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "pending-module-nominal" source "App.result") identifiers
+      result `shouldBe` Probe.Success [Probe.Reusable "{(0 => 7); (1 => 9)}"]
+      remaining `shouldBe` drop 1 identifiers
+    it "uses qualified nominal references from an unfinished module" $ do
+      let source = "Template=module Pending{tag=new;target=free;result=target(1);};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "pending-module-nominal-reference" source "Template.tag") identifiers
+      result `shouldBe` Probe.Success [Probe.Reusable "Template.tag"]
+      remaining `shouldBe` drop 1 identifiers
+    it "shares a resumed allocating binding with closures capturing that binding" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;};" ++
+            "App=module Application{A=import Template;required=({{1=>{}}=>{}})(A.target);same={A.result=>7}(A.read(0));};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "pending-allocation-capture" source "App.same") identifiers
+      result `shouldBe` Probe.Success [Probe.Reusable "7"]
+      remaining `shouldBe` drop 1 identifiers
+    it "preserves pending allocation sharing through whole-module reconstruction" $ do
+      let template = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          inspect source query = State.runState
+            (Probe.probeWith Fresh.fromList "pending-allocation-round-trip" source query) identifiers
+          (saved, before) = inspect template "Template"
+      representation <- case saved of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable pending module; got " ++ show other)
+      before `shouldBe` identifiers
+      let source = "Restored=" ++ representation ++ ";" ++
+            "App=module Application{A=import Restored;required=({{1=>{}}=>{}})(A.target);same={A.result=>7}(A.read(0));};"
+          (result, remaining) = inspect source "App.same"
+      result `shouldBe` Probe.Success [Probe.Reusable "7"]
+      remaining `shouldBe` drop 1 identifiers
+    it "shares an allocating export with a saved dependent alias regardless of lookup order" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;alias=read(0);};" ++
+            "App=module Application{A=import Template;required=({{1=>{}}=>{}})(A.target);same={A.result=>7}(A.alias);};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "pending-allocation-alias" source "App.same") identifiers
+      result `shouldBe` Probe.Success [Probe.Reusable "7"]
+      remaining `shouldBe` drop 1 identifiers
+    it "shares resumed allocation under query-local refinement without modifying source bindings" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;};"
+          query = "({Template.result=>7})(Template.read(0)):({{1=>9}=>{}})(Template.target)"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "query-pending-allocation" source query) identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "7"], drop 1 identifiers)
+    it "keeps resumed allocation completion local to each probe" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;};"
+          query = "({Template.result=>7})(Template.read(0)):({{1=>9}=>{}})(Template.target)"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          inspect = Probe.probeWith Fresh.fromList "query-allocation-isolation" source query
+          (results, remaining) = State.runState ((,) <$> inspect <*> inspect) identifiers
+      (results, remaining) `shouldBe`
+        ((Probe.Success [Probe.Reusable "7"], Probe.Success [Probe.Reusable "7"]), drop 2 identifiers)
+    it "does not identify separate pending allocations by their identical expressions" $ do
+      let source = "A=module Pending{target=free;result=new:target(1);read=?ignored=>result;};" ++
+            "B=module Pending{target=free;result=new:target(1);read=?ignored=>result;};"
+          query = "({A.result=>7})(B.read(0)):[({{1=>9}=>{}})(A.target),({{1=>9}=>{}})(B.target)]"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "query-allocation-occurrences" source query) identifiers
+      (result, remaining) `shouldBe` (Probe.NoOutputs, drop 2 identifiers)
+    it "does not expose later repeated-key contributions through an earlier capture" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;result=7;};" ++
+            "App=module Application{A=import Template;required=({{1=>9}=>{}})(A.target);output=({7=>0})(A.read(0));};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "captured-allocation-occurrence" source "App.output") identifiers
+      (result, remaining) `shouldBe` (Probe.NoOutputs, drop 1 identifiers)
+    it "shares resumed allocation across tuple fields" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;};same=(?a,a)=>7;"
+          query = "same((Template.result,Template.read(0))):({{1=>9}=>{}})(Template.target)"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "tuple-allocation-sharing" source query) identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "7"], drop 1 identifiers)
+    it "preserves earlier repeated-key captures when reconstructing a pending module" $ do
+      let template = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;result=7;read2=read;};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          inspect source query = State.runState
+            (Probe.probeWith Fresh.fromList "reconstructed-capture-occurrence" source query) identifiers
+          (saved, before) = inspect template "Template"
+      representation <- case saved of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable pending module; got " ++ show other)
+      before `shouldBe` identifiers
+      let restored = "Restored=" ++ representation ++ ";"
+          application = "App=module Application{A=import Restored;required=({{1=>9}=>{}})(A.target);output=({7=>0})(A.read2(0));};"
+      inspect (restored ++ application) "App.output" `shouldBe` (Probe.NoOutputs, drop 1 identifiers)
+      case inspect restored "Restored" of
+        (Probe.Stopped (Probe.Reusable again) _, remaining) -> do
+          again `shouldBe` representation
+          remaining `shouldBe` identifiers
+        other -> fail ("expected canonical pending module; got " ++ show other)
+    it "shares resumed allocation through precipitation and cloud construction" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;};"
+          query = "({Template.result=>7})(...{Template.result;Template.read(0)}):({{1=>9}=>{}})(Template.target)"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "cloud-allocation-sharing" source query) identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "7"], drop 1 identifiers)
+    it "shares resumed allocation across association keys and outputs" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;};"
+          query = "({Template.result=>7})((Template.result=>Template.read(0))(Template.result)):({{1=>9}=>{}})(Template.target)"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "row-allocation-sharing" source query) identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "7"], drop 1 identifiers)
+    it "shares a resumed allocating call whose unrestricted argument is ignored" $ do
+      let source = "same=(?a,a)=>a;Template=module Pending{f=free;x=free;result=f(x);read=?ignored=>result;};"
+          query = "({Template.result=>7})(Template.read(0)):same((Template.f,(?ignored=>new)))"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "ignored-symbolic-allocation" source query) identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "7"], drop 1 identifiers)
+    it "shares newly completed allocation leaves while another result remains pending" $ do
+      let source = "T=module Pending{a=free;b=free;result=...{new:a(1);b(1)};read=?ignored=>result;};"
+          query = "...{7;({T.result=>9})(T.read(0))}:({{1=>9}=>{}})(T.a)"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "mixed-allocation-sharing" source query) identifiers
+      case result of
+        Probe.Partial outputs _ _ -> outputs `shouldSatisfy` elem (Probe.Reusable "7")
+        other -> fail ("expected known output and unfinished work; got " ++ show other)
+      remaining `shouldBe` drop 1 identifiers
+    it "keeps suspended allocations distinct from generated complete-product references" $ do
+      let source = "T=module Pending{a=free;result=[new,7,8,9,10]:a(1);read=?ignored=>result;};"
+          query = "({T.result=>9})(T.read(0)):({{1=>9}=>{}})(T.a)"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "suspended-generated-hygiene" source query) identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "9"], drop 1 identifiers)
+    it "freshens suspended allocation occurrences independently in ordinary imports" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);};" ++
+            "App=module Application{A=import Template;B=import Template;" ++
+            "first=({{1=>9}=>{}})(A.target);second=({{1=>9}=>{}})(B.target);" ++
+            "output=not({A.result=>{}}(B.result));};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "imported-suspended-allocation" source "App.output") identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "{}"], drop 2 identifiers)
+    it "keeps separate calls fresh when their allocating bodies initially stop" $ do
+      let source = "make=?f=>(new:f(1));T=module Pending{target=free;first=make(target);second=make(target);};"
+          query = "not({T.first=>{}}(T.second)):({{1=>9}=>{}})(T.target)"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "separate-stopped-calls" source query) identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "{}"], drop 2 identifiers)
+    it "does not allocate when a resumed guard is proved absent" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);};" ++
+            "App=module Application{A=import Template;required=({{}=>{}})(A.target);};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "absent-suspended-allocation" source "App.A.result") identifiers
+      (result, remaining) `shouldBe` (Probe.NoOutputs, identifiers)
+    it "reconstructs qualified pending captures without replaying their shared allocation" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);};" ++
+            "M=module Captured{target=Template.target;result=Template.result;read=?ignored=>Template.result;};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          inspect definitions query = State.runState
+            (Probe.probeWith Fresh.fromList "qualified-pending-allocation" definitions query) identifiers
+      representation <- case inspect source "M" of
+        (Probe.Stopped (Probe.Reusable expression) _, remaining) -> do
+          remaining `shouldBe` identifiers
+          pure expression
+        other -> fail ("expected reusable unallocated qualified captures; got " ++ show other)
+      let restored = source ++ "Restored=" ++ representation ++ ";"
+      case inspect restored "Restored" of
+        (Probe.Stopped (Probe.Reusable again) _, remaining) -> do
+          again `shouldBe` representation
+          remaining `shouldBe` identifiers
+        other -> fail ("expected canonical unallocated qualified captures; got " ++ show other)
+      inspect restored "({Restored.result=>9})(Restored.read(0)):({{1=>9}=>{}})(Restored.target)"
+        `shouldBe` (Probe.Success [Probe.Reusable "9"], drop 1 identifiers)
+    it "keeps complete-product binders clear of qualified capture helpers" $ do
+      let source = "Template=module Pending{target=free;result=new:target(1);};" ++
+            "M=module Captured{target=Template.target;result=Template.result;read=?ignored=>[7,Template.result];};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          inspect definitions query = State.runState
+            (Probe.probeWith Fresh.fromList "qualified-product-hygiene" definitions query) identifiers
+      representation <- case inspect source "M" of
+        (Probe.Stopped (Probe.Reusable expression) _, remaining) -> do
+          remaining `shouldBe` identifiers
+          pure expression
+        other -> fail ("expected reusable product closure; got " ++ show other)
+      let restored = source ++ "Restored=" ++ representation ++ ";"
+      case inspect restored "Restored" of
+        (Probe.Stopped (Probe.Reusable again) _, remaining) -> do
+          again `shouldBe` representation
+          remaining `shouldBe` identifiers
+        other -> fail ("expected canonical product closure; got " ++ show other)
+      inspect restored "({(7,Restored.result)=>9})(Restored.read(0)):({{1=>9}=>{}})(Restored.target)"
+        `shouldBe` (Probe.Success [Probe.Reusable "9"], drop 1 identifiers)
+    it "shares a pending binding through an ordinary module reader closure" $ do
+      let source = "Restored=(?qTarget=>(?qThunk=>module Pending{" ++
+            "target=qTarget;result=...{qThunk(0);7};read=?ignored=>qThunk(0);})" ++
+            "((module Saved{value=new:qTarget(1);reader=?ignored=>value;})(\"reader\")))(free);" ++
+            "App=module Application{A=import Restored;required=({{1=>9}=>{}})(A.target);output=({7=>0})(A.read(0));};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "pending-reader-sharing" source "App.output") identifiers
+      (result, remaining) `shouldBe` (Probe.NoOutputs, drop 1 identifiers)
     it "does not replay one allocating call across required logical worlds" $ do
       let source = "x=free; finite={1=>{};2=>{}}; required=finite(x); make=?ignored=>new;"
           (result, remaining) = State.runState

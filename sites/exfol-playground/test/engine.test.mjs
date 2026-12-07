@@ -681,8 +681,130 @@ test('next query scope respects association and inert annotation boundaries',()=
   assert.equal(annotated.status,'success',JSON.stringify(annotated));
   assert.equal(annotated.values[0].source,'7');
 });
+for(const query of ['{7;f(1)}','(f(1),7)','[f(1),7]','{f(1)=>7;2=>8}','9:f(1)','9:not f(1)'])
+  test(`next structural stop round-trips: ${query}`,()=>{
+    const r=nextProbe('f=free;',query);
+    assert.equal(r.status,'stopped',JSON.stringify(r));
+    assert.deepEqual(r.values,[]);
+    assert.equal(r.residual.reconstruction,'available',JSON.stringify(r));
+    const again=nextProbe('',r.residual.source);
+    assert.equal(again.status,'stopped',JSON.stringify(again));
+    assert.equal(again.residual.source,r.residual.source);
+  });
+test('next precipitation preserves known outputs and pending alternatives jointly',()=>{
+  const r=nextProbe('f=free;','...{7;f(1)}');
+  assert.equal(r.status,'partial',JSON.stringify(r));
+  assert.deepEqual(r.values.map(value=>value.source),['7']);
+  assert.equal(r.residual.reconstruction,'available');
+  const again=nextProbe('',r.residual.source);
+  assert.equal(again.status,'partial',JSON.stringify(again));
+  assert.deepEqual(again.values.map(value=>value.source),['7']);
+  assert.equal(again.residual.source,r.residual.source);
+});
+test('next multiple pending alternatives preserve one shared callable',()=>{
+  const r=nextProbe('f=free;','...{f(1);f(2)}');
+  assert.equal(r.status,'stopped',JSON.stringify(r));
+  assert.equal(r.residual.reconstruction,'available');
+  assert.equal((r.residual.source.match(/\bfree\b/g)||[]).length,1);
+  assert.equal(nextProbe('',r.residual.source).residual.source,r.residual.source);
+});
+test('next lookup ignores a pending result at a provably incompatible key',()=>{
+  const r=nextProbe('f=free;','({0=>7;1=>f(1)})(0)');
+  assert.equal(r.status,'success',JSON.stringify(r));
+  assert.deepEqual(r.values.map(value=>value.source),['7']);
+});
+test('next complete product absence is independent of pending-field order',()=>{
+  for(const query of ['[f(1),...{}]','[...{},f(1)]']) {
+    const r=nextProbe('f=free;',query);
+    assert.equal(r.status,'no_outputs',JSON.stringify(r));
+  }
+});
 test('next complete fields cannot combine incompatible witnesses',()=>{
   assert.equal(nextProbe('x=free; f={1=>10}; g={2=>20};','[f(x),g(x)]').status,'no_outputs');
+});
+
+const pendingModule='Template=module Pending{target=free;result=target(1);seven=7;};';
+test('next module exports reusable stopped work before importer refinement',()=>{
+  const r=nextProbe(pendingModule,'Template.result');
+  assert.equal(r.status,'stopped',JSON.stringify(r));
+  assert.equal(r.residual.reconstruction,'available',JSON.stringify(r));
+  const again=nextProbe('',r.residual.source);
+  assert.equal(again.status,'stopped',JSON.stringify(again));
+  assert.equal(again.residual.source,r.residual.source);
+});
+test('next importer refinement resumes a dependent stopped export',()=>{
+  const source=pendingModule+'App=module Application{A=import Template;required=({{1=>9}=>{}})(A.target);result=A.result;};';
+  const r=nextProbe(source,'App.result');
+  assert.equal(r.status,'success',JSON.stringify(r));
+  assert.deepEqual(r.values.map(value=>value.source),['9']);
+});
+test('next absent imported lookup preserves independent exports',()=>{
+  const source=pendingModule+'App=module Application{A=import Template;required=({{}=>{}})(A.target);result=A.result;};';
+  assert.equal(nextProbe(source,'App.result').status,'no_outputs');
+  const independent=nextProbe(source,'App.A.seven');
+  assert.equal(independent.status,'success',JSON.stringify(independent));
+  assert.deepEqual(independent.values.map(value=>value.source),['7']);
+});
+test('next ordinary imports freshen the entire stopped export context independently',()=>{
+  const source=pendingModule+'App=module Application{A=import Template;B=import Template;first=({{1=>9}=>{}})(A.target);second=({{1=>16}=>{}})(B.target);result=[A.result,B.result];};';
+  const r=nextProbe(source,'App.result');
+  assert.equal(r.status,'success',JSON.stringify(r));
+  assert.deepEqual(r.values.map(value=>value.source),['{(0 => 9); (1 => 16)}']);
+});
+test('next query refinement shares a resumed allocation with a captured reader',()=>{
+  const source='Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;};';
+  const query='({Template.result=>7})(Template.read(0)):({{1=>9}=>{}})(Template.target)';
+  const r=nextProbe(source,query);
+  assert.equal(r.status,'success',JSON.stringify(r));
+  assert.deepEqual(r.values.map(value=>value.source),['7']);
+});
+test('next pending repeated-key source preserves lazy allocation on a second round trip',()=>{
+  const source='Template=module Pending{target=free;result=new:target(1);read=?ignored=>result;result=7;read2=read;};';
+  const result=nextProbe(source,'Template');
+  assert.equal(result.status,'stopped',JSON.stringify(result));
+  assert.equal(result.residual.reconstruction,'available',JSON.stringify(result));
+  const again=nextProbe('',result.residual.source);
+  assert.equal(again.status,'stopped',JSON.stringify(again));
+  assert.equal(again.residual.source,result.residual.source,JSON.stringify(again));
+});
+test('next separate imports retain distinct suspended allocation occurrences',()=>{
+  const source='Template=module Pending{target=free;result=new:target(1);};'+
+    'App=module Application{A=import Template;B=import Template;'+
+    'first=({{1=>9}=>{}})(A.target);second=({{1=>9}=>{}})(B.target);'+
+    'output=not({A.result=>{}}(B.result));};';
+  const result=nextProbe(source,'App.output');
+  assert.equal(result.status,'success',JSON.stringify(result));
+  assert.deepEqual(result.values.map(value=>value.source),['{}']);
+});
+test('next qualified pending captures round trip and retain incompatible worlds',()=>{
+  const source='Template=module Pending{target=free;result=target(1);};'+
+    'M=module Cases{gate=free;choices=...{'+
+    'Template.result:(gate(0):({{1=>9}=>{}})(Template.target));'+
+    'Template.result:(gate(0):({{1=>16}=>{}})(Template.target))};};';
+  const result=nextProbe(source,'M');
+  assert.equal(result.status,'stopped',JSON.stringify(result));
+  assert.equal(result.residual.reconstruction,'available',JSON.stringify(result));
+  const restored=source+`Restored=${result.residual.source};`;
+  const again=nextProbe(restored,'Restored');
+  assert.equal(again.status,'stopped',JSON.stringify(again));
+  assert.equal(again.residual.source,result.residual.source);
+  const resumed=nextProbe(restored,'Restored.choices:({{0=>{}}=>{}})(Restored.gate)');
+  assert.equal(resumed.status,'success',JSON.stringify(resumed));
+  assert.deepEqual(resumed.values.map(value=>value.source).sort(),['16','9']);
+});
+test('next qualified allocation helpers remain distinct from product binders',()=>{
+  const source='Template=module Pending{target=free;result=new:target(1);};'+
+    'M=module Captured{target=Template.target;result=Template.result;read=?ignored=>[7,Template.result];};';
+  const result=nextProbe(source,'M');
+  assert.equal(result.status,'stopped',JSON.stringify(result));
+  assert.equal(result.residual.reconstruction,'available',JSON.stringify(result));
+  const restored=source+`Restored=${result.residual.source};`;
+  const again=nextProbe(restored,'Restored');
+  assert.equal(again.status,'stopped',JSON.stringify(again));
+  assert.equal(again.residual.source,result.residual.source);
+  const resumed=nextProbe(restored,'({(7,Restored.result)=>9})(Restored.read(0)):({{1=>9}=>{}})(Restored.target)');
+  assert.equal(resumed.status,'success',JSON.stringify(resumed));
+  assert.deepEqual(resumed.values.map(value=>value.source),['9']);
 });
 
 // Ported prototype examples execute through the same Wasm engine as the sandbox.

@@ -1,0 +1,11 @@
+# The importer refines its own copy of the module's shared logical context.
+Template = module Pending {
+  target = free;
+  result = target(1);
+  seven = 7;
+};
+App = module Application {
+  A = import Template;
+  required = ({{1 => 9} => {}})(A.target);
+  result = A.result;
+};

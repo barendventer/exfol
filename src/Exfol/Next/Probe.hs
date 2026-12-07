@@ -23,6 +23,7 @@ data Result where
   Success :: [Output] -> Result
   Constrained :: [Output] -> Result
   Stopped :: Output -> String -> Result
+  Partial :: [Output] -> Output -> String -> Result
   NoOutputs :: Result
   ParseError :: String -> String -> Result
   InputError :: String -> Result
@@ -57,6 +58,15 @@ probeWith allocator path source query = case Parser.parseProgram path source of
             Left problem -> Unavailable problem
             Right sourceExpression -> Reusable (Syntax.renderExpression sourceExpression))
           "application of an unresolved logical variable remains unresolved"
+        Right (bindings, Evaluation.MixedInspection values saved) -> Partial
+          (if any Evaluation.hasLogicalContext values then [case Evaluation.reconstructValuesIn bindings values of
+              Left problem -> Unavailable problem
+              Right sourceExpression -> Reusable (Syntax.renderExpression sourceExpression)]
+            else map (reconstruct bindings) values)
+          (case Evaluation.reconstructLookupIn bindings saved of
+            Left problem -> Unavailable problem
+            Right sourceExpression -> Reusable (Syntax.renderExpression sourceExpression))
+          "some alternatives remain unresolved; the residual retains the whole expression"
         Right (_, Evaluation.CompleteInspection []) -> NoOutputs
         Right (bindings, Evaluation.CompleteInspection values)
           | any Evaluation.hasLogicalContext values -> Constrained [case Evaluation.reconstructValuesIn bindings values of
@@ -76,6 +86,8 @@ renderJSON result = "{\"protocol\":\"exfol.probe\",\"version\":1,\"annotations\"
   where
     body = case result of
       Stopped residual message -> "\"status\":\"stopped\",\"values\":[],\"residual\":" ++ output residual ++ ",\"message\":" ++ string message
+      Partial values residual message -> "\"status\":\"partial\",\"values\":[" ++ List.intercalate "," (map output values) ++ "]"
+        ++ ",\"residual\":" ++ output residual ++ ",\"message\":" ++ string message
       Constrained outputs -> "\"status\":\"constrained\",\"values\":[" ++ List.intercalate "," (map output outputs) ++ "]"
       Success outputs -> "\"status\":\"success\",\"values\":[" ++ List.intercalate "," (map output outputs) ++ "]"
       NoOutputs -> "\"status\":\"no_outputs\",\"values\":[]"

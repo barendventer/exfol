@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Tiny host-independent wrapper smoke checks; never allocate large objects.
+set -euo pipefail
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+runner="$root/scripts/test-bounded"
+export EXFOL_TEST_MEMORY_MB=64 EXFOL_TEST_HEAP_MB=32 EXFOL_TEST_TIMEOUT_SECONDS=1
+"$runner" bash -c '[[ "$GHCRTS" == -M32m ]]'
+if [[ "${EXFOL_TEST_LIMIT_MODE:-cgroup}" == cgroup ]]; then
+  "$runner" bash -c 'unit=$(basename "$(cut -d: -f3 /proc/self/cgroup)"); [[ $(systemctl --user show "$unit" --property=MemoryMax --value) == 67108864 ]]; [[ $(systemctl --user show "$unit" --property=MemorySwapMax --value) == 0 ]]'
+fi
+pidfile="$(mktemp)"
+trap 'rm -f "$pidfile"' EXIT
+set +e
+"$runner" bash -c 'sleep 20 & echo $! > "$1"; wait' _ "$pidfile"
+status=$?
+set -e
+[[ "$status" == 124 || "$status" == 137 ]]
+child="$(cat "$pidfile")"
+# A reaped child is gone; a transient zombie has no resources and cannot run.
+if kill -0 "$child" 2>/dev/null; then
+  [[ $(ps -o stat= -p "$child") == Z* ]]
+fi
+printf 'Bounded runner smoke checks passed.\n'

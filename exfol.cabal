@@ -48,6 +48,7 @@ library
 
 executable exfol
   import: warnings
+  ghc-options: -rtsopts
   hs-source-dirs: app
   main-is: Main.hs
   other-modules: Modules
@@ -55,6 +56,7 @@ executable exfol
 
 test-suite parser-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Parser.hs
@@ -62,6 +64,7 @@ test-suite parser-tests
 
 test-suite core-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Main.hs
@@ -69,6 +72,7 @@ test-suite core-tests
 
 test-suite documentation
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Doctest.hs
@@ -76,6 +80,7 @@ test-suite documentation
 
 test-suite evaluator-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Evaluator.hs
@@ -83,6 +88,7 @@ test-suite evaluator-tests
 
 test-suite integration-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Integration.hs
@@ -93,6 +99,7 @@ test-suite integration-tests
 -- higher-order support. These are real tests and participate in `cabal test all`.
 test-suite higher-order-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: HigherOrder.hs
@@ -101,6 +108,7 @@ test-suite higher-order-tests
 -- Current supported equality fragment; higher-order requirements remain separate.
 test-suite equality-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Equality.hs
@@ -108,6 +116,7 @@ test-suite equality-tests
 
 test-suite residual-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Residual.hs
@@ -115,6 +124,7 @@ test-suite residual-tests
 
 test-suite constraint-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Constraint.hs
@@ -122,6 +132,7 @@ test-suite constraint-tests
 
 test-suite solver-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Solver.hs
@@ -129,6 +140,7 @@ test-suite solver-tests
 
 test-suite constrained-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Constrained.hs
@@ -136,6 +148,7 @@ test-suite constrained-tests
 
 test-suite exclusion-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Exclusions.hs
@@ -144,6 +157,7 @@ test-suite exclusion-tests
 -- Source binding contexts and backward refinement through named results.
 test-suite binding-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Bindings.hs
@@ -152,6 +166,7 @@ test-suite binding-tests
 -- Public-boundary contracts protecting behavior-preserving evaluator extraction.
 test-suite refactor-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Refactor.hs
@@ -160,6 +175,7 @@ test-suite refactor-tests
 -- End-to-end resolved-work resumption and symbolic domain exclusions.
 test-suite resumption-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Resumption.hs
@@ -168,6 +184,7 @@ test-suite resumption-tests
 -- Required invariant: active failures expose missing reusable source encodings.
 test-suite round-trip-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: RoundTrip.hs
@@ -177,6 +194,7 @@ test-suite round-trip-tests
 -- Scope, sharing, substitution and occurs-check contracts for lexical captures.
 test-suite capture-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Captures.hs
@@ -185,6 +203,7 @@ test-suite capture-tests
 -- Parameterized composition/overlay and retained construction obligations.
 test-suite combination-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Combinations.hs
@@ -193,6 +212,7 @@ test-suite combination-tests
 -- Direct tests of the private scope kernel, without exposing it to consumers.
 test-suite pattern-scope-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test src
   main-is: PatternScopes.hs
@@ -201,6 +221,7 @@ test-suite pattern-scope-tests
 
 test-suite property-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Properties.hs
@@ -208,6 +229,7 @@ test-suite property-tests
 
 test-suite induction-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Induction.hs
@@ -215,6 +237,7 @@ test-suite induction-tests
 
 test-suite module-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Modules.hs
@@ -224,6 +247,7 @@ test-suite module-tests
 -- Behavioral checks and materialization acceptance are deliberately separate.
 test-suite library-operator-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: LibraryOperators.hs
@@ -232,6 +256,7 @@ test-suite library-operator-tests
 -- Family frontend: separate from the prototype's intentionally different syntax.
 test-suite next-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Next.hs
@@ -240,6 +265,7 @@ test-suite next-tests
 
 executable exfol-next
   import: warnings
+  ghc-options: -rtsopts
   other-modules: Paths_exfol
   autogen-modules: Paths_exfol
   hs-source-dirs: app
@@ -249,6 +275,7 @@ executable exfol-next
 -- Pure effect handling plus actual process-boundary I/O checks.
 test-suite next-io-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextIO.hs
@@ -257,6 +284,7 @@ test-suite next-io-tests
 
 test-suite next-xml-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextXML.hs
@@ -265,6 +293,7 @@ test-suite next-xml-tests
 
 test-suite self-parser-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: SelfParser.hs
@@ -274,6 +303,7 @@ test-suite self-parser-tests
 -- Machine-readable pure query tooling; no external handlers are executed.
 test-suite next-probe-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextProbe.hs
@@ -283,6 +313,7 @@ test-suite next-probe-tests
 -- Required ordinary-library parity; unsupported cases deliberately fail.
 test-suite next-prelude-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextPrelude.hs
@@ -292,6 +323,7 @@ test-suite next-prelude-tests
 -- General module and captured-closure conformance for the next iteration.
 test-suite next-modules-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextModules.hs
@@ -301,6 +333,7 @@ test-suite next-modules-tests
 -- Module-owned nominal I/O requests and explicit driver registry.
 test-suite next-nominal-io-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextNominalIO.hs
@@ -310,6 +343,7 @@ test-suite next-nominal-io-tests
 -- Required logical-context fidelity and reconstruction integration cases.
 test-suite next-constraints-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextConstraints.hs
@@ -319,6 +353,7 @@ test-suite next-constraints-tests
 -- Saved lookup inspection remains distinct from successful symbolic results.
 test-suite next-residual-tests
   import: warnings
+  ghc-options: -rtsopts
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextResiduals.hs

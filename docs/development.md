@@ -19,7 +19,7 @@ so HLS can discover the library without a separate `hie.yaml`.
 
 ```sh
 nix develop
-cabal test all --offline --test-show-details=direct
+./scripts/dev test
 cabal haddock
 ```
 
@@ -33,7 +33,7 @@ untracked files. The checked-in `flake.lock` records the pinned dependencies.
 Run just the executable documentation examples in the developer shell:
 
 ```sh
-doctest -isrc src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Fresh.hs
+./scripts/dev doctest
 ```
 
 The `documentation` Cabal test suite runs these same doctests. The `parser-tests`
@@ -47,14 +47,48 @@ through an internal build-tool dependency; Nix's direct Setup runner supplies th
 fresh build path via `EXFOL_TEST_EXECUTABLE`. No separately installed Exfol is needed.
 Golden fixtures live in `test/integration/` and are included in source distributions.
 Each process has a timeout. Run just this suite inside `nix develop` with
-`cabal test integration-tests --offline --test-show-details=direct`.
+`cabal test integration-tests -j1 --offline --test-show-details=direct --test-wrapper="$PWD/scripts/test-bounded"`.
 
 All regression suites use Hspec; executable documentation remains in the
 separate doctest suite. To filter an individual suite inside `nix develop`, run:
 
 ```sh
-cabal test evaluator-tests --offline --test-show-details=direct --test-options='--match converse'
+cabal test evaluator-tests -j1 --offline --test-show-details=direct \
+  --test-wrapper="$PWD/scripts/test-bounded" --test-options='--match converse'
 ```
+
+## Test resource limits
+
+Use the launcher or the explicit wrapper above rather than an uncontained test
+executable. A constraint-suite regression exhausted approximately 25.2 GiB of
+resident memory before the kernel killed it; a reduction counter alone does not
+bound host allocation or recursive environment traversal.
+
+`test`, `next-test`, `next-prelude-test` and `doctest` now use bounded execution.
+Cabal suites run serially. Each suite and its subprocesses have an aggregate
+768 MiB cgroup memory limit, no swap allowance, a 256 MiB GHC heap ceiling per
+Haskell process and a 120-second wall timeout. Compilation is outside the
+per-suite wrapper. Haskell executables are linked with `-rtsopts` so CLI children
+inherit the test heap limit; normal CLI launches do not acquire a default heap
+limit from this change.
+
+The default runner requires a working user systemd manager and fails before
+starting a test if containment is unavailable. It does not silently fall back to
+an unbounded run. Other environments can explicitly select
+`EXFOL_TEST_LIMIT_MODE=heap`, which provides the GHC heap ceiling and process-group
+timeout but **not** aggregate memory containment. The runner prints this weaker
+guarantee. Native/non-Haskell allocations are not covered by a GHC heap ceiling.
+
+Override limits with `EXFOL_TEST_TIMEOUT_SECONDS`, `EXFOL_TEST_MEMORY_MB` and
+`EXFOL_TEST_HEAP_MB`. For example, a focused investigation can use a ten-second
+wall limit without changing normal test defaults. A timeout, heap overflow or
+cgroup termination fails the test run as an infrastructure/resource error; it
+never establishes that an Exfol expression has no solutions or that an assertion
+passed. Graceful evaluator budget checkpoints are separate roadmap work.
+
+`scripts/test-bounded-smoke` checks containment and timeout cleanup with tiny
+controlled child processes. Nix package checks invoked directly by Setup do not
+use Cabal's launcher wrapper; do not assume they have these aggregate limits.
 
 ## Common tasks and VS Code
 

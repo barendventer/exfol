@@ -54,25 +54,30 @@ not the desired standard-library resolution model.
 
 ## Delivered and verified slice
 
-Closed module/import execution, finite reverse solving and scoped closure
-reconstruction now pass 582 prelude acceptance/reference tests. Joint variable
-refinement and source reconstruction have 61 tests; nominal I/O and allocation
-have 33; stopped-computation inspection has 18; module/scope/inverse behavior has 22.
-Query-local introductions and the pure probe protocol have 28 tests. The next
-regression suites cover 829 passing cases. CodeMirror has Next/Original modes and eighteen next-version
-examples, including shared-variable inspection. Visual interaction QA remains
-separate from the actual Wasm engine tests and is not claimed here.
+Bounded validation passes 582 prelude acceptance/reference tests,
+799 Next regression cases and 410 actual WebAssembly cases. CodeMirror has
+Next/Original modes and eighteen next-version examples, including shared-variable
+inspection. Visual interaction QA remains separate from engine tests.
+
+Structural/module continuations pass all 61 constraint, 44 module, 41 residual
+and 58 nominal/I/O examples. Resumed allocations are shared through captured
+references and mixed checkpoints; reconstructed source preserves lazy allocation
+and canonical second reconstruction. Original reconstruction checks (89 cases)
+and executable documentation (91 doctests) also pass. See the
+[active work record](agents/work/structural-stopped-work.md).
 
 Inspector queries can introduce local names directly, such as
 `cond(false, ?x, ?y)`. Scope resolution precedes hygienic indexed lowering and
 preserves nested association scopes. Both successful constrained values and
 stopped lookups reconstruct with explicit variable scope. The actual Wasm suite
-has 391 passing cases, including the updated partial-evaluation demo queries.
+has 410 passing cases, including the updated partial-evaluation demo queries.
 
-Full parity is not claimed: logical export contexts,
-generative imports, arbitrary inverse synthesis, quotation evaluation, general
-stopped continuations and resumed fresh allocation remain gaps. Stopped applications in function and argument positions now expose ordinary
-reusable source through a separate probe outcome; see [the support boundary](next-stopped-lookups.md). The old implementation is
+Full parity is not claimed. Ordinary logical export contexts and structural/mixed
+stopped continuations are implemented. Guards with known and unfinished
+alternatives still need stronger existential coverage. Generative imports, separate
+compilation, broader higher-order/inverse solving, quotation evaluation and
+budget checkpoints remain gaps. Stopped work exposes ordinary reusable source
+through a separate probe outcome; see [the support boundary](next-stopped-lookups.md). The old implementation is
 retained. The nominal driver uses `next-run --standard-io`; compatibility named
 operations are rejected by that driver and remain isolated to the legacy path.
 
@@ -93,6 +98,9 @@ through captured callees and inverse domain discovery. Allocator-count regressio
 exercise construction, inspection and actual calls. Atomic application alternatives
 have no outputs; they do not abort other successful alternatives.
 
-Full symbolic operator parity remains unfinished. The current implementation also
-still uses a global bootstrap budget. The implemented finite/local joint-context
-slice does not include logical module exports or arbitrary inverse synthesis. These limitations are separate from finite prelude construction.
+Full symbolic operator parity remains unfinished. The implementation still uses
+a global bootstrap budget, and arbitrary inverse synthesis remains unsupported.
+These limitations are separate from the validated finite prelude construction and
+ordinary logical module context cases. Qualified pending captures reconstruct
+without demanding complete module evaluation; the active work record documents
+the scope, sharing and generated-name acceptance checks.

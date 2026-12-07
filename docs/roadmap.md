@@ -43,15 +43,44 @@ strict I/O refuses contexts it cannot retain. See [support and boundaries](next-
 Stopped lookups and their surrounding applications now have a structured
 inspection path and reusable source; see [the exact boundary](next-stopped-lookups.md).
 Query-local introductions are implemented in shared native/browser probe APIs.
-Product/guard continuations, mixed outcomes and budget checkpoints remain parity
-work. Logical module contexts and full symbolic relational solving remain
-later gates.
+Structural continuations, mixed outcomes and ordinary logical module contexts
+are implemented; see [stopped work](next-stopped-lookups.md) and
+[module contexts](next-module-contexts.md). Budget checkpoints, generative imports,
+separate Next compilation and full symbolic relational solving remain parity work.
 
 ## Current priority: next-version parity sprint
 
+Tests now run serially with hard per-suite memory/time containment and identifiable
+resource failures; see [development](development.md). A native `next-constraint`
+process reached approximately 25.2 GiB resident memory before the kernel killed
+it. Recursive substitution into completion-cache snapshots caused the regression;
+snapshots now remain immutable and are resolved on demand. The existing
+unused-capture regression passes under a 128 MiB heap limit. The evaluator's reduction counter alone does not
+bound intermediate data, environment traversal or host allocation. An explicitly
+budgeted test evaluator should expose configurable work limits and report
+interrupted/undecided work, never absence or a passed assertion. Keep this separate
+from the eventual conservative evaluator's termination obligations.
+
+Structural stopped work and mixed-result aggregation now include exporting
+stopped computations whose shared variables are further refined by an importer,
+then resuming from saved work without replaying resolved allocations. Separate
+successful/pending binding stores and whole-context ordinary import freshening
+support this behavior. See [module contexts](next-module-contexts.md) and
+[the work record](agents/work/structural-stopped-work.md).
+Allocation sharing and reconstruction now pass the bounded native acceptance
+suites, including newly completed leaves in mixed work and independent import/call
+activations. This is not full parity. A guard can still await all alternatives
+despite an already known successful one; extend existential coverage without
+discarding unfinished membership or branch constraints. See the work record for
+the reproducer and current test boundary.
+Qualified captures of another module's pending binding now reconstruct through
+structural saved-work projection. Tests preserve incompatible refinement worlds,
+nested namespace paths, shared allocations and canonical second reconstruction.
+Generated rule/product binders avoid the helper names introduced by source sharing.
+
 The [dependency-scoped local refinement correction](dependency-scoped-refinement.md)
-is implemented; whole-context sealing/freshening of logical module exports remains
-required. Further work must preserve independent-branch survival and the distinction
+and ordinary logical module sealing/freshening are implemented. Further work must
+preserve independent-branch survival and the distinction
 between direct existence dependencies and ambient proof facts.
 
 The current priority order follows [the project feedback](../user_inputs/dec4_3pm.txt):

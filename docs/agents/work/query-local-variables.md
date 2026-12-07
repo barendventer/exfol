@@ -28,7 +28,7 @@ fixed-point search or browser-specific solver was added.
 
 ## Evidence and remaining boundaries
 
-The native regression suites passed 829 cases; the prelude passed 582 and doctests
+The native regression suites passed 729 cases; the prelude passed 582 and doctests
 passed 91. The actual WebAssembly rebuild passed 391 tests. Native API, process
 CLI and browser tests include `cond(false, ?x, ?y)`. Source reconstruction tests
 cover sharing, independent variables, returned captures and canonical stopped

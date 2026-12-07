@@ -33,4 +33,4 @@ cp "$project_root/browser/toolchain.nix" engine/flake.nix
 # Avoid changing dependency inputs while npm is running.
 npm ci --ignore-scripts
 npm run build
-node test/engine.test.mjs
+"$project_root/scripts/test-bounded" node test/engine.test.mjs

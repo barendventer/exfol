@@ -175,6 +175,8 @@ main = hspec $ do
       expect "x = free; same = (?a, a) => a;" "same((x, (x,)))" []
     it "refutes a variable captured in its own proposed relation value" $
       expect "x = free; same = (?a, a) => a;" "same((x, ?ignored => x))" []
+    -- Also guards against substituting through completion-cache metadata:
+    -- replacing x by this closure must not recursively expand its saved cache.
     it "does not treat an unused lexical capture as a recursive value" $
       expect "x = free; same = (?a, a) => a;" "same((x, ?ignored => 3))(9)" ["3"]
     it "ignores unused generated captures in complete-product closures" $

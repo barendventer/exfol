@@ -11,7 +11,7 @@ case "$task" in
 Usage: ./scripts/dev TASK [arguments...]
   shell    Enter the pinned developer environment
   build    Build the Haskell library and test executables
-  test     Run all regression tests and doctests
+  test     Run regression tests/doctests serially with resource limits
   doctest  Run documentation examples only
   check    Run the Nix package checks
   docs     Generate Haddock documentation
@@ -19,7 +19,7 @@ Usage: ./scripts/dev TASK [arguments...]
   next-parse  Parse/reconstruct a language-family source file
   next-probe  Pure FILE EXPRESSION probe with versioned JSON (no external I/O)
   next-prelude-test  Required library acceptance tests (known unsupported gaps fail)
-  next-test   Test the frontend, Exfol parser, and existing runtime regressions
+  next-test   Run Next suites serially with resource limits (Cabal filters accepted)
   xml         Edit/extract XML with transactional I/O (XMLStarlet-style subset)
   next-run    Execute FILE with the explicit terminal/file I/O driver
   parse    Parse an Exfol source file (no evaluation)
@@ -52,15 +52,15 @@ if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
   exec nix develop "path:$project_root" --command bash "$project_root/scripts/dev" "$task" "$@"
 fi
 case "$task" in
-  next-prelude-test) exec cabal test next-prelude-tests --offline --test-show-details=direct "$@" ;;
+  next-prelude-test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" next-prelude-tests --offline --test-show-details=direct "$@" ;;
   next-probe) exec cabal run exe:exfol-next --offline -v0 -- probe "$@" ;;
   next-parse) exec cabal run exe:exfol-next --offline -- parse "$@" ;;
   xml) exec cabal run exe:exfol-next --offline -v0 -- xml "$@" ;;
   next-run) exec cabal run exe:exfol-next --offline -v0 -- run "$@" ;;
-  next-test) exec cabal test next-tests next-io-tests next-xml-tests self-parser-tests next-probe-tests next-modules-tests next-nominal-io-tests next-constraints-tests next-residual-tests --offline --test-show-details=direct "$@" ;;
+  next-test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" next-tests next-io-tests next-xml-tests self-parser-tests next-probe-tests next-modules-tests next-nominal-io-tests next-constraints-tests next-residual-tests --offline --test-show-details=direct "$@" ;;
   build) exec cabal build all --offline "$@" ;;
-  test) exec cabal test all --offline --test-show-details=direct "$@" ;;
-  doctest) exec doctest -isrc src/Exfol/Next/Probe.hs src/Exfol/Next/Core.hs src/Exfol/Next/Evaluation.hs src/Exfol/Next/XML.hs src/Exfol/Next/Parser.hs src/Exfol/Next/IO.hs src/Exfol/Next/Syntax.hs src/Exfol/Constraint.hs src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Evaluator/Value.hs src/Exfol/Evaluator/Table.hs src/Exfol/Fresh.hs "$@" ;;
+  test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" all --offline --test-show-details=direct "$@" ;;
+  doctest) exec "$project_root/scripts/test-bounded" doctest -isrc src/Exfol/Next/Probe.hs src/Exfol/Next/Core.hs src/Exfol/Next/Evaluation.hs src/Exfol/Next/XML.hs src/Exfol/Next/Parser.hs src/Exfol/Next/IO.hs src/Exfol/Next/Syntax.hs src/Exfol/Constraint.hs src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Evaluator/Value.hs src/Exfol/Evaluator/Table.hs src/Exfol/Fresh.hs "$@" ;;
   docs) exec cabal haddock all --offline "$@" ;;
   sources) exec cabal run exe:exfol --offline -- sources "$@" ;;
   source) exec cabal run exe:exfol --offline -- source "$@" ;;

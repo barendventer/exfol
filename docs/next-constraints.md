@@ -72,11 +72,11 @@ identity. Calls and parameter matches that allocate under different contexts may
 still refuse when occurrence sharing is not justified. This is an explicit
 execution boundary, not a proof of absence.
 
-Logical module exports currently refuse rather than alias an unsealed context
-between importers. Whole-context sealing, import freshening and separate
-compilation remain the module parity milestone. Closed surviving exports are
-pruned before sealing, so an impossible local binding need not prevent independent
-concrete exports from being imported.
+Logical module exports retain their shared context, including pending work.
+Ordinary imports freshen that whole context independently while preserving
+established nominal symbols. An impossible binding need not prevent independent
+exports from being imported. Generative imports and separately compiled Next
+artifacts remain parity work. See [module contexts](next-module-contexts.md).
 
 ## Checking boundary
 
@@ -85,8 +85,9 @@ independence, escaping outputs, occurs checks, structural disequalities, partial
 arrays, complete products, reconstruction and the process protocol. These are
 active acceptance requirements, not assertions that unsupported errors are
 acceptable. The tests and implementation determine the verified support boundary;
-this contract does not imply general higher-order synthesis, reusable stopped
-computations, or logical module import contexts.
+this contract does not imply general higher-order synthesis. Reusable stopped
+computations and ordinary logical imports have their own acceptance suites and
+documented boundaries.
 
 The solver must terminate through finite structural traversal and finite branch
 exploration, with occurs checks preventing cyclic substitutions. It must not

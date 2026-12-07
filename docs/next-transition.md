@@ -4,9 +4,11 @@
 
 [Dependency-scoped refinement](dependency-scoped-refinement.md) now preserves
 independent module values when another binding becomes impossible. Saved partial
-relations, captured closures and closed surviving exports are covered. Whole-context
-sealing/freshening of logical module exports remains required for full parameterized
-module parity and the cross-module empty-domain alternative to `Void`.
+relations, captured closures and surviving exports are covered. Whole-context
+ordinary import freshening now retains logical variables and stopped export work;
+importers can refine and resume their own instances. Generative imports and
+separate compilation remain Next module parity gaps. See
+[logical module contexts](next-module-contexts.md).
 
 The next implementation is an executable bootstrap slice, not a feature-equivalent
 replacement for the original prototype. Development can focus on it without
@@ -32,9 +34,9 @@ comparison does not certify complete support in the original prototype.
 | Converse and inverse solving | Supported prototype fragment | Finite/structural inverse matching; underdetermined cases refuse |
 | Higher-order matching/equality | Richer scoped support, with documented limits | Concrete row-set/finite inverse patterns; canonical higher-order equality still limited |
 | Nominal freshness | Injectable allocation implemented | Injected nominal allocation and explicit tag registries; generative imports still refuse |
-| Modules, sealing and separate compilation | Implemented supported imports/artifacts | Closed module/ordinary import execution; logical contexts and separate compilation remain missing |
+| Modules, sealing and separate compilation | Implemented supported imports/artifacts | Ordinary imports retain/freshen logical contexts and stopped exports; generative imports and separate compilation remain missing |
 | Quoted symbolic syntax | Prototype symbolic expression facilities | Quotation/embed/splice syntax only |
-| Reusable inspection | Successful contexts and individual stopped alternatives | Closed data, captured rules and joint constrained outputs reconstruct; nominal references use extraction scope; stopped application continuations reconstruct |
+| Reusable inspection | Successful contexts and individual stopped alternatives | Captured rules, joint constrained outputs, structural/mixed stopped work and unfinished modules reconstruct; nominal references use extraction scope |
 | Assertion checks | Integrated checks | Metadata/check protocol exists; probe/driver does not execute checks |
 | External I/O | Separate next-iteration addition | Native/simulated handlers and transaction harness available |
 | Browser/CodeMirror | Preserved Original mode | Explicit Next mode, eighteen examples and actual shared Wasm probe |
@@ -95,8 +97,9 @@ printf 'program\nx = ?a => a;' |
 
 The first returns 5. The partial array retains index 0; the complete product has
 no outputs. Inspecting identity now emits reusable association source. Captured relations
-and whole-association patterns also have reconstruction tests. Pending function and argument applications now retain reusable source; product,
-guard-condition and mixed-result continuations and budget checkpoints remain gaps.
+and whole-association patterns also have reconstruction tests. Pending applications,
+structural constructors, guard conditions and mixed alternatives retain reusable
+source. Imported contexts can resume stopped exports. Budget checkpoints remain a gap.
 
 `examples/next/higher-order.exfol` now exercises the supported closed namespace
 and finite converse fragment. Annotations on examples remain unexecuted and are
@@ -112,14 +115,15 @@ tests, not those annotations.
    work, including sharing and resolved effects. Preserve canonical second rounds.
    [Query-local introductions](roadmap.md#query-local-variable-introductions-implemented)
    are implemented, including `cond(false, ?x, ?y)`, lexical sharing, isolated query contexts and
-   faithful reconstruction of successful and stopped results. Broader continuation
-   and logical module context support remain open.
-3. Extend implemented closed namespace/module execution and nominal identity to
-   joint logical export contexts, generative imports and incremental builds.
+   faithful reconstruction of successful and stopped results. Structural/mixed
+   continuations and ordinary logical module contexts are implemented; budget
+   checkpoints remain open.
+3. Extend implemented joint logical module contexts and nominal identity to
+   generative imports and incremental builds.
    Integrate assertion observations.
 4. Maintain the implemented explicit next-version browser mode over shared APIs.
    Extend its matched grammar assistance/examples as supported capabilities grow.
-   The current 391 Wasm tests cover prelude operations, nominal request inspection,
+   The current 410 Wasm tests cover prelude operations, nominal request inspection,
    dependency-scoped contradiction elimination, cloud membership intersection,
    query-local scope/reconstruction and the Exfol parser. Visual browser interaction
    QA was unavailable in this environment; do not claim it was performed.
@@ -157,17 +161,17 @@ conditional equality, partial versus complete products, whole-association guard
 scope and fresh variables after earlier source branching. Strict I/O preparation
 rejects unresolved main values. These close the eight previously recorded failures.
 
-Logical module exports still refuse until whole-context sealing/freshening is
-implemented. Allocation in dependent calls or parameter matches can also refuse
-when sharing one structural source occurrence has not been justified. Independent
-construction and direct guarded/indexed allocations are shared without effect
-replay; a positional trace is never used as identity. General stopped continuations,
-full higher-order matching, generative imports, checking annotations and the default
-execution policy remain later parity work.
+Ordinary imports retain whole logical contexts and stopped exports. Structural
+continuations and mixed known/pending outcomes are implemented. Completion sharing
+under query-local refinement preserves allocation identity across captured readers,
+partial progress and reconstructed source; a positional trace is never used as
+identity. Full
+higher-order matching, generative imports, separate compilation, checking
+annotations and the default execution policy remain parity work.
 
-Current native evidence: **695 next regression cases and 582 prelude cases pass**.
-This includes 45 joint-context, 18 stopped-computation and 30 allocation/I/O cases. The old eight failures
-are closed. Dependent computed-pattern cardinality remains an explicit refusal
+Bounded validation passes **799 Next regression cases and 582 prelude cases**,
+including 61 constraint, 44 module, 41 residual and 58 nominal/I/O cases.
+The actual WebAssembly engine passes 410 browser tests. Dependent computed-pattern cardinality remains an explicit refusal
 boundary; the `dependent-pattern.exfol` test does not demonstrate a successful
 match. See [the exact constraint boundary](next-constraints.md).
 
@@ -184,7 +188,7 @@ shared versus independent choices, captures, partial evaluation and stopped
 application continuations. Strings name the Boolean cases; no new
 primitive Boolean kind or application-specific host implementation is introduced.
 
-Current verification also includes 91 doctests and 377 WebAssembly/frontend cases.
+Validation also includes 91 doctests and 89 original reconstruction cases.
 All 51 displayed queries in the ten ports have exact status/output expectations.
 
 The [stopped application slice](next-stopped-lookups.md) has independent
@@ -192,6 +196,7 @@ conformance review. It retains surrounding function/argument applications and
 resumes saved work when later operands supply decisive refinements, without
 replaying evaluated leaves. Tests also narrow saved unknowns to concrete relations
 to check continuation behavior. Generated logical/formal binders avoid extraction
-names such as `free0` and `q0`. Strict APIs remain unchanged; product/guard-condition,
-mixed and multiple pending alternatives remain gaps. The sandbox's shared-variable
+names such as `free0` and `q0`. Structural constructors, guards, mixed outcomes and
+multiple pending alternatives now have native reconstruction tests; final browser
+validation of that increment remains open. Strict APIs remain unchanged. The sandbox's shared-variable
 example includes `pending(5)`, an ignored-argument continuation and a pending callee.

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Cabal test wrapper: limits test execution, not compilation. Children inherit
+# GHCRTS; an aggregate cgroup limit additionally covers native allocations.
+set -euo pipefail
+mode="${EXFOL_TEST_LIMIT_MODE:-cgroup}"
+seconds="${EXFOL_TEST_TIMEOUT_SECONDS:-120}"
+memory="${EXFOL_TEST_MEMORY_MB:-768}"
+heap="${EXFOL_TEST_HEAP_MB:-256}"
+if [[ $# == 0 || ! "$seconds" =~ ^[1-9][0-9]*$ || ! "$memory" =~ ^[1-9][0-9]*$ || ! "$heap" =~ ^[1-9][0-9]*$ ]]; then
+  echo 'Usage: scripts/test-bounded COMMAND [ARG...]; limits must be positive integers.' >&2
+  exit 125
+fi
+if (( heap >= memory )); then
+  echo 'Test heap cap must be smaller than the memory cap (leave room for runtime/native allocations).' >&2
+  exit 125
+fi
+# Do not allow inherited RTS settings to silently remove the heap ceiling.
+printf 'Bounded test: %s (wall=%ss; memory=%s MiB; GHC heap=%s MiB; mode=%s)\n' "$1" "$seconds" "$memory" "$heap" "$mode" >&2
+export GHCRTS="-M${heap}m"
+case "$mode" in
+  cgroup)
+    if ! command -v systemd-run >/dev/null || ! systemctl --user show-environment >/dev/null 2>&1; then
+      echo 'Test containment unavailable: user systemd cgroups are required. No tests were started.' >&2
+      echo 'Explicit EXFOL_TEST_LIMIT_MODE=heap permits a weaker per-GHC heap limit plus wall timeout; it is NOT an aggregate memory cap.' >&2
+      exit 125
+    fi
+    # timeout owns a process group inside the scope. Its kill-after catches
+    # children ignoring TERM; the scope keeps every descendant under MemoryMax.
+    set +e
+    systemd-run --user --scope --quiet \
+      -p "MemoryMax=${memory}M" -p MemorySwapMax=0 \
+      timeout --signal=TERM --kill-after=1s "${seconds}s" "$@"
+    status=$?
+    ;;
+  heap)
+    echo "Test containment: explicit heap-only mode; ${heap} MiB per GHC process, ${seconds}s wall limit; NO aggregate memory cap." >&2
+    set +e
+    timeout --signal=TERM --kill-after=1s "${seconds}s" "$@"
+    status=$?
+    ;;
+  *) echo "Unknown EXFOL_TEST_LIMIT_MODE: $mode" >&2; exit 125 ;;
+esac
+if (( status == 124 || status == 137 )); then
+  echo "TEST RESOURCE EXHAUSTION: timeout or forced termination (status $status); this is not a semantic test result." >&2
+elif (( status != 0 )); then
+  echo "Test process failed (status $status). Heap/cgroup exhaustion must not be interpreted as a semantic absence of solutions; inspect the preceding diagnostics." >&2
+fi
+exit "$status"

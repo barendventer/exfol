@@ -92,6 +92,132 @@ main = hspec $ do
       errors `shouldBe` ""
       output `shouldSatisfy` List.isInfixOf "\"status\":\"stopped\""
       output `shouldSatisfy` List.isInfixOf "\"residual\":{\"reconstruction\":\"available\""
+    it "reports known outputs without certifying mixed work complete through the CLI" $ do
+      (status, output, errors) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe", "test/next-residuals/lookup.exfol", "...{7;f(1)}"] ""
+      status `shouldBe` Exit.ExitSuccess
+      errors `shouldBe` ""
+      output `shouldSatisfy` List.isInfixOf "\"status\":\"partial\""
+      output `shouldSatisfy` List.isInfixOf "\"source\":\"7\""
+      output `shouldSatisfy` List.isInfixOf "\"residual\":{\"reconstruction\":\"available\""
+  describe "structural stopped computations" $ do
+    it "retains unfinished cloud membership instead of claiming a smaller cloud" $ do
+      source <- stoppedSource (Probe.probe "cloud-stop" "f=free;" "{7;f(1)}")
+      stable source
+      instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "{7}"]
+      completeOutputs (instantiateUnknown ("...(" ++ source ++ ")") "{1=>3}") ["3","7"]
+    it "prunes only the absent row of a saved partial product" $ do
+      source <- stoppedSource (Probe.probe "partial-stop" "f=free;" "(f(1),7)")
+      stable source
+      instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "{(1 => 7)}"]
+      instantiateUnknown source "{1=>3}"
+        `shouldBe` Probe.Success [Probe.Reusable "{(0 => 3); (1 => 7)}"]
+    it "requires a stopped complete-product field to produce a value" $ do
+      source <- stoppedSource (Probe.probe "complete-stop" "f=free;" "[f(1),7]")
+      stable source
+      instantiateUnknown source "{}" `shouldBe` Probe.NoOutputs
+      instantiateUnknown source "{1=>3}"
+        `shouldBe` Probe.Success [Probe.Reusable "{(0 => 3); (1 => 7)}"]
+    it "keeps generated continuation binders clear of extraction-scope names" $ do
+      let bindings = "q0=7; q1=8; f=free;"
+      source <- stoppedSource (Probe.probe "continuation-hygiene" bindings "[f(1),7]")
+      again <- stoppedSource (Probe.probe "continuation-hygiene" bindings source)
+      again `shouldBe` source
+    it "proves complete-product absence from either definitely absent field" $ do
+      Probe.probe "complete-absence" "f=free;" "[f(1),...{}]" `shouldBe` Probe.NoOutputs
+      Probe.probe "complete-absence" "f=free;" "[...{},f(1)]" `shouldBe` Probe.NoOutputs
+    it "retains a pending association key and removes only that row if it fails" $ do
+      source <- stoppedSource (Probe.probe "key-stop" "f=free;" "{f(1)=>7;2=>8}")
+      stable source
+      instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "{(2 => 8)}"]
+    it "does not demand a pending output at a provably incompatible key" $
+      Probe.probe "known-key" "f=free;" "({0=>7;1=>f(1)})(0)"
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+    it "retains a positive guard's existence obligation" $ do
+      source <- stoppedSource (Probe.probe "guard-stop" "f=free;" "9:f(1)")
+      stable source
+      instantiateUnknown source "{}" `shouldBe` Probe.NoOutputs
+      instantiateUnknown source "{1=>{}}" `shouldBe` Probe.Success [Probe.Reusable "9"]
+    it "does not interpret a stopped negative guard as failure" $ do
+      source <- stoppedSource (Probe.probe "negative-stop" "f=free;" "9:not f(1)")
+      stable source
+      instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "9"]
+      instantiateUnknown source "{1=>3}" `shouldBe` Probe.NoOutputs
+    it "preserves outer logical captures beside deferred module-local names" $ do
+      source <- stoppedSource (Probe.probe "future-module-capture" "x=free;f=free;"
+        "(module M{free0=7;value=x;}):f(1)")
+      occurrences "free)" source `shouldBe` 2
+      stable source
+    it "retains qualified references inside deferred namespaces" $ do
+      source <- stoppedSource (Probe.probe "future-namespace" "f=free;"
+        "(module M{namespace T{x=7;} value=T.x;}):f(1)")
+      stable source
+    it "preserves deferred module export keys when avoiding binder collisions" $ do
+      source <- stoppedSource (Probe.probe "future-module-export-key" "f=free;"
+        "(module M{free0=7;free1=9;}):f(1)")
+      restored <- case instantiateUnknown source "{1=>{}}" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        result -> fail ("expected resumed module; got " ++ show result)
+      Probe.probe "future-module-export-key" ("m=" ++ restored ++ ";") "m.free0"
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+      Probe.probe "future-module-export-key" ("m=" ++ restored ++ ";") "m.free1"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+    it "retains duplicate public keys in a deferred module" $ do
+      source <- stoppedSource (Probe.probe "future-module-duplicate-key" "f=free;"
+        "(module M{a=7;a=8;}):f(1)")
+      restored <- case instantiateUnknown source "{1=>{}}" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        result -> fail ("expected resumed module; got " ++ show result)
+      completeOutputs (Probe.probe "future-module-duplicate-key" ("m=" ++ restored ++ ";") "m.a") ["7","8"]
+  describe "mixed and multiple stopped alternatives" $ do
+    it "retains a known output and the complete mixed computation" $ do
+      source <- partialSource (Probe.probe "mixed-stop" "f=free;" "...{7;f(1)}") ["7"]
+      stablePartial source ["7"]
+      instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "7"]
+      completeOutputs (instantiateUnknown source "{1=>3}") ["3","7"]
+    it "retains several pending alternatives in one shared variable scope" $ do
+      source <- stoppedSource (Probe.probe "multiple-stops" "f=free;" "...{f(1);f(2)}")
+      stable source
+      occurrences "free)" source `shouldBe` 1
+      instantiateUnknown source "{1=>7}" `shouldBe` Probe.Success [Probe.Reusable "7"]
+      completeOutputs (instantiateUnknown source "{1=>7;2=>9}") ["7","9"]
+    it "preserves a variable shared by known data and unfinished application" $ do
+      result <- case Probe.probe "shared-mixed" "f=free;" "...{f;f(1)}" of
+        Probe.Partial _ (Probe.Reusable source) _ -> pure source
+        other -> fail ("expected joint mixed source; got " ++ show other)
+      occurrences "free)" result `shouldBe` 1
+      completeOutputs (instantiateUnknown result "{1=>7}") ["{(1 => 7)}","7"]
+    it "keeps incompatible branch contexts separate in mixed source" $ do
+      source <- partialSource (Probe.probe "conditional-mixed" "f=free; x=free;"
+        "...{(3:({3=>{}})(x));(f(1):({5=>{}})(x))}") ["3"]
+      stablePartial source ["3"]
+    it "preserves complementary branch restrictions after reconstruction" $ do
+      source <- partialSource (Probe.probe "complementary-mixed" "f=free; eq=(?a,a)=>{};"
+        "...{(3:eq(f,{1=>3}));(f(1):not eq(f,{1=>3}))}") ["3"]
+      stablePartial source ["3"]
+      instantiateUnknown source "{}" `shouldBe` Probe.NoOutputs
+      instantiateUnknown source "{1=>7}" `shouldBe` Probe.Success [Probe.Reusable "7"]
+      instantiateUnknown source "{1=>3}" `shouldBe` Probe.Success [Probe.Reusable "3"]
+    it "resolves every alternative under an enclosing shared refinement" $
+      completeOutputs (Probe.probe "refined-mixed" "f=free; same=(?a,a)=>a;"
+        "(...{f(1);7}):same((f,{1=>3}))") ["3","7"]
+    it "does not let strict program preparation discard unfinished alternatives" $ do
+      program <- either (fail . show) pure (Parser.parseProgram "strict-mixed"
+        "f=free; main=...{IO.done;f(1)};")
+      fmap (const ()) (Effects.prepare program) `shouldSatisfy` isLeft
+    it "allows strict preparation to select an independent completed entry point" $ do
+      program <- either (fail . show) pure (Parser.parseProgram "independent-entry"
+        "f=free;pending=f(1);main=IO.done;")
+      fmap (const ()) (Effects.prepare program) `shouldBe` Right ()
+    it "reconstructs a successful closure which captures a pending binding" $ do
+      let result = Probe.probe "pending-capture" "f=free;pending=f(1);read=?ignored=>pending;" "read"
+      source <- case result of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        Probe.Constrained [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable closure with a pending capture; got " ++ show other)
+      saved <- stoppedSource (Probe.probe "pending-capture-round-trip" "" ("(" ++ source ++ ")(0)"))
+      stable saved
+      instantiateUnknown saved "{1=>9}" `shouldBe` Probe.Success [Probe.Reusable "9"]
 
 stoppedSource :: Probe.Result -> IO String
 stoppedSource (Probe.Stopped (Probe.Reusable source) _) = pure source
@@ -103,6 +229,30 @@ stable source = do
   again `shouldBe` source
   third <- stoppedSource (Probe.probe "stopped-round-trip" "" again)
   third `shouldBe` again
+
+partialSource :: Probe.Result -> [String] -> IO String
+partialSource (Probe.Partial outputs (Probe.Reusable source) _) expected = do
+  actual <- mapM reusableOutput outputs
+  List.sort actual `shouldBe` List.sort expected
+  pure source
+partialSource other _ = fail ("expected known outputs and reusable unfinished work; got " ++ show other)
+
+stablePartial :: String -> [String] -> IO ()
+stablePartial source expected = do
+  again <- partialSource (Probe.probe "mixed-round-trip" "" source) expected
+  again `shouldBe` source
+  third <- partialSource (Probe.probe "mixed-round-trip" "" again) expected
+  third `shouldBe` again
+
+completeOutputs :: Probe.Result -> [String] -> IO ()
+completeOutputs (Probe.Success outputs) expected = do
+  actual <- mapM reusableOutput outputs
+  List.sort actual `shouldBe` List.sort expected
+completeOutputs other _ = fail ("expected complete concrete outputs; got " ++ show other)
+
+reusableOutput :: Probe.Output -> IO String
+reusableOutput (Probe.Reusable source) = pure source
+reusableOutput other = fail ("required reusable output; got " ++ show other)
 
 occurrences :: String -> String -> Int
 occurrences needle = length . filter (List.isPrefixOf needle) . List.tails
