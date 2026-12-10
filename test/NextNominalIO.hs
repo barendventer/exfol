@@ -49,6 +49,22 @@ main = hspec $ do
       probe representation `shouldBe` Probe.Success [Probe.Reusable representation]
       probe ("((App.IO.writeTag, ?text, ?following) => text)(" ++ representation ++ ")")
         `shouldBe` Probe.Success [Probe.Reusable "\"payload\""]
+    mapM_ (\key -> it ("round trips nominal references through string key " ++ show key) $ do
+      let literal = Syntax.renderExpression (Syntax.Text key)
+          source = "fooProof = {" ++ literal ++ " => new};"
+          probe query = State.evalState
+            (Probe.probeWith Fresh.fromList "string-key-reference" source query)
+            [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+      representation <- case probe "fooProof" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable nominal relation; got " ++ show other)
+      case Parser.parseExpression "reconstructed-string-key" representation of
+        Left problem -> fail (show problem)
+        Right _ -> pure ()
+      probe representation `shouldBe` Probe.Success [Probe.Reusable representation]
+      probe ("({fooProof => 7})(" ++ representation ++ ")")
+        `shouldBe` Probe.Success [Probe.Reusable "7"])
+      ["proof of foo", "module", "new", "a.b", "quote\"slash\\", "", "é"]
     it "rejects repeated identities from an injected provider without retrying" $ do
       program <- linked "main = Standard.IO.done;"
       let result = State.evalState (Effects.prepareRegisteredWith Fresh.rotating Effects.standardIORegistry program) [UUID.nil]
@@ -66,6 +82,125 @@ main = hspec $ do
     it "rejects an unresolved logical main at the strict driver boundary" $ do
       program <- linked "main=free;"
       fmap (const ()) (prepareWith Effects.standardIORegistry program) `shouldSatisfy` isLeft
+  describe "canonical literal equality preserves nominal effects" $ do
+    it "compares allocation-bearing bodies without allocating" $
+      noSpeculativeAllocation "f=?x=>new;g=?y=>new;registry={f=>7};" "registry(g)"
+    it "compares guarded parameter introductions without executing allocation-bearing bodies" $
+      noSpeculativeAllocation "eq=(?a,a)=>{};f=(?x:eq(?y,x))=>new;g=(?p:eq(?q,p))=>new;registry={f=>7};" "registry(g)"
+    it "allocates a guarded result only when its call succeeds" $ do
+      let source = "eq=(?a,a)=>{};f=(?x:eq(?y,3):eq(x,y))=>new;"
+      success <- either fail pure (probeAllocation source "f(3)")
+      length (fst success) `shouldBe` 1
+      length (snd success) `shouldBe` 9
+      failure <- either fail pure (probeAllocation source "f(5)")
+      length (fst failure) `shouldBe` 0
+      length (snd failure) `shouldBe` 10
+    it "compares direct builtin references with captured aliases without executing bodies" $
+      noSpeculativeAllocation "ret=Rec.return;f=?x=>Rec.return(new);g=?y=>ret(new);registry={f=>7};" "registry(g)"
+    mapM_ (\(secondSeed, expected) ->
+      it ("preserves canonical request alternatives with second seed " ++ secondSeed) $ do
+        let source = "machine={\"entry\"=>?seed=>Rec.or({Rec.bind(Rec.return(0))(?x=>Rec.return(new));Rec.bind(Rec.return(" ++ secondSeed ++ "))(?y=>Rec.return(new))})};"
+        result <- either fail pure (probeAllocation source "Rec.run(machine)(\"entry\")(0)")
+        length (fst result) `shouldBe` expected
+        length (snd result) `shouldBe` (10 - expected)) [("0",1),("1",2)]
+    it "deduplicates ambiguous requests without discarding distinct siblings" $ do
+      let source = "machine={\"entry\"=>?seed=>Rec.or({Rec.bind(Rec.return(0))(?x=>Rec.return(new));Rec.bind(Rec.return(0))(?y=>Rec.return(new));Rec.bind(Rec.return(1))(?z=>Rec.return(new))})};"
+      result <- either fail pure (probeAllocation source "Rec.run(machine)(\"entry\")(0)")
+      length (fst result) `shouldBe` 2
+      length (snd result) `shouldBe` 8
+    it "executes a duplicate alpha-equivalent association only once before and after reconstruction" $ do
+      let source = "f={?x=>new;?y=>new};"
+      reconstructed <- case Probe.probe "duplicate-allocation-source" source "f" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected a reusable allocation-bearing relation: " ++ show other)
+      mapM_ (\program -> mapM_ (\query -> do
+        let result = probeAllocation program query
+        fmap (length . fst) result `shouldBe` Right 1
+        fmap (length . snd) result `shouldBe` Right 9) ["f(0)", "(...f)(0)"])
+        [source, "f=" ++ reconstructed ++ ";"]
+      fmap (length . fst) (probeAllocation source "...f") `shouldBe` Right 1
+    it "preserves duplicate-rule allocation counts with a shared logical capture" $ do
+      let source = "c=free;f={?x=>(c,new);?y=>(c,new)};"
+      reconstructed <- case Probe.probe "duplicate-capture-source" source "f" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        Probe.Constrained [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable shared captures: " ++ show other)
+      mapM_ (\program -> do
+        let result = probeAllocation program "f(0)"
+        fmap (length . fst) result `shouldBe` Right 1
+        fmap (length . snd) result `shouldBe` Right 9)
+        [source, "f=" ++ reconstructed ++ ";"]
+    it "does not merge rules capturing independent logical variables" $ do
+      let source = "c=free;d=free;f={?x=>(c,new);?y=>(d,new)};"
+      reconstructed <- case Probe.probe "independent-capture-source" source "f" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        Probe.Constrained [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable independent captures: " ++ show other)
+      mapM_ (\program -> do
+        let result = probeAllocation program "f(0)"
+        -- A constrained joint solution space occupies one protocol packet;
+        -- two consumed identities prove both distinct callable alternatives ran.
+        fmap (not . null . fst) result `shouldBe` Right True
+        fmap (length . snd) result `shouldBe` Right 8)
+        [source, "f=" ++ reconstructed ++ ";"]
+    it "ignores unrelated refinement records when deduplicating callable alternatives" $ do
+      let source = "aux=free;first=?x=>new;required=({3=>{}})(aux);second=?y=>new;f={first;second};"
+      reconstructed <- case Probe.probe "irrelevant-context-source" source "f" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        Probe.Constrained [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable callable alternatives: " ++ show other)
+      mapM_ (\program -> do
+        let result = probeAllocation program "f(0)"
+        fmap (length . fst) result `shouldBe` Right 1
+        fmap (length . snd) result `shouldBe` Right 9)
+        [source, "f=" ++ reconstructed ++ ";"]
+    it "deduplicates known callable members before demanding a pending cloud" $ do
+      let identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "pending-duplicate-source"
+              "pending=free;f={?x=>new;?y=>new;pending(0)};" "f(0)") identifiers
+      case result of
+        Probe.Partial values _ _ -> length values `shouldBe` 1
+        other -> fail ("expected known results and retained stopped work: " ++ show other)
+      length remaining `shouldBe` 9
+    it "preserves duplicate module-producing rule allocation counts across reconstruction" $ do
+      let source = "f={?x=>module M{tag=new;};?y=>module M{tag=new;}};"
+      reconstructed <- case Probe.probe "duplicate-module-source" source "f" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable module-producing rules: " ++ show other)
+      mapM_ (\program -> do
+        let result = probeAllocation program "f(0)"
+        fmap (length . fst) result `shouldBe` Right 1
+        fmap (length . snd) result `shouldBe` Right 9)
+        [source, "f=" ++ reconstructed ++ ";"]
+    it "preserves independent applicability contexts even when captured values coincide" $ do
+      let source = "c=free;d=free;left=({3=>{}})(c);right=({3=>{}})(d);f={?x=>(c,new);?y=>(d,new)};"
+      reconstructed <- case Probe.probe "resolved-capture-source" source "f" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        Probe.Constrained [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable resolved captures: " ++ show other)
+      let original = probeAllocation source "f(0)"
+          restored = probeAllocation ("f=" ++ reconstructed ++ ";") "f(0)"
+      fmap (not . null . fst) original `shouldBe` Right True
+      fmap (length . snd) restored `shouldBe` fmap (length . snd) original
+    it "preserves applicability nested inside captured tuple values" $ do
+      let source = "c=free;d=free;left=({3=>{}})(c);right=({3=>{}})(d);boxedC=(c,);boxedD=(d,);f={?x=>(boxedC,new);?y=>(boxedD,new)};"
+      reconstructed <- case Probe.probe "nested-capture-source" source "f" of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        Probe.Constrained [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable nested captures: " ++ show other)
+      let original = probeAllocation source "f(0)"
+          restored = probeAllocation ("f=" ++ reconstructed ++ ";") "f(0)"
+      fmap (not . null . fst) original `shouldBe` Right True
+      fmap (length . snd) restored `shouldBe` fmap (length . snd) original
+    it "preserves nominal identity through differently named captures" $ do
+      let result = probeAllocation "tag=new;alias=tag;f=?x=>tag;g=?y=>alias;" "({f=>7})(g)"
+      fmap fst result `shouldBe` Right [Probe.Reusable "7"]
+      fmap (length . snd) result `shouldBe` Right 9
+    it "distinguishes independently allocated captured tags" $ do
+      let result = probeAllocation "a=new;b=new;f=?x=>a;g=?y=>b;" "({f=>7})(g)"
+      fmap fst result `shouldBe` Right []
+      fmap (length . snd) result `shouldBe` Right 8
   describe "finite materialization preserves unresolved allocations" $ do
     it "does not execute a finite rule's new while constructing or inspecting it" $
       noSpeculativeAllocation
@@ -76,6 +211,14 @@ main = hspec $ do
     it "does not allocate while discovering the range of an inverse input pattern" $
       noSpeculativeAllocation
         "domain = {1=>{}}; f = ?x => (new : domain(x)); inverse = f(?x) => x;" "inverse"
+    it "does not allocate while finding a composition preimage" $ do
+      library <- readFile "library/next/relations.exfol"
+      noSpeculativeAllocation
+        (library ++ "Case=module C{P=import Standard.Prelude; f=?x=>new; subject=P.then(f,{3=>9});};") "Case.subject"
+    it "does not invoke a captured allocator while finding a composition preimage" $ do
+      library <- readFile "library/next/relations.exfol"
+      noSpeculativeAllocation
+        (library ++ "namespace Factory{emit=?x=>new;} Case=module C{P=import Standard.Prelude; f=?x=>Factory.emit(x); subject=P.then(f,{3=>9});};") "Case.subject"
     it "still allocates once when the finite rule is actually called" $ do
       let allocated = probeAllocation
             "domain = {1=>{}}; f = ?x => (new : domain(x));" "f(1)"
@@ -350,6 +493,21 @@ main = hspec $ do
           (result, remaining) = State.runState
             (Probe.probeWith Fresh.fromList "absent-suspended-allocation" source "App.A.result") identifiers
       (result, remaining) `shouldBe` (Probe.NoOutputs, identifiers)
+    it "allocates a guarded target once when a known witness covers the pending condition" $ do
+      let source = "T=module Witness{f=free;tag=new:...{9;f(1)};read=?ignored=>tag;};"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "known-guard-allocation" source
+              "({T.tag=>7})(T.read(0))") identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "7"], drop 1 identifiers)
+    it "reuses a conditional guard preview allocation when another world later succeeds" $ do
+      let source = "T=module Witness{x=free;f=free;" ++
+            "tag=new:...{({3=>9})(x);f(1)};read=?ignored=>tag;};"
+          query = "({T.tag=>7})(T.read(0)):[({4=>{}})(T.x),({{1=>9}=>{}})(T.f)]"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "conditional-guard-allocation" source query) identifiers
+      (result, remaining) `shouldBe` (Probe.Success [Probe.Reusable "7"], drop 1 identifiers)
     it "reconstructs qualified pending captures without replaying their shared allocation" $ do
       let source = "Template=module Pending{target=free;result=new:target(1);};" ++
             "M=module Captured{target=Template.target;result=Template.result;read=?ignored=>Template.result;};"
@@ -515,6 +673,7 @@ probeAllocation source query =
   in case result of
     Probe.Success values -> Right (values, remaining)
     Probe.Constrained values -> Right (values, remaining)
+    Probe.NoOutputs -> Right ([], remaining)
     other -> Left ("allocation probe failed: " ++ show other)
 
 noSpeculativeAllocation :: String -> String -> IO ()

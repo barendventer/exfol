@@ -54,27 +54,35 @@ not the desired standard-library resolution model.
 
 ## Delivered and verified slice
 
-Bounded validation passes 582 prelude acceptance/reference tests,
-799 Next regression cases and 410 actual WebAssembly cases. CodeMirror has
+Bounded native validation passes 599 prelude acceptance/reference tests and
+920 Next regression cases, plus 437 actual WebAssembly engine cases. CodeMirror has
 Next/Original modes and eighteen next-version examples, including shared-variable
 inspection. Visual interaction QA remains separate from engine tests.
 
-Structural/module continuations pass all 61 constraint, 44 module, 41 residual
-and 58 nominal/I/O examples. Resumed allocations are shared through captured
+Structural/module continuations pass all 84 constraint, 69 module, 49 residual
+and 86 nominal/I/O examples. Resumed allocations are shared through captured
 references and mixed checkpoints; reconstructed source preserves lazy allocation
-and canonical second reconstruction. Original reconstruction checks (89 cases)
-and executable documentation (91 doctests) also pass. See the
+and canonical second reconstruction. Reconstruction checks (89 original and six Next cases)
+and executable documentation (93 doctests) also pass. See the
 [active work record](agents/work/structural-stopped-work.md).
 
 Inspector queries can introduce local names directly, such as
 `cond(false, ?x, ?y)`. Scope resolution precedes hygienic indexed lowering and
 preserves nested association scopes. Both successful constrained values and
 stopped lookups reconstruct with explicit variable scope. The actual Wasm suite
-has 410 passing cases, including the updated partial-evaluation demo queries.
+has 437 passing cases, including the updated partial-evaluation demo queries.
+
+Canonical literal equality now covers supported closed callable structure:
+association-local alpha-renaming, unordered clouds, captures and nested scopes,
+without symbolic execution or specialist reductions. Callable set consumers remove
+only proved duplicates and preserve captured applicability. The Exfol-written
+parser still parses its own source under unchanged resource limits. See the
+[equality validation record](agents/work/next-canonical-equality.md).
 
 Full parity is not claimed. Ordinary logical export contexts and structural/mixed
-stopped continuations are implemented. Guards with known and unfinished
-alternatives still need stronger existential coverage. Generative imports, separate
+stopped continuations are implemented. Guards can now use known answers to prove existence despite unfinished
+alternatives, with finite joint-context coverage and retained conditional work.
+General coverage remains conservative. Generative imports, separate
 compilation, broader higher-order/inverse solving, quotation evaluation and
 budget checkpoints remain gaps. Stopped work exposes ordinary reusable source
 through a separate probe outcome; see [the support boundary](next-stopped-lookups.md). The old implementation is
@@ -89,8 +97,11 @@ finite results at construction boundaries. Tests compare all 256 operand pairs
 on a two-value universe for composition and overlay, plus all 16 converses, against
 independent finite reference tables. Process fixtures cover imports, captures,
 multivalued outputs, empty results, returned empty clouds, relation-valued keys,
-identity narrowing and source reconstruction. No host dispatch recognizes these
-library names.
+identity narrowing and source reconstruction. Finite structural preimages also
+cover repeated fields, closed captures, relation-valued candidates and set duplicate
+collapse. Incompatible repeated fields yield an empty table. Unrestricted projection
+and constant-output preimages remain symbolic; an unsupported sibling cannot be
+dropped to obtain a finite bound. No host dispatch recognizes these library names.
 
 Normalization preserves unbounded rules and unresolved logical candidates rather
 than choosing witnesses. It avoids speculative `new`/`free` allocation, including
@@ -104,3 +115,37 @@ These limitations are separate from the validated finite prelude construction an
 ordinary logical module context cases. Qualified pending captures reconstruct
 without demanding complete module evaluation; the active work record documents
 the scope, sharing and generated-name acceptance checks.
+
+## Recent local corrections
+
+Constraint chains now associate left in both parsers; guarded association
+parameters remain scoped across the entire chain. Reconstruction uses ordinary
+string-key lookups for nominal extraction paths that cannot be qualified names.
+The standard fixes export keys as strings and distinguishes re-export from local
+binding. Body spreads now contribute exports without introducing or changing
+lexical bindings. Overlaps preserve every alternative. Reopened namespaces,
+stopped projections and reconstructed data retain their shared constraints;
+see [the implementation and remaining solver boundary](agents/work/module-spread-scope.md).
+Overlap warnings and acknowledgement annotations remain planned.
+These local changes have not been published to the hosted playground.
+
+## Guarded whole-input patterns and cloud inclusion
+
+Implemented finite acceptance: `(?x : superset(x, (3, ?y))) => z(y)` binds the
+whole input, permits additional associations, and propagates the guard's refinements
+into `y` before evaluating the output. With identity `z`, `(3,5,7)` yields `5`;
+a field with alternatives `5` and `7` retains both. Missing or incompatible required
+fields have no outputs. The algorithm remains ordinary Exfol source in
+[test/next-constraints/guarded-cloud-inclusion.exfol](../test/next-constraints/guarded-cloud-inclusion.exfol).
+
+The original prototype demonstrates the fixed-field counterpart through inline
+application with `where` clauses. A separately named guarded declaration still
+fails its nonemptiness check. Next's support uses general guard-local parameter
+preparation and the existing joint solver, not a host implementation of inclusion.
+
+Targeted validation passes all 84 constraint tests, including whole-association
+scope, negation, call-local freshness, outer captures, nested guarded callables,
+later refinement/refutation, CLI execution and reusable source. Broad native
+validation and all 437 actual WebAssembly engine tests pass. General open
+inclusion and arbitrary reverse guarded solving are not claimed complete. See the
+[capability and review record](agents/work/guarded-cloud-inclusion.md).

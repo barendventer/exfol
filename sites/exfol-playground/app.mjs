@@ -37,6 +37,8 @@ const theme=EditorView.theme({
 },{dark:true});
 const highlight=HighlightStyle.define([{tag:tags.keyword,color:'#f4b885'},{tag:tags.string,color:'#c6e39a'},{tag:tags.number,color:'#afc9ee'},{tag:tags.comment,color:'#8ea99b',fontStyle:'italic'},{tag:tags.special(tags.variableName),color:'#c4b4ef'},{tag:tags.operator,color:'#91dbb9'}]);
 let catalogs={},drafts={},examples=[],selected,worker,active=null,engineReady=false,nextId=0,saved=null,lastRequest=null;
+const limitLabel=document.createElement('label');limitLabel.className='reduction-limit';limitLabel.textContent='Reduction budget ';
+const limitInput=document.createElement('input');limitInput.type='number';limitInput.min='0';limitInput.max='2000000000';limitInput.step='1';limitInput.value='20000000';limitInput.setAttribute('aria-label','Cooperative reduction budget');limitLabel.append(limitInput);$('query-help').after(limitLabel);
 const storageKey='exfol-playground-draft-v1';
 try{saved=JSON.parse(localStorage.getItem(storageKey));drafts=JSON.parse(localStorage.getItem(storageKey+'-modes'))||{};if(saved&&!drafts.legacy)drafts.legacy=saved;}catch{/* Storage may be disabled. */}
 const view=new EditorView({parent:$('editor'),state:EditorState.create({doc:'',extensions:[
@@ -50,22 +52,23 @@ const view=new EditorView({parent:$('editor'),state:EditorState.create({doc:'',e
   EditorView.updateListener.of(update=>{if(update.docChanged){persist();markStale();}}),
 ]})});
 function persist(){if(!selected)return;try{drafts[languageMode]={example:selected.id,source:view.state.doc.toString(),query:$('query').value};localStorage.setItem(storageKey+'-modes',JSON.stringify(drafts));}catch{$('save-note').textContent='Browser storage unavailable. Download your draft to keep it.';}}
-function markStale(){$('stale').hidden=!lastRequest||(lastRequest.source===view.state.doc.toString()&&lastRequest.query===$('query').value);}
+function markStale(){$('stale').hidden=!lastRequest||(lastRequest.source===view.state.doc.toString()&&lastRequest.query===$('query').value&&lastRequest.reductionLimit===Number(limitInput.value));}
 function enableControls(){$('run').disabled=!engineReady||!!active;$('check').disabled=!engineReady||!!active||languageMode==='next';$('cancel').hidden=!active;$('result-panel').setAttribute('aria-busy',active?'true':'false');}
 function startWorker(){engineReady=false;enableControls();$('engine').textContent='Loading Haskell engine…';worker=new Worker('worker.js',{type:'module'});
   worker.onerror=event=>finishError(event.message||'Engine could not start. Reload to retry.');
   worker.onmessage=({data})=>{if(data.ready){engineReady=true;$('engine').textContent='Haskell → WebAssembly · local execution';enableControls();return;}
     if(data.fatal){finishError(data.fatal);return;}if(!active||data.id!==active.id)return;
     const request=active;clearTimeout(request.timer);active=null;enableControls();$('elapsed').textContent=`${Math.round(performance.now()-request.started)} ms`;
-    lastRequest=request;markStale();render(data.error?{kind:'aborted',output:data.error}:data.result);};
+    lastRequest=request;markStale();render(data.error?{kind:'aborted',output:`${data.errorCode || 'host_error'}: ${data.error}`}:data.result);};
 }
 function finishError(message){if(active)clearTimeout(active.timer);active=null;engineReady=false;enableControls();$('engine').textContent='Engine unavailable';render({kind:'aborted',output:message});}
 function cancel(message='Cancelled. No conclusion about the result was established.'){if(!active)return;clearTimeout(active.timer);worker.terminate();active=null;render({kind:'aborted',output:message});startWorker();}
 function run(mode){if(!engineReady||active)return;if(languageMode==='next')mode='next-probe';view.dispatch(setDiagnostics(view.state,[]));
-  const request={id:++nextId,mode,query:$('query').value.trim(),source:view.state.doc.toString(),started:performance.now()};
+  const reductionLimit=Number(limitInput.value);if(!Number.isSafeInteger(reductionLimit)||reductionLimit<0||reductionLimit>2000000000){render({kind:'aborted',output:'Reduction budget must be an integer from 0 to 2,000,000,000.'});return;}
+  const request={id:++nextId,mode,reductionLimit,query:$('query').value.trim(),source:view.state.doc.toString(),started:performance.now()};
   request.timer=setTimeout(()=>cancel('Stopped after 8 seconds. This playground limit proves neither success nor failure.'),8000);active=request;enableControls();
   $('status').textContent='Evaluating…';$('status').className='badge neutral';$('summary').textContent='Constructing relations and inspecting your expression.';$('elapsed').textContent='';
-  worker.postMessage({id:request.id,mode,query:request.query,source:request.source,modules:selected?.modules||{}});
+  worker.postMessage({id:request.id,mode,query:request.query,source:request.source,reductionLimit:request.reductionLimit,modules:selected?.modules||{}});
 }
 function node(tag,text,className){const element=document.createElement(tag);if(text!=null)element.textContent=text;if(className)element.className=className;return element;}
 function card(title,text,style=''){const section=node('section',null,`result-card ${style}`);section.append(node('h3',title),node('pre',text));$('results').append(section);return section;}
@@ -91,19 +94,21 @@ function render(result){
 }
 function renderNext(result){
   if(matchMedia('(max-width:850px)').matches)$('result-panel').scrollIntoView({behavior:'smooth',block:'start'});
-  const labels={success:'Successful outputs',constrained:'Constrained solution space',partial:'Known outputs; computation incomplete',no_outputs:'No outputs',parse_error:'Parse diagnostic',input_error:'Input diagnostic',refused:'Evaluation refused',stopped:'Stopped computation'};
+  const labels={success:'Successful outputs',constrained:'Constrained solution space',partial:'Known outputs; computation incomplete',no_outputs:'No outputs',parse_error:'Parse diagnostic',input_error:'Input diagnostic',refused:'Evaluation refused',resource_stop:'Cooperative resource stop',implementation_error:'Implementation error',stopped:'Stopped computation'};
   $('status').textContent=labels[result.status]||'Unknown response';$('status').className='badge '+(['success','constrained'].includes(result.status)?'complete':'neutral');
   $('results').replaceChildren();$('raw').hidden=false;$('output').textContent=JSON.stringify(result,null,2);
   $('summary').textContent=result.status==='partial'?'Some outputs are known, but additional alternatives remain stopped. The full reusable computation retains both the known outputs and the unfinished work in one shared scope.':result.status==='stopped'?'Evaluation stopped before lookup success or failure could be established. The residual expression preserves the saved computation; it is not a successful value.':result.status==='constrained'?'Successful symbolic results. The reusable expression retains shared variables and their joint restrictions; this is not stopped evaluation.':result.status==='success'?'Pure next-version evaluation. Annotations are retained but not executed by this probe.':result.status==='no_outputs'?'No outputs were produced. This differs from returning the empty cloud.':'No conclusion of absence was established. The next implementation may lack a required capability.';
   for(const value of result.values||[])card(value.reconstruction==='available'?(result.status==='partial'?'Known output preview; alternatives incomplete':result.status==='constrained'?'Joint reusable expression':'Reusable expression'):'Successful value; reconstruction unavailable',value.source??value.message);
   if(result.residual)card(result.residual.reconstruction==='available'?(result.status==='partial'?'Reusable full computation':'Reusable stopped expression'):'Stopped expression; reconstruction unavailable',result.residual.source??result.residual.message);
-  if(result.message)card('Diagnostic',result.message,'error-card');
+  for(const diagnostic of result.diagnostics||[]){const section=card(`Diagnostic · ${diagnostic.code}`,diagnostic.message,'diagnostic-card');if(diagnostic.path?.length)section.append(node('p',diagnostic.path.join(' → '),'context'));if(diagnostic.variables?.length)section.append(node('p','Unresolved variables: '+diagnostic.variables.join(', '),'context'));if(diagnostic.obligations?.length)section.append(node('pre',diagnostic.obligations.join('\n')));}
+  if(result.diagnostics_truncated)card('Diagnostic limit','Additional diagnostic entries or path frames were omitted.');
+  if(result.message&&!(result.diagnostics||[]).length)card('Diagnostic',result.message,'error-card');
   if(result.status==='no_outputs')card('No outputs','∅');
 }
 function switchMode(mode){
   if(active)cancel('Language switched. No conclusion was established.');persist();languageMode=mode;examples=catalogs[mode];$('language-mode').value=mode;
   $('example').replaceChildren(...examples.map(example=>{const option=node('option',example.title);option.value=example.id;return option;}));
-  $('query-help').textContent=mode==='next'?'Explicit imports; relation(value) application; ...cloud precipitation. Pure probe only. Parity gaps can produce refusals.':'Original syntax: relation(value), then and else. Original solver backend.';
+  limitLabel.hidden=mode!=='next';$('query-help').textContent=mode==='next'?'Explicit imports; relation(value) application; ...cloud precipitation. Pure probe only. Parity gaps can produce refusals.':'Original syntax: relation(value), then and else. Original solver backend.';
   view.dispatch({effects:languageSlot.reconfigure(language())});
   const draft=drafts[mode],initial=examples.find(example=>example.id===draft?.example)||examples[0];choose(initial,draft);
   lastRequest=null;markStale();$('results').replaceChildren();$('raw').hidden=true;$('output').textContent='';$('elapsed').textContent='';$('status').textContent='Ready';$('summary').textContent=mode==='next'?'Next syntax uses the actual next evaluator. This is a parity preview, not full prototype equivalence.':'Original prototype evaluator selected.';enableControls();
@@ -115,6 +120,7 @@ function choose(example,draft){selected=example;$('example').value=example.id;$(
 }
 $('example').onchange=()=>choose(examples.find(example=>example.id===$('example').value));$('reset').onclick=()=>choose(selected);
 $('run').onclick=()=>run('inspect');$('check').onclick=()=>run('check');$('cancel').onclick=()=>cancel();
+limitInput.oninput=()=>markStale();
 $('query').oninput=()=>{persist();markStale();};$('query').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();run('inspect');}};
 $('undo').onclick=()=>{undo(view);view.focus();};for(const button of document.querySelectorAll('[data-insert]'))button.onclick=()=>{view.dispatch(view.state.replaceSelection(button.dataset.insert));view.focus();};
 $('download').onclick=()=>{const url=URL.createObjectURL(new Blob([view.state.doc.toString()],{type:'text/plain;charset=utf-8'}));const link=node('a');link.href=url;link.download='playground.exfol';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};

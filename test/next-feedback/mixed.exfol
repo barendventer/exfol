@@ -1,0 +1,4 @@
+# Inspection must retain both the known answer and the unresolved alternative.
+# Supplying a later interpretation of pending must not lose the known answer.
+pending = free;
+answers = {7; pending(3)};

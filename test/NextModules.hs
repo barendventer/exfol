@@ -14,6 +14,200 @@ import Test.Hspec (hspec, describe, it, shouldBe, shouldSatisfy)
 
 main :: IO ()
 main = hspec $ do
+  describe "export-only spreads" $ do
+    it "keeps an enclosing lexical name when a spread exports the same key" $ do
+      let source = "x=99;M=module Example{...{\"x\"=>3};observed=x;};"
+      Probe.probe "spread-outer-scope" source "M.observed"
+        `shouldBe` Probe.Success [Probe.Reusable "99"]
+      Probe.probe "spread-outer-scope" source "M.x"
+        `shouldBe` Probe.Success [Probe.Reusable "3"]
+    it "preserves enclosing lexical captures despite same-spelled re-exports" $ do
+      let source = "forwarded=9;M=module Example{...{\"forwarded\"=>2};read=?ignored=>forwarded;};"
+      Probe.probe "spread-capture" source "M.read(0)"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+      representation <- reusable (Probe.probe "spread-capture" source "M")
+      Probe.probe "spread-capture-restored" ("M=" ++ representation ++ ";") "M.read(0)"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+    it "keeps lexical scope separate from re-exports through the CLI" $ do
+      (status, output, errors) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe", "test/next-modules/spread-scope.exfol", "M.observed"] ""
+      status `shouldBe` Exit.ExitSuccess
+      errors `shouldBe` ""
+      output `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "1"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+    it "does not introduce a previously unbound lexical name" $ do
+      case Probe.probe "spread-no-binder"
+        "M=module Example{...{\"forwarded\"=>2};observed=forwarded;};" "M.observed" of
+        Probe.Refused message -> message `shouldSatisfy` List.isInfixOf "unresolved name: forwarded"
+        other -> fail ("expected an unbound lexical reference, got " ++ show other)
+    it "retains overlapping exports without contaminating later lexical uses" $ do
+      let source = "M=module Example{local=1;...{\"forwarded\"=>2;\"local\"=>3};observed=local;};"
+      Probe.probe "spread-overlap" source "M.observed"
+        `shouldBe` Probe.Success [Probe.Reusable "1"]
+      Probe.probe "spread-overlap" source "M.forwarded"
+        `shouldBe` Probe.Success [Probe.Reusable "2"]
+      expectOutputs source "M.local" ["1", "3"]
+      roundTripModule source "M"
+    it "accumulates explicit binders independently of overlapping spreads" $ do
+      let source = "M=module Example{...{\"x\"=>3};x=1;x=2;observed=x;};"
+      expectOutputs source "M.observed" ["1", "2"]
+      expectOutputs source "M.x" ["1", "2", "3"]
+      roundTripModule source "M"
+    it "applies export-only scope to namespace spreads too" $ do
+      let source = "x=99;namespace N{...{\"x\"=>3};observed=x;}"
+      Probe.probe "namespace-spread-scope" source "N.observed"
+        `shouldBe` Probe.Success [Probe.Reusable "99"]
+      Probe.probe "namespace-spread-scope" source "N.x"
+        `shouldBe` Probe.Success [Probe.Reusable "3"]
+    it "retains earlier explicit namespace bindings without importing spread keys" $ do
+      let source = "outer=9;namespace N{local=1;...{\"outer\"=>2};}namespace N{observed=local;outside=outer;}"
+      Probe.probe "namespace-binding-history" source "N.observed"
+        `shouldBe` Probe.Success [Probe.Reusable "1"]
+      Probe.probe "namespace-binding-history" source "N.outside"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+    it "retains earlier namespace exports when a reopened body stops" $ do
+      let source = "namespace N{a=1;...{5=>9};}namespace N{f=free;b=f(0);}"
+      Probe.probe "reopened-namespace-pending" source "N.a"
+        `shouldBe` Probe.Success [Probe.Reusable "1"]
+      Probe.probe "reopened-namespace-pending" source "N(5)"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+      Probe.probe "reopened-namespace-pending" source "N.b:({{0=>7}=>{}})(N.f)"
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+    it "does not turn earlier namespace re-exports into lexical bindings when reopened" $ do
+      let source = "forwarded=9;namespace N{...{\"forwarded\"=>2};}namespace N{observed=forwarded;}"
+      Probe.probe "reopened-namespace-spread" source "N.observed"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+      Probe.probe "reopened-namespace-spread" source "N.forwarded"
+        `shouldBe` Probe.Success [Probe.Reusable "2"]
+    it "does not inherit the enclosing body's export store in child scopes" $ do
+      let source = "M=module Example{...{\"outer\"=>1};Child=module Child{inside=2;};namespace Nested{inside=3;}};"
+      Probe.probe "spread-child-scope" source "M.Child.outer" `shouldBe` Probe.NoOutputs
+      Probe.probe "spread-child-scope" source "M.Nested.outer" `shouldBe` Probe.NoOutputs
+      Probe.probe "spread-child-scope" source "M.Child.inside"
+        `shouldBe` Probe.Success [Probe.Reusable "2"]
+    it "retains numeric and arbitrary string association keys in a spread" $ do
+      let source = "M=module Example{...{5=>9;\"proof of foo\"=>7};};"
+      Probe.probe "spread-association-keys" source "M(5)"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+      Probe.probe "spread-association-keys" source "M(\"proof of foo\")"
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+      roundTripModule source "M"
+    it "retains symbolic association members rather than silently dropping them" $ do
+      let source = "M=module Example{...{?x=>x};};"
+      Probe.probe "spread-symbolic-association" source "M(5)"
+        `shouldBe` Probe.Success [Probe.Reusable "5"]
+      roundTripModule source "M"
+    it "reconstructs arbitrary admitted cloud members without flattening them" $ do
+      mapM_ (\members -> roundTripModule
+        ("M=module Example{...{" ++ members ++ "};};") "M")
+        ["5", "{5}", "5;{7};{}"]
+    it "preserves correlations and independent imported contexts in re-exports" $ do
+      let source = "T=module Template{x=free;...{\"pair\"=>(x,x)};};" ++
+            "App=module Application{A=import T;B=import T;one=({3=>{}})(A.x);two=({4=>{}})(B.x);};"
+      Probe.probe "spread-shared-context" source "App.A.pair"
+        `shouldBe` Probe.Success [Probe.Reusable (renderExpected "{0=>3;1=>3}")]
+      Probe.probe "spread-shared-context" source "App.B.pair"
+        `shouldBe` Probe.Success [Probe.Reusable (renderExpected "{0=>4;1=>4}")]
+    it "does not weaken a refined exported pair into optional fields" $ do
+      let source = "T=module Template{x=free;...{\"pair\"=>(x,x)};};" ++
+            "App=module Application{A=import T;required=({3=>{}})(A.x);};"
+      representation <- reusable (Probe.probe "spread-fixed-fields" source "App.A.pair")
+      mapM_ (\key -> do
+        Probe.probe "spread-fixed-fields" source ("({" ++ key ++ "=>7})(App.A.pair)")
+          `shouldBe` Probe.NoOutputs
+        Probe.probe "spread-fixed-fields-restored" ("pair=" ++ representation ++ ";")
+          ("({" ++ key ++ "=>7})(pair)") `shouldBe` Probe.NoOutputs)
+        ["{}", "{0=>3}", "{1=>3}", "(3,4)"]
+    mapM_ (\(label, definition) -> it ("preserves refined " ++ label ++ " while another export remains stopped") $ do
+      let source = "T=module Template{x=free;" ++ definition ++ "target=free;later=target(0);};" ++
+            "App=module Application{A=import T;required=({3=>{}})(A.x);};"
+      Probe.probe "pending-fixed-fields" source "App.A.pair"
+        `shouldBe` Probe.Success [Probe.Reusable (renderExpected "{0=>3;1=>3}")]
+      representation <- reusable (Probe.probe "pending-fixed-fields" source "App.A.pair")
+      mapM_ (\key -> do
+        Probe.probe "pending-fixed-fields" source ("({" ++ key ++ "=>7})(App.A.pair)")
+          `shouldBe` Probe.NoOutputs
+        Probe.probe "pending-fixed-fields-restored" ("pair=" ++ representation ++ ";")
+          ("({" ++ key ++ "=>7})(pair)") `shouldBe` Probe.NoOutputs)
+        ["{}", "{0=>3}", "{1=>3}"])
+      [("explicit pairs", "pair=(x,x);"), ("re-exported pairs", "...{\"pair\"=>(x,x)};")]
+    it "retains unresolved logical-key exclusion without inventing an output" $ do
+      let source = "T=module Template{x=free;pair=(x,x);required=({3=>{}})(x);target=free;later=target(0);};"
+          query = "(?value => (({}=>7)(value):({\"pair\"=>{}})(key)))(T(?key))"
+      -- The pending argument prevents entry into the outer association, so its
+      -- key filter is not yet pushed backward into the lookup. This remains a
+      -- solver gap, rather than proof of absence or permission to return 7.
+      first <- case Probe.probe "logical-export-key-context" source query of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected no output and reusable unresolved exclusion, got " ++ show other)
+      case Probe.probe "logical-export-key-restored" "" first of
+        Probe.Stopped (Probe.Reusable second) _ -> second `shouldBe` first
+        other -> fail ("expected stable unresolved exclusion, got " ++ show other)
+      Probe.probe "logical-export-key-closed" source
+        ("(" ++ query ++ "):({{}=>{}})(T.target)") `shouldBe` Probe.NoOutputs
+    it "keeps established fields mandatory when a sibling field stops" $ do
+      let source = "T=module Template{x=free;target=free;pair=(x,x,target(0));required=({3=>{}})(x);};"
+          checks program = do
+            Probe.probe "pending-data-fields" program
+              "({{}=>7})(T.pair):({{}=>{}})(T.target)" `shouldBe` Probe.NoOutputs
+            Probe.probe "pending-data-fields" program
+              "({{2=>9}=>7})(T.pair):({{0=>9}=>{}})(T.target)" `shouldBe` Probe.NoOutputs
+      checks source
+      representation <- case Probe.probe "pending-data-module" source "T" of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected stopped module, got " ++ show other)
+      checks ("T=" ++ representation ++ ";")
+      pairSource <- case Probe.probe "pending-data-value" source "T.pair" of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected stopped data value, got " ++ show other)
+      case Probe.probe "pending-data-value-restored" "" pairSource of
+        Probe.Stopped (Probe.Reusable second) _ -> second `shouldBe` pairSource
+        other -> fail ("expected canonical stopped data value, got " ++ show other)
+      -- Restrict every anonymous allocation to a small finite cloud. This is
+      -- syntax specialization, not a second evaluator. Only x=3 is admissible;
+      -- the noncallable/empty target choices remove field 2, not fields 0/1.
+      specialized <- case Parser.parseExpression "pending-data-specialization" pairSource of
+        Left problem -> fail (show problem)
+        Right expression -> pure (Syntax.renderExpression (finiteFree expression))
+      Probe.probe "pending-data-specialized" "" specialized `shouldBe`
+        Probe.Success [Probe.Reusable (renderExpected "{0=>3;1=>3}")]
+    it "retains nonlexical re-exports beside stopped declarations" $ do
+      let source = "T=module Template{...{5=>9;\"forwarded\"=>7};target=free;result=target(1);};"
+      Probe.probe "pending-re-export" source "T(5)"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+      Probe.probe "pending-re-export" source "T.forwarded"
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+      first <- case Probe.probe "pending-re-export" source "T" of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable stopped module, got " ++ show other)
+      case Probe.probe "pending-re-export-restored" "" first of
+        Probe.Stopped (Probe.Reusable second) _ -> second `shouldBe` first
+        other -> fail ("expected stable stopped module, got " ++ show other)
+    it "retains and resumes pending namespace re-exports without sealing the namespace" $ do
+      let source = "Base=module BaseModule{target=free;result=target(1);};" ++
+            "namespace N{...Base;}"
+      Probe.probe "namespace-pending-spread" source "N.result:({{1=>9}=>{}})(N.target)"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+      first <- case Probe.probe "namespace-pending-spread" source "N" of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable pending namespace, got " ++ show other)
+      case Probe.probe "namespace-pending-spread-restored" "" first of
+        Probe.Stopped (Probe.Reusable second) _ -> second `shouldBe` first
+        other -> fail ("expected stable pending namespace, got " ++ show other)
+    it "resumes a spread of an unfinished module through an imported context" $ do
+      let source = "Base=module BaseModule{target=free;result=target(1);};" ++
+            "T=module Template{...Base;};" ++
+            "App=module Application{A=import T;required=({{1=>9}=>{}})(A.target);};"
+      Probe.probe "pending-spread-import" source "App.A.result"
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+    it "does not admit crossed assignments after re-export reconstruction" $ do
+      let source = "T=module Template{x=free;...{\"pair\"=>(x,x)};};"
+      representation <- reusable (Probe.probe "spread-correlation" source "T")
+      let restored = "T=" ++ representation ++ ";"
+      Probe.probe "spread-correlation-restored" restored "({(3,4)=>7})(T.pair)"
+        `shouldBe` Probe.NoOutputs
+      Probe.probe "spread-correlation-restored" restored "({(3,3)=>7})(T.pair)"
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+      roundTripModule source "T"
   describe "namespace and module lexical boundaries" $ do
     it "keeps resumed occurrence completions separate across incompatible worlds" $ do
       let source = "Template=module Pending{target=free;result=target(1);};gate=free;" ++
@@ -54,6 +248,21 @@ main = hspec $ do
       -- proof from only the known part of an unfinished guard.
       Probe.probe "mixed-completion-ambient-context" source query `shouldBe`
         Probe.Success [Probe.Reusable "1", Probe.Reusable "2"]
+    it "uses a known guarded export without awaiting its independent pending tail" $ do
+      let source = "Template=module Pending{target=free;other=free;result=...{target(1);other(1)};};aux=free;"
+          query = "...{1:(Template.result:(({1=>{}})(aux):({{1=>9}=>{}})(Template.target)));" ++
+            "2:(Template.result:(({2=>{}})(aux):({{1=>9}=>{}})(Template.target)))}"
+          expected = [Probe.Reusable "1", Probe.Reusable "2"]
+      case Probe.probe "known-export-existence" source query of
+        Probe.Success outputs -> outputs `shouldBe` expected
+        Probe.Partial outputs (Probe.Reusable expression) _ -> do
+          outputs `shouldBe` expected
+          case Probe.probe "known-export-existence-round-trip" "" expression of
+            Probe.Partial again (Probe.Reusable canonical) _ -> do
+              again `shouldBe` expected
+              canonical `shouldBe` expression
+            other -> fail ("expected reusable joint guard progress; got " ++ show other)
+        other -> fail ("expected both known guard answers; got " ++ show other)
     it "reconstructs qualified pending captures without merging their refinement worlds" $ do
       let source = "Template=module Pending{target=free;result=target(1);};" ++
             "M=module Cases{gate=free;choices=...{" ++
@@ -219,13 +428,13 @@ main = hspec $ do
         ["probe", "test/next-modules/qualified-closure.exfol", "App.result"] ""
       status `shouldBe` Exit.ExitSuccess
       errors `shouldBe` ""
-      output `shouldBe` Probe.renderJSON (Probe.Success [Probe.Reusable "7"]) ++ "\n"
+      output `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "7"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
     it "resumes an imported stopped export through the actual CLI" $ do
       (status, output, errors) <- Process.readProcessWithExitCode "exfol-next"
         ["probe", "test/next-modules/stopped-export.exfol", "App.result"] ""
       status `shouldBe` Exit.ExitSuccess
       errors `shouldBe` ""
-      output `shouldBe` Probe.renderJSON (Probe.Success [Probe.Reusable "9"]) ++ "\n"
+      output `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "9"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
   where
     check title source query expected = it title $
       Probe.probe "module-test" source query `shouldBe` Probe.Success [Probe.Reusable (renderExpected expected)]
@@ -251,3 +460,45 @@ inverseSource = "converse = ?f => (f(?x) => x); f = ?z => (z,z);"
 
 pendingModule :: String
 pendingModule = "Template=module Pending{target=free;result=target(1);seven=7;};"
+
+expectOutputs :: String -> String -> [String] -> IO ()
+expectOutputs source query expected = case Probe.probe "spread-results" source query of
+  Probe.Success outputs -> List.sortOn show outputs `shouldBe`
+    List.sortOn show [Probe.Reusable (renderExpected value) | value <- expected]
+  other -> fail ("expected complete export alternatives, got " ++ show other)
+
+roundTripModule :: String -> String -> IO ()
+roundTripModule source query = do
+  first <- reusable (Probe.probe "spread-round-trip" source query)
+  second <- reusable (Probe.probe "spread-round-trip-restored" "" first)
+  second `shouldBe` first
+
+-- Restrict anonymous variable allocations in reconstructed syntax without
+-- touching identifiers, literal strings or association-local introductions.
+finiteFree :: Syntax.Expression -> Syntax.Expression
+finiteFree expression = case expression of
+  Syntax.Free -> Syntax.Select (Syntax.Choice [Syntax.Number 3, Syntax.Number 4, Syntax.Choice []])
+  Syntax.Choice xs -> Syntax.Choice (map finiteFree xs)
+  Syntax.Array xs -> Syntax.Array (map finiteFree xs)
+  Syntax.Complete xs -> Syntax.Complete (map finiteFree xs)
+  Syntax.Apply f x -> Syntax.Apply (finiteFree f) (finiteFree x)
+  Syntax.Associate a b -> Syntax.Associate (finiteFree a) (finiteFree b)
+  Syntax.Guard a b -> Syntax.Guard (finiteFree a) (finiteFree b)
+  Syntax.Not x -> Syntax.Not (finiteFree x)
+  Syntax.Select x -> Syntax.Select (finiteFree x)
+  Syntax.Quote x -> Syntax.Quote (finiteFree x)
+  Syntax.Embed x -> Syntax.Embed (finiteFree x)
+  Syntax.Splice x -> Syntax.Splice (finiteFree x)
+  Syntax.Module name declarations -> Syntax.Module name (map declaration declarations)
+  Syntax.Import fresh x -> Syntax.Import fresh (finiteFree x)
+  Syntax.Annotated notes x -> Syntax.Annotated notes (finiteFree x)
+  Syntax.Name _ -> expression
+  Syntax.Introduce _ -> expression
+  Syntax.Number _ -> expression
+  Syntax.Text _ -> expression
+  Syntax.New -> expression
+  where
+    declaration (Syntax.Bind name x) = Syntax.Bind name (finiteFree x)
+    declaration (Syntax.Namespace name xs) = Syntax.Namespace name (map declaration xs)
+    declaration (Syntax.Spread x) = Syntax.Spread (finiteFree x)
+    declaration (Syntax.AnnotatedDeclaration notes x) = Syntax.AnnotatedDeclaration notes (declaration x)

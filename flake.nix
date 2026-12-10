@@ -54,6 +54,21 @@
             }"
             touch "$out"
           '';
+          desktopRuntime = pkgs.stdenvNoCC.mkDerivation {
+            pname = "exfol-desktop-runtime";
+            version = "0.1.0";
+            dontUnpack = true;
+            nativeBuildInputs = [ pkgs.wrapGAppsHook4 pkgs.gobject-introspection ];
+            buildInputs = [ pkgs.gtk4 pkgs.libadwaita pkgs.gtksourceview5 ];
+            installPhase = ''
+              mkdir -p "$out/bin"
+              cat > "$out/bin/exfol-desktop-python" <<EOF
+              #!${pkgs.runtimeShell}
+              exec ${pkgs.python3.withPackages (ps: [ ps.pygobject3 ])}/bin/python3 "\$@"
+              EOF
+              chmod +x "$out/bin/exfol-desktop-python"
+            '';
+          };
           editor = pkgs.vscode-with-extensions.override {
             vscodeExtensions = [
               pkgs.vscode-extensions.haskell.haskell
@@ -63,7 +78,7 @@
               exfolSyntax
             ];
           };
-        in { inherit pkgs haskell package editor exfolSyntax highlightingCheck; };
+        in { inherit pkgs haskell package editor exfolSyntax highlightingCheck desktopRuntime; };
     in {
       packages = forAllSystems (system:
         let env = environment system;
@@ -73,6 +88,12 @@
           highlighting = env.highlightingCheck;
           syntax-extension = env.exfolSyntax;
           browser-toolchain = ghc-wasm-meta.packages.${system}.all_9_10;
+        } // env.pkgs.lib.optionalAttrs env.pkgs.stdenv.isLinux {
+          desktop-runtime = env.desktopRuntime;
+          flatpak-tools = env.pkgs.buildEnv {
+            name = "exfol-flatpak-tools";
+            paths = [ env.pkgs.python3 env.pkgs.patchelf env.pkgs.glibc.bin env.pkgs.librsvg ];
+          };
         });
 
       checks = forAllSystems (system:

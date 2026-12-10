@@ -1,0 +1,6 @@
+# A spread contributes exports, not lexical binders or overrides.
+M = module Example {
+  local = 1;
+  ...{"forwarded" => 2; "local" => 3};
+  observed = local;
+};

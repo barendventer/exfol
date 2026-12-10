@@ -18,6 +18,13 @@ main = hspec $ do
     it "guards the whole association unless grouped inside its output" $ do
       parse "a => b : c" `shouldBe` Right (Syntax.Guard (Syntax.Associate (name "a") (name "b")) (name "c"))
       parse "a => (b : c)" `shouldBe` Right (Syntax.Associate (name "a") (Syntax.Guard (name "b") (name "c")))
+    it "chains constraints left while preserving explicitly nested conditions" $ do
+      parse "a : b : c" `shouldBe` Right (Syntax.Guard (Syntax.Guard (name "a") (name "b")) (name "c"))
+      parse "a : (b : c)" `shouldBe` Right (Syntax.Guard (name "a") (Syntax.Guard (name "b") (name "c")))
+      parse "a => b : c : d" `shouldBe` Right (Syntax.Guard
+        (Syntax.Guard (Syntax.Associate (name "a") (name "b")) (name "c")) (name "d"))
+    it "round trips both constraint groupings inside quotations" $ do
+      mapM_ checkExpression ["'(a : b : c)", "'(a : (b : c))"]
     it "selects tightly, including in application arguments" $ do
       parse "f ...x" `shouldBe` Right (Syntax.Apply (name "f") (Syntax.Select (name "x")))
       parse "...f x" `shouldBe` Right (Syntax.Apply (Syntax.Select (name "f")) (name "x"))

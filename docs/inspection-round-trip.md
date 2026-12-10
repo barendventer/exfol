@@ -83,7 +83,16 @@ and define `N_E(v) = read_E(show_E(v))`. Require both:
    representation, with the same bindings and interpretation available.
 
 In particular, nominal symbols may print as existing qualified binding references,
-such as `Maybe.someTag`. Their bindings must still resolve to the same symbols;
+such as `Maybe.someTag`. Ordinary string-keyed relations are not namespaces. An extraction through an
+arbitrary string key uses ordinary lookup, such as `fooProof("proof of foo")`,
+while the literal key itself remains a string. Such a lookup is a valid nominal
+reference only if it identifies the intended symbol without adding alternatives.
+Valid syntax alone does not establish that property.
+The intended identity is semantic, not textual or raw AST identity; resugaring
+and sound normalization may change the representation. Canonical stability is
+the separate second-round-trip requirement above.
+
+References must still resolve to the same symbols in the extraction scope;
 loading another artifact version or generatively instantiating it is a different
 scope. No portable archive, persistent cross-version declaration registry, or
 versioning system is required to satisfy this prototype contract. The user need

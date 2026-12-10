@@ -32,7 +32,7 @@ comparison does not certify complete support in the original prototype.
 | Joint equations/disequalities, retained constraints | Implemented supported fragment | Finite structural equations/disequalities and joint reconstruction |
 | Prelude composition, overlay and converse | Primitive operations plus library experiments | Actual Exfol definitions; finite-table materialization plus lookup/reconstruction tests |
 | Converse and inverse solving | Supported prototype fragment | Finite/structural inverse matching; underdetermined cases refuse |
-| Higher-order matching/equality | Richer scoped support, with documented limits | Concrete row-set/finite inverse patterns; canonical higher-order equality still limited |
+| Higher-order matching/equality | Richer scoped support, with documented limits | Canonical literal equality for supported closed callable structures; general open higher-order solving remains limited |
 | Nominal freshness | Injectable allocation implemented | Injected nominal allocation and explicit tag registries; generative imports still refuse |
 | Modules, sealing and separate compilation | Implemented supported imports/artifacts | Ordinary imports retain/freshen logical contexts and stopped exports; generative imports and separate compilation remain missing |
 | Quoted symbolic syntax | Prototype symbolic expression facilities | Quotation/embed/splice syntax only |
@@ -123,7 +123,7 @@ tests, not those annotations.
    Integrate assertion observations.
 4. Maintain the implemented explicit next-version browser mode over shared APIs.
    Extend its matched grammar assistance/examples as supported capabilities grow.
-   The current 410 Wasm tests cover prelude operations, nominal request inspection,
+   The current 437 Wasm tests cover prelude operations, nominal request inspection,
    dependency-scoped contradiction elimination, cloud membership intersection,
    query-local scope/reconstruction and the Exfol parser. Visual browser interaction
    QA was unavailable in this environment; do not claim it was performed.
@@ -144,6 +144,15 @@ rows. Composition and overlay remain ordinary Exfol definitions, not recognized
 host operation names. Converse derives candidate inputs from the source relation's
 finite range. Raw cloud construction always produces a value, even when its members
 produce nothing, so it does not by itself restrict a rule's domain.
+
+Finite downstream keys can also bound the preimages of structural upstream
+rules. The evaluator matches closed rows and clouds, preserving repeated fields,
+set duplicate collapse and closed captures. Every surviving input must be fully
+determined; projections and constant-output rules retain their unbounded inputs.
+This proof inspects templates without running them. Computed upstream outputs,
+nested guards, nested binders and uncertain higher-order comparisons remain outside
+this fragment. A whole-output guard may filter a finite candidate set, while a
+nested guard can change the shape of a cloud and cannot simply be ignored.
 
 Materialization retains unrestricted rules when no finite bound is established.
 It must not choose witnesses for logical parameters or speculate fresh allocation.
@@ -169,9 +178,9 @@ identity. Full
 higher-order matching, generative imports, separate compilation, checking
 annotations and the default execution policy remain parity work.
 
-Bounded validation passes **799 Next regression cases and 582 prelude cases**,
-including 61 constraint, 44 module, 41 residual and 58 nominal/I/O cases.
-The actual WebAssembly engine passes 410 browser tests. Dependent computed-pattern cardinality remains an explicit refusal
+Bounded validation passes **920 Next regression cases and 599 prelude cases**,
+including 84 constraint, 69 module, 49 residual and 86 nominal/I/O cases.
+The actual WebAssembly engine passes 437 browser tests. Dependent computed-pattern cardinality remains an explicit refusal
 boundary; the `dependent-pattern.exfol` test does not demonstrate a successful
 match. See [the exact constraint boundary](next-constraints.md).
 
@@ -179,6 +188,10 @@ Independent review covers conditional equality, duplicate collapse, capture,
 nominal reconstruction and allocation sharing. Conditional member normalization
 retains only restrictions not already supplied by the enclosing context, so
 reconstruction does not accumulate guards on subsequent round trips.
+Body spreads contribute exports without introducing lexical names; stopped
+module and namespace projections retain this distinction. Reusable stopped data
+also keeps established refinements outside its whole constructor, preserving
+mandatory fields. See [spread-scope verification](agents/work/module-spread-scope.md).
 
 Ten prototype examples have next-language ports in `examples/next/ported/`.
 The playground reads those canonical files at build time and tests every displayed
@@ -188,7 +201,8 @@ shared versus independent choices, captures, partial evaluation and stopped
 application continuations. Strings name the Boolean cases; no new
 primitive Boolean kind or application-specific host implementation is introduced.
 
-Validation also includes 91 doctests and 89 original reconstruction cases.
+Validation also includes 93 doctests and 95 reconstruction cases (89 original and
+six Next cases).
 All 51 displayed queries in the ten ports have exact status/output expectations.
 
 The [stopped application slice](next-stopped-lookups.md) has independent

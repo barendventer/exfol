@@ -2,12 +2,14 @@
 
 -- | Pure, versioned agent-facing inspection. This module never runs an effect
 -- handler. Refused work is distinct from a successful query with no outputs.
-module Exfol.Next.Probe (Result (..), Output (..), probe, probeWith, renderJSON) where
+module Exfol.Next.Probe (Result (..), Output (..), probe, probeWith, renderJSON, Options (..), defaultOptions, Report (..), probeReport, probeReportWith, renderReportJSON, InspectionDiagnostic (..), FailureKind (..), StopReason (..), InspectionCheckpoint, resumeReport, resumeReportWith) where
 
 import qualified Data.Char as Char
 import qualified Data.List as List
 import qualified Data.Functor.Identity as Identity
 import qualified Exfol.Fresh.Source as Fresh
+import Exfol.Next.Feedback (InspectionDiagnostic (..), FailureKind (..), StopReason (..))
+import Exfol.Next.Evaluation (InspectionCheckpoint)
 import qualified Exfol.Next.Evaluation as Evaluation
 import qualified Exfol.Next.Parser as Parser
 import qualified Exfol.Next.Syntax as Syntax
@@ -29,6 +31,139 @@ data Result where
   InputError :: String -> Result
   Refused :: String -> Result
   deriving (Eq, Show)
+
+-- | Invocation containment is independent of proof of absence.
+data Options = Options { reductionLimit :: Int, diagnosticLimit :: Int, diagnosticFrameLimit :: Int, diagnosticTraversalLimit :: Int } deriving (Eq, Show)
+
+defaultOptions :: Options
+defaultOptions = Options 20000000 32 8 4096
+
+-- | Diagnostics describe observation, never semantic associations or residuals.
+data Report = Report
+  { reportResult :: Result
+  , reportDiagnostics :: [Evaluation.InspectionDiagnostic]
+  , reportTruncated :: Bool
+  , reportFailure :: Maybe Evaluation.FailureKind
+  , reportOptions :: Options
+  , reportCheckpoint :: Maybe InspectionCheckpoint
+  } deriving (Show)
+
+probeReport :: Options -> FilePath -> String -> String -> Report
+probeReport options path source query = Identity.runIdentity
+  (probeReportWith Fresh.unavailable options path source query)
+
+probeReportWith :: Monad m => Fresh.Source m -> Options -> FilePath -> String -> String -> m Report
+probeReportWith allocator options path source query
+  | any (< 0) [reductionLimit options, diagnosticLimit options, diagnosticFrameLimit options, diagnosticTraversalLimit options] =
+      pure (finalizeReport (Report (InputError "inspection limits must be nonnegative") [] False (Just InvalidInput) options Nothing))
+  | otherwise = case Parser.parseProgram path source of
+    Left problem -> pure (finalizeReport (Report (ParseError "source" (show problem)) [] False Nothing options Nothing))
+    Right program -> case Parser.parseExpression (path ++ ":query") query of
+      Left problem -> pure (finalizeReport (Report (ParseError "query" (show problem)) [] False Nothing options Nothing))
+      Right expression -> do
+        detailed <- Evaluation.inspectValuesDetailedWith allocator
+          (Evaluation.defaultInspectionOptions { Evaluation.reductionLimit = reductionLimit options, Evaluation.diagnosticLimit = diagnosticLimit options, Evaluation.diagnosticFrameLimit = diagnosticFrameLimit options, Evaluation.diagnosticTraversalLimit = diagnosticTraversalLimit options }) program expression
+        pure (fromDetailed options detailed)
+
+-- | Resume an opaque cooperative checkpoint without replaying its source program.
+resumeReport :: Options -> InspectionCheckpoint -> Report
+resumeReport options checkpoint = Identity.runIdentity (resumeReportWith Fresh.unavailable options checkpoint)
+
+resumeReportWith :: Monad m => Fresh.Source m -> Options -> InspectionCheckpoint -> m Report
+resumeReportWith allocator options checkpoint
+  | any (< 0) [reductionLimit options, diagnosticLimit options, diagnosticFrameLimit options, diagnosticTraversalLimit options] =
+      pure (finalizeReport (Report (InputError "inspection limits must be nonnegative") [] False (Just InvalidInput) options Nothing))
+  | otherwise = fromDetailed options <$> Evaluation.resumeInspectionWith allocator
+    (Evaluation.defaultInspectionOptions { Evaluation.reductionLimit = reductionLimit options,
+      Evaluation.diagnosticLimit = diagnosticLimit options, Evaluation.diagnosticFrameLimit = diagnosticFrameLimit options, Evaluation.diagnosticTraversalLimit = diagnosticTraversalLimit options }) checkpoint
+
+fromDetailed :: Options -> Either Evaluation.InspectionFailure Evaluation.InspectionReport -> Report
+fromDetailed options detailed = case detailed of
+  Left failure -> finalizeReport (Report (Refused (Evaluation.failureMessage failure))
+    (Evaluation.failureDiagnostics failure) (Evaluation.failureDiagnosticsTruncated failure)
+    (Just (Evaluation.failureKind failure)) options Nothing)
+  Right result -> finalizeReport (Report (inspectionResult (Evaluation.reportBindings result) (Evaluation.reportInspection result))
+    (Evaluation.reportDiagnostics result) (Evaluation.reportDiagnosticsTruncated result) Nothing options
+    (Evaluation.reportCheckpoint result))
+
+-- Reconstruction reporting consumes no solver allowance and never changes the
+-- successful/contingent result. One configured cap covers all diagnostic sources.
+finalizeReport :: Report -> Report
+finalizeReport report = report
+  { reportDiagnostics = take limit (map trimPath entries)
+  , reportTruncated = reportTruncated report || length entries > limit || framesTruncated || any ((> frameLimit) . length . diagnosticPath) entries
+  }
+  where
+    frameLimit = max 0 (diagnosticFrameLimit (reportOptions report))
+    trimPath diagnostic = diagnostic { diagnosticPath = take frameLimit (diagnosticPath diagnostic) }
+    limit = max 0 (diagnosticLimit (reportOptions report))
+    framesTruncated = case reportResult report of
+      ParseError {} -> diagnosticFrameLimit (reportOptions report) == 0
+      _ -> False
+    auxiliary = case reportResult report of
+      ParseError stage message -> [InspectionDiagnostic ParseFailure "parse_error" message
+        (take (max 0 (diagnosticFrameLimit (reportOptions report))) [stage]) [] []]
+      InputError message -> [InspectionDiagnostic InvalidInvocation "input_error" message [] [] []]
+      _ -> []
+    entries = reportDiagnostics report ++ auxiliary ++ [InspectionDiagnostic ReconstructionUnavailable
+      "reconstruction_unavailable" message [] [] [] | Unavailable message <- outputs]
+    outputs = case reportResult report of
+      Success values -> values
+      Constrained values -> values
+      Stopped residual _ -> [residual]
+      Partial values residual _ -> residual:values
+      _ -> []
+
+inspectionResult :: [([String], [Evaluation.Value])] -> Evaluation.Inspection -> Result
+inspectionResult bindings inspection = case inspection of
+  Evaluation.StoppedInspection saved -> Stopped (residual saved) "some work remains unresolved"
+  Evaluation.MixedInspection values saved -> Partial (outputs values) (residual saved)
+    "some alternatives remain unresolved; the residual retains the whole expression"
+  Evaluation.CompleteInspection [] -> NoOutputs
+  Evaluation.CompleteInspection values
+    | any Evaluation.hasLogicalContext values -> Constrained (outputs values)
+    | otherwise -> Success (outputs values)
+  where
+    residual saved = reconstruct (Evaluation.reconstructLookupIn bindings saved)
+    outputs values
+      | any Evaluation.hasLogicalContext values = [reconstruct (Evaluation.reconstructValuesIn bindings values)]
+      | otherwise = map (reconstruct . Evaluation.reconstructValueIn bindings) values
+    reconstruct = either Unavailable (Reusable . Syntax.renderExpression)
+
+-- | Additive v1 diagnostics; old rendering remains available to existing callers.
+renderReportJSON :: Report -> String
+renderReportJSON report = init (renderJSONStatus (failureStatus <$> reportFailure report) (reportResult report)) ++
+  ",\"diagnostics\":[" ++ List.intercalate "," (take entryLimit entries) ++
+  "],\"diagnostics_truncated\":" ++ (if reportTruncated report || length entries > entryLimit || supplementalFramesTruncated || any ((> frameLimit) . length . diagnosticPath) (reportDiagnostics report) then "true" else "false") ++
+  ",\"failure_kind\":" ++ maybe "null" (string . failureStatus) (reportFailure report) ++
+  ",\"checkpoint\":" ++ (case reportCheckpoint report of Nothing -> "null"; Just _ -> "\"in_process_only\"") ++ "}"
+  where
+    frameLimit = max 0 (diagnosticFrameLimit (reportOptions report))
+    entryLimit = max 0 (diagnosticLimit (reportOptions report))
+    supplementalFramesTruncated = case reportResult report of
+      ParseError {} -> diagnosticFrameLimit (reportOptions report) == 0
+      _ -> False
+    entries = map diagnostic (reportDiagnostics report) ++ supplemental (reportResult report)
+    supplemental result = case result of
+      ParseError stage message -> if reported "parse_error" then [] else [plain "parse_error" message [stage]]
+      InputError message -> if reported "input_error" then [] else [plain "input_error" message []]
+      Success values -> unavailable values
+      Constrained values -> unavailable values
+      Stopped residual _ -> unavailable [residual]
+      Partial values residual _ -> unavailable (residual:values)
+      _ -> []
+    reported code = any ((== code) . diagnosticCode) (reportDiagnostics report)
+    unavailable values
+      | any ((== "reconstruction_unavailable") . diagnosticCode) (reportDiagnostics report) = []
+      | otherwise = [plain "reconstruction_unavailable" message [] | Unavailable message <- values]
+    plain code message path = "{\"code\":" ++ string code ++ ",\"message\":" ++ string message ++
+      ",\"path\":" ++ strings (take (max 0 (diagnosticFrameLimit (reportOptions report))) path) ++ ",\"variables\":[],\"obligations\":[]}"
+    diagnostic item = "{\"code\":" ++ string (Evaluation.diagnosticCode item) ++
+      ",\"message\":" ++ string (Evaluation.diagnosticMessage item) ++
+      ",\"path\":" ++ strings (take frameLimit (Evaluation.diagnosticPath item)) ++
+      ",\"variables\":[" ++ List.intercalate "," (map show (Evaluation.diagnosticVariables item)) ++
+      "],\"obligations\":" ++ strings (Evaluation.diagnosticObligations item) ++ "}"
+    strings items = "[" ++ List.intercalate "," (map string items) ++ "]"
 
 -- | Parse source and query independently, then evaluate in source lexical scope.
 -- Annotations retain their advisory meaning; this probe does not execute checks.
@@ -82,7 +217,10 @@ probeWith allocator path source query = case Parser.parseProgram path source of
 -- claim. Stopped work has a separate residual field and no successful values.
 -- Refusals do not expose partially completed alternatives.
 renderJSON :: Result -> String
-renderJSON result = "{\"protocol\":\"exfol.probe\",\"version\":1,\"annotations\":\"unexecuted\"," ++ body ++ "}"
+renderJSON = renderJSONStatus Nothing
+
+renderJSONStatus :: Maybe String -> Result -> String
+renderJSONStatus status result = "{\"protocol\":\"exfol.probe\",\"version\":1,\"annotations\":\"unexecuted\"," ++ body ++ "}"
   where
     body = case result of
       Stopped residual message -> "\"status\":\"stopped\",\"values\":[],\"residual\":" ++ output residual ++ ",\"message\":" ++ string message
@@ -93,9 +231,16 @@ renderJSON result = "{\"protocol\":\"exfol.probe\",\"version\":1,\"annotations\"
       NoOutputs -> "\"status\":\"no_outputs\",\"values\":[]"
       ParseError stage message -> "\"status\":\"parse_error\",\"stage\":" ++ string stage ++ ",\"message\":" ++ string message
       InputError message -> "\"status\":\"input_error\",\"message\":" ++ string message
-      Refused message -> "\"status\":\"refused\",\"message\":" ++ string message
+      Refused message -> "\"status\":" ++ string (maybe "refused" id status) ++ ",\"message\":" ++ string message
     output (Reusable source) = "{\"reconstruction\":\"available\",\"source\":" ++ string source ++ "}"
     output (Unavailable message) = "{\"reconstruction\":\"unavailable\",\"message\":" ++ string message ++ "}"
+
+failureStatus :: FailureKind -> String
+failureStatus kind = case kind of
+  InvalidInput -> "input_error"
+  ImplementationError -> "implementation_error"
+  ResourceStop -> "resource_stop"
+  UnsupportedEvaluation -> "refused"
 
 -- JSON escapes differ from Haskell string escapes (notably control characters).
 string :: String -> String

@@ -76,6 +76,8 @@ main = hspec $ do
        ("?x => x", node [text "associate", node [text "parameter", text "x"], name "x"]),
        ("a => b => c", node [text "associate", name "a", node [text "associate", name "b", name "c"]]),
        ("a => b : c", node [text "guard", node [text "associate", name "a", name "b"], name "c"]),
+       ("a : b : c", node [text "guard", node [text "guard", name "a", name "b"], name "c"]),
+       ("a : (b : c)", node [text "guard", name "a", node [text "guard", name "b", name "c"]]),
        ("not f x", node [text "not", node [text "apply", name "f", name "x"]]),
        ("{}", node [text "cloud", list []]),
        ("()", node [text "array", list []]),

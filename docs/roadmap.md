@@ -28,6 +28,15 @@ Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
 
+## Parser/editor grammar decision trigger
+
+Before starting tree-sitter structural editing or the next substantial syntax
+revision, remind the user to choose and plan one of two approaches: use a single
+Tree-sitter grammar from both the Haskell frontend and editors, or reify a shared
+Haskell grammar that generates both parser implementations (including Tree-sitter
+JSON). This decision is deferred while syntax is stable; do not begin either
+migration implicitly. Existing parser parity tests remain necessary meanwhile.
+
 ## Shared variable parity progress
 
 Dependency-scoped declaration refinement now eliminates dependent contributions
@@ -69,14 +78,22 @@ support this behavior. See [module contexts](next-module-contexts.md) and
 [the work record](agents/work/structural-stopped-work.md).
 Allocation sharing and reconstruction now pass the bounded native acceptance
 suites, including newly completed leaves in mixed work and independent import/call
-activations. This is not full parity. A guard can still await all alternatives
-despite an already known successful one; extend existential coverage without
-discarding unfinished membership or branch constraints. See the work record for
-the reproducer and current test boundary.
+activations. Guards now use finite existential coverage over known answers,
+without discarding unfinished membership or conditional branch constraints.
+Conditional positive and negative guard reconstruction and shared allocations
+have regressions; general coverage remains conservative. This is not full parity.
 Qualified captures of another module's pending binding now reconstruct through
 structural saved-work projection. Tests preserve incompatible refinement worlds,
 nested namespace paths, shared allocations and canonical second reconstruction.
 Generated rule/product binders avoid the helper names introduced by source sharing.
+
+Canonical literal equality now compares supported closed callable structures with
+association-local alpha-renaming, unordered idempotent clouds and preserved
+captures, sharing and nested scope. It performs no application or specialist
+reduction. Semantic set consumers share a positive duplicate proof, preserving
+captured applicability through reconstruction. General open higher-order solving
+remains separate. See [literal equality](relation-value-equality.md) and its
+[validation record](agents/work/next-canonical-equality.md).
 
 The [dependency-scoped local refinement correction](dependency-scoped-refinement.md)
 and ordinary logical module sealing/freshening are implemented. Further work must
@@ -85,9 +102,18 @@ between direct existence dependencies and ambient proof facts.
 
 The current priority order follows [the project feedback](../user_inputs/dec4_3pm.txt):
 
+The immediate development task is [solver feedback and reusable checkpoints](agents/work/solver-feedback.md):
+retain semantic obligations at reasoning boundaries, add cooperative budget
+checkpoints and expose bounded structured explanations in shared CLI/browser
+inspection. This improves the evidence available for the remaining parity work;
+it does not claim to complete inverse or higher-order solving.
+
 1. Recover solver/evaluator parity with the original demo, including materializing
    concrete relations from the prelude composition and overlay examples. Passing
    lookup tests alone does not establish materialization parity.
+   Guarded whole-input field refinement through finite cloud inclusion is
+   implemented, preserving all inferred alternatives and allowing extra fields; see the
+   [parity acceptance case](parity-sprint.md#guarded-whole-input-patterns-and-cloud-inclusion).
 2. Improve playground inspection alongside each recovered capability, preserving
    variables, joint constraints and reusable representations.
 3. After full parity, remove superseded implementation, documentation, tests and
@@ -168,8 +194,11 @@ solving and reusable inspection support. Do not add host implementations of
 not completion when a returned relation cannot round-trip. Finite-table materialization
 now derives candidate domains from the ordinary library bodies; exhaustive
 composition/overlay/converse tests check the resulting tables and second source
-round trips. Unbounded rules remain symbolic, with finite downstream identity
-narrowing supported. Broader symbolic-domain and shared-context parity remain open.
+round trips. Finite downstream selectors also bound structural preimages, including
+repeated fields, closed captures and cloud duplicate collapse. Unrestricted inputs
+and unsupported structural work remain symbolic; finite witness selection cannot
+replace the unresolved remainder. Broader symbolic-domain and shared-context parity
+remain open. See [the finite preimage work record](agents/work/symbolic-preimage-materialization.md).
 
 
 ## Agent process and authoring tools
@@ -1094,6 +1123,71 @@ whether it preserves intermediate lookup success.
   symbolic expressions, documenting their policies, residual outputs, and any
   soundness guarantees. See the [evaluator design questions](open-questions.md#evaluators-as-relations-and-alternative-execution-semantics).
 
+### Verified recursion solving and symbolic hangs (planned)
+
+Accepted specialist ambition: normalize symbolic recursive descriptions into
+ordinary relations where finite completion can be established, and recognize
+selected nonproductive recurrences as ordinary symbolic results. This is not
+implemented by the current bounded reducer. The
+[execution-driver plan](proposals/execution-drivers.md) records the selected
+behavior, and the [literature review](proposals/observable-divergence-literature.md)
+distinguishes relevant precedents from the additional Exfol proof obligations.
+It does not establish universal divergence detection or change the language-family
+specification's allowance for different semantic profiles.
+
+1. **Define the first recognition contract.** Specify a named interpreter/evaluator,
+   its relevant request state and logical context, a finite recognition rule,
+   and stable symbolic result construction. Begin with supported nonproductive
+   demand cycles: bounded unfolding can expose a recurring dependency that a
+   finite certificate describes. Repeated syntax alone is insufficient. Identify
+   the affected path or remainder, productive steps, alternatives and the
+   interpretation under which the recurrence is certified. Return an ordinary
+   symbolic self-reference/certificate to the core; internal closure or graph
+   reasoning does not require recursive unification values or an occurs-check
+   exception.
+2. **Verify at production and reuse checked evidence.** The solver immediately
+   submits a generated certificate to the verifier. A successful check populates
+   a trusted cache keyed by the complete claim, relevant assumptions,
+   interpretation/version and certificate. Consumers may reuse it only when
+   those assumptions match or a justified transport applies. Preserve aliases,
+   correlations and import freshening. Invalid or unresolved evidence cannot
+   discharge obligations or authorize transformations. Ordinary proof data may
+   be constructed or modified by programmers; issuer tags do not authenticate it.
+3. **Materialize finite closure selectively.** Use incremental unfolding,
+   simplification and duplicate elimination to obtain an ordinary completed
+   relation when exhaustion/fixed-point completion is established. Never require
+   full transitive closure in every case: it may be infinitary. Finite work so
+   far is not proof of a finite closure. On a justified stop, retain known
+   associations and the exact scoped, correlated symbolic remainder, including
+   possible overlap. Mandatory execution remains terminating; an explicitly
+   unrestricted policy may continue without that guarantee.
+4. **Return hangs as ordinary symbolic values.** Preserve proof method, divergence
+   kind, computation/context, identity and semantic provenance through matching,
+   transformation, literal comparison and canonical reconstruction. A hang is
+   not an exception, a universal bottom atom, or implicit branch failure. Normal
+   matching can nevertheless fail on an unhandled hang, and constraints can
+   observe that failure. No special propagation rule makes `eq` hang on already
+   returned symbolic operands. Diagnostics may flag a recognized hang; an
+   intentionality annotation may suppress diagnostics without changing meaning.
+5. **Broaden supported cases over time.** Add further proof techniques and
+   contracted detection classes, potentially including changing-state/non-looping
+   recurrences. Expand the verifier alongside each class. Exact observable
+   recognition behavior, overlapping-proof selection and semantic provenance
+   are part of the selected contract; extension requires a profile/detector
+   revision or an observational compatibility argument. Certificate validity
+   does not alone authorize changing the hang values a program receives.
+
+Acceptance includes direct/mutual request recurrence; productive recursion;
+terminating finite closures; preserved symbolic remainders; known answers beside
+nonproductive paths; unreachable hung outputs; unresolved keys; ordinary
+handling, equality and failed matching of hang values; forged/modified evidence;
+verification cache reuse and assumption mismatch; import refresh; refinement-order
+invariance; overlapping detectors; and semantic plus canonical source round trips.
+Each mandatory detector needs a termination argument and each certificate class
+a soundness/checking argument. Resource exhaustion is never a hang certificate.
+Incomplete coverage of divergence is deliberate; unsupported required cases remain
+visible acceptance gaps until their recognition class is implemented.
+
 Completion criterion: extensions document their semantic and analysis boundaries
 without weakening the boolean core's established guarantees implicitly.
 
@@ -1318,3 +1412,20 @@ the same scope. Durable cross-version data/program serialization and versioning
 are [backlogged](open-questions.md#durable-serialization-and-versioning-backlog),
 not gates on module or solver milestones. Stable declaration identity across
 edited-source rebuilds is part of that future policy, not unfinished basic imports.
+
+
+### Deferred module-representation decision checkpoint
+
+When beginning to solve for and materialize modules from logical variables,
+compare [literal values as erasable modules](proposals/literal-modules.md) against
+retaining distinct base values with blessed protocol modules. Explore both;
+neither is selected by this record. Canonical structural expression keys need not
+be freshly allocated or globally interned. Investigate generative instantiation
+separately: materialization alone does not freshen a structural key.
+
+Try recognizing literal modules in a separate backend pass. The intended boundary
+is that a missed erasure optimization leaves correct generic behavior, rather than
+making core solving depend on recognition. Validate that boundary experimentally,
+including unresolved module values, equality, import freshness and reconstruction.
+This is a decision trigger for future module synthesis, not an immediate parity
+prerequisite or a commitment to changing primitive semantics.

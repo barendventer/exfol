@@ -586,9 +586,65 @@ for (const [name,source,query,status] of [
   ['source syntax error','value = {;','value','parse_error'],
   ['unknown name is refused','','missingName','refused'],
 ]) test(`next probe: ${name}`,()=>{const r=nextProbe(source,query);assert.equal(r.protocol,'exfol.probe');assert.equal(r.version,1);assert.equal(r.status,status,JSON.stringify(r));assert.equal(r.annotations,'unexecuted');});
+test('next spreads accumulate exports without changing lexical scope',()=>{
+  const source='M=module Example{local=1;...{"local"=>3;"forwarded"=>2};observed=local;};';
+  for(const [query,expected] of [['M.local',['1','3']],['M.observed',['1']],['M.forwarded',['2']]]){
+    const result=nextProbe(source,query);
+    assert.equal(result.status,'success',JSON.stringify(result));
+    assert.deepEqual(result.values.map(value=>value.source).sort(),expected);
+  }
+  const invalid=nextProbe('M=module Example{...{"forwarded"=>2};observed=forwarded;};','M');
+  assert.equal(invalid.status,'refused',JSON.stringify(invalid));
+  assert.match(invalid.message,/unresolved name: forwarded/);
+});
+test('next re-exports preserve arbitrary association keys',()=>{
+  const result=nextProbe('M=module Example{...{5=>9;"proof of foo"=>7};};','M(5)');
+  assert.equal(result.status,'success',JSON.stringify(result));
+  assert.deepEqual(result.values.map(value=>value.source),['9']);
+});
+test('next pending module projections keep established pair refinements',()=>{
+  const source='T=module Template{x=free;...{"pair"=>(x,x)};target=free;later=target(0);};' +
+    'App=module Application{A=import T;required=({3=>{}})(A.x);};';
+  const pair=nextProbe(source,'App.A.pair');
+  assert.equal(pair.status,'success',JSON.stringify(pair));
+  assert.equal(pair.values[0].reconstruction,'available');
+  for(const key of ['{}','{0=>3}','{1=>3}']){
+    assert.equal(nextProbe(source,`({${key}=>7})(App.A.pair)`).status,'no_outputs');
+    assert.equal(nextProbe(`pair=${pair.values[0].source};`,`({${key}=>7})(pair)`).status,'no_outputs');
+  }
+});
+test('next unfinished re-export contexts resume after import refinement',()=>{
+  const source='Base=module BaseModule{target=free;result=target(1);};T=module Template{...Base;};' +
+    'App=module Application{A=import T;required=({{1=>9}=>{}})(A.target);};';
+  const result=nextProbe(source,'App.A.result');
+  assert.equal(result.status,'success',JSON.stringify(result));
+  assert.deepEqual(result.values.map(value=>value.source),['9']);
+});
+test('next constraint chains retain association parameter scope',()=>{
+  const source='r=(?x=>x):({1=>{}})(x):({1=>{}})(x);';
+  const answer=nextProbe(source,'r(1)');
+  assert.equal(answer.status,'success',JSON.stringify(answer));
+  assert.deepEqual(answer.values.map(v=>v.source),['1']);
+  assert.equal(nextProbe(source,'r(2)').status,'no_outputs');
+  const rendered=nextProbe(source,'r');
+  assert.ok(['success','constrained'].includes(rendered.status),JSON.stringify(rendered));
+  const restored=nextProbe('',rendered.values[0].source);
+  assert.ok(['success','constrained'].includes(restored.status),JSON.stringify(restored));
+  assert.equal(restored.values[0].source,rendered.values[0].source);
+});
 test('next probe refuses legacy artifact arguments',()=>{const r=nextProbe('','{}',{old:'not an artifact'});assert.equal(r.status,'input_error');});
 test('next indexed relations match unordered tuple patterns',()=>{const r=nextProbe('pick = (?a, ?b) => a;','pick({1 => 9; 0 => 5})');assert.equal(r.status,'success',JSON.stringify(r));assert.equal(r.values[0].source,'5');});
 const nextExamples=JSON.parse(await readFile(new URL('../dist/next-examples.json',import.meta.url)));
+test('next Exfol-written constraint parser associates left and preserves explicit right grouping',()=>{
+  const source=nextExamples.find(example=>example.id==='next-parser').source;
+  const parse=text=>nextProbe(source,`parseExpression(${JSON.stringify(text)})`);
+  const chained=parse('a:b:c');
+  const left=parse('(a:b):c');
+  const right=parse('a:(b:c)');
+  for(const answer of [chained,left,right]) assert.equal(answer.status,'success',JSON.stringify(answer));
+  assert.equal(chained.values[0].source,left.values[0].source);
+  assert.notEqual(chained.values[0].source,right.values[0].source);
+});
 for(const example of nextExamples) test(`next catalog: ${example.id} parses through actual engine`,()=>{const r=nextProbe(example.source,'{}');assert.notEqual(r.status,'parse_error',JSON.stringify(r));});
 for (const [id,query,expected] of [
   ['next-composition','Case.composed(1)',['20','30']],
@@ -903,4 +959,126 @@ for (const [query, expected] of [
   const result = nextProbe('f=free; same=(?a,a)=>a;', query);
   assert.equal(result.status, expected.length ? 'success' : 'no_outputs', JSON.stringify(result));
   assert.deepEqual((result.values ?? []).map(value => value.source), expected);
+});
+
+const preimagePrelude = await readFile(new URL('../../../library/next/relations.exfol', import.meta.url), 'utf8');
+for (const [name, upstream, downstream, expected] of [
+  ['repeated structural input', '?x=>(x,x)', '{(3,3)=>9}', '{(3 => 9)}'],
+  ['inconsistent structural input', '?x=>(x,x)', '{(3,4)=>9}', '{}'],
+]) test(`next finite composition preimage: ${name}`, () => {
+  const result = nextProbe(preimagePrelude + `Case=module C{P=import Standard.Prelude;subject=P.then(${upstream},${downstream});};`, 'Case.subject');
+  assert.equal(result.status, 'success', JSON.stringify(result));
+  assert.deepEqual(result.values.map(value => value.source), [expected]);
+});
+test('next finite inverse discovery retains infinite constant preimages', () => {
+  const source = preimagePrelude + 'Case=module C{P=import Standard.Prelude;subject=P.then(?x=>3,{3=>9});};';
+  for (const argument of ['0', '999']) {
+    const result = nextProbe(source, `Case.subject(${argument})`);
+    assert.equal(result.status, 'success', JSON.stringify(result));
+    assert.deepEqual(result.values.map(value => value.source), ['9']);
+  }
+});
+
+for (const [name, definitions, equal] of [
+  ['alpha-renaming', 'f=?x=>x;g=?y=>y;', true],
+  ['unordered variable clouds', 'f={?x;?y}=>(x,y);g={?b;?a}=>(a,b);', true],
+  ['closed captures', 'a=3;f=?x=>(x,a);b=3;g=?y=>(y,b);', true],
+  ['nested pattern scope', 'f=((?x=>x),(?y=>y))=>(x,y);g=((?a=>a),(?b=>b))=>(b,a);', false],
+  ['shared complete products', 'f=?x=>[x,x];g=?y=>[y,y];', true],
+  ['captured alternatives', 'choices=...{1;2};f=?x=>choices;g=?y=>...{1;2};', true],
+  ['captured callable scope', 'identity=?x=>x;f=?outer=>identity;g=?outer=>(?inner=>inner);', true],
+  ['curried callable sharing', 'chooseFirst=?a=>(?b=>a);f=?unused=>chooseFirst;g=?ignored=>(?x=>(?y=>x));', true],
+  ['module diagnostic labels', 'f=?x=>module Left{value=x;};g=?y=>module Right{value=y;};', true],
+  ['no application reductions', 'h=?z=>z;f=?x=>h(x);g=?y=>y;', false],
+]) test(`next canonical literal equality: ${name}`, () => {
+  const expected = equal ? 'success' : 'no_outputs';
+  const original = nextProbe(definitions, '({f=>7})(g)');
+  assert.equal(original.status, expected, JSON.stringify(original));
+  for (const [target, other] of [['f', 'g'], ['g', 'f']]) {
+    const inspected = nextProbe(definitions, target);
+    assert.equal(inspected.status, 'success', JSON.stringify(inspected));
+    const source = inspected.values[0].source;
+    const restored = definitions + `restored=${source};`;
+    assert.equal(nextProbe(restored, `({restored=>7})(${other})`).status, expected);
+    assert.equal(nextProbe(restored, 'restored').values[0].source, source);
+  }
+});
+
+test('next canonical callable alternatives retain independent importer refinements', () => {
+  const source = 'T=module Template{c=free;d=free;left=({3=>{}})(c);right=({3=>{}})(d);f={?x=>c;?y=>d};};' +
+    'App=module Application{A=import T;conflict=({4=>{}})(A.c);};';
+  const result = nextProbe(source, 'App.A.f(0)');
+  assert.equal(result.status, 'success', JSON.stringify(result));
+  assert.deepEqual(result.values.map(value => value.source), ['3']);
+});
+
+const guardedInclusion = await readFile(new URL('../../../test/next-constraints/guarded-cloud-inclusion.exfol', import.meta.url), 'utf8');
+for (const [query, expected] of [
+  ['select((3,5,7))', ['5']],
+  ['select({0=>3;1=>5;1=>7;2=>9})', ['5', '7']],
+  ['select((4,5,7))', []],
+  ['select({0=>3})', []],
+]) test(`next guarded inclusion: ${query}`, () => {
+  const result = nextProbe(guardedInclusion, query);
+  assert.equal(result.status, expected.length ? 'success' : 'no_outputs', JSON.stringify(result));
+  assert.deepEqual(result.values.map(value => value.source).sort(), expected);
+});
+for (const query of ['select', 'select({0=>3;1=>free;2=>9})']) {
+  test(`next guarded inclusion reusable source: ${query}`, () => {
+    const result = nextProbe(guardedInclusion, query);
+    assert.ok(['success', 'constrained'].includes(result.status), JSON.stringify(result));
+    const source = result.values[0].source;
+    assert.equal(typeof source, 'string', JSON.stringify(result));
+    const restored = nextProbe(`restored=${source};`, 'restored');
+    assert.equal(restored.values[0].source, source, JSON.stringify(restored));
+    if (query === 'select') {
+      const applied = nextProbe(`restored=${source};`, 'restored((3,5,7))');
+      assert.equal(applied.status, 'success', JSON.stringify(applied));
+      assert.deepEqual(applied.values.map(value => value.source), ['5']);
+    }
+  });
+}
+test('next nested guarded callable reconstruction preserves literal identity', () => {
+  const source = 'eq=(?a,a)=>{};r=?outer=>((?item=>item):eq(item,outer));';
+  const original = nextProbe(source, 'r');
+  assert.equal(original.status, 'success', JSON.stringify(original));
+  const restored = `${source}restored=${original.values[0].source};`;
+  const key = nextProbe(restored, '({r=>7})(restored)');
+  assert.equal(key.status, 'success', JSON.stringify(key));
+  assert.deepEqual(key.values.map(value => value.source), ['7']);
+});
+
+// Cooperative budget controls use the shared Haskell inspection API, not a
+// browser timeout or a second implementation of language failure.
+test('next cooperative reduction budget reports a resource stop', () => {
+  const result = execute(module, {source:'',query:'{}',mode:'next-probe',reductionLimit:0});
+  assert.equal(result.status,'stopped',JSON.stringify(result));
+  assert.equal(result.failure_kind,null,JSON.stringify(result));
+  assert.equal(result.checkpoint,'in_process_only',JSON.stringify(result));
+  assert.ok(result.diagnostics.some(item => item.code.includes('budget')),JSON.stringify(result));
+  assert.equal(result.residual.reconstruction,'available',JSON.stringify(result));
+  assert.equal(typeof result.residual.source,'string');
+});
+test('next stopped lookup has structured feedback outside its residual', () => {
+  const result = nextProbe('f=free;','f(3)');
+  assert.equal(result.status,'stopped',JSON.stringify(result));
+  assert.equal(result.residual.reconstruction,'available');
+  assert.ok(result.diagnostics.length > 0,JSON.stringify(result));
+  assert.ok(result.diagnostics.length <= 32);
+  for(const item of result.diagnostics){
+    assert.equal(typeof item.code,'string');
+    assert.ok(item.path.length <= 8);
+    assert.ok(Array.isArray(item.variables));
+    assert.ok(Array.isArray(item.obligations));
+  }
+  assert.equal(nextProbe('',result.residual.source).residual.source,result.residual.source);
+});
+test('next invalid cooperative limits are host input errors', () => {
+  assert.throws(()=>execute(module,{source:'',query:'{}',mode:'next-probe',reductionLimit:-1}),/Reduction limit/);
+});
+test('next unavailable reconstruction is diagnostic and preserves successful existence', () => {
+  const result = nextProbe('', 'new');
+  assert.equal(result.status, 'success', JSON.stringify(result));
+  assert.equal(result.values[0].reconstruction, 'unavailable');
+  assert.ok(result.diagnostics.some(item => item.code === 'reconstruction_unavailable'), JSON.stringify(result));
 });

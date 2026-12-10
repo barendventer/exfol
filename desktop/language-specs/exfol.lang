@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Next lexical assistance ported from sites/exfol-playground/app.mjs.
+     The shared Haskell parser remains authoritative; this is not a parser. -->
+<language id="exfol" name="Exfol" version="2.0" _section="Other">
+  <metadata>
+    <property name="globs">*.exfol</property>
+    <property name="line-comment-start">#</property>
+  </metadata>
+  <styles>
+    <style id="comment" name="Comment" map-to="def:comment"/>
+    <style id="string" name="String" map-to="def:string"/>
+    <style id="escape" name="Escape" map-to="def:special-char"/>
+    <style id="parameter" name="Logical variable" map-to="def:type"/>
+    <style id="keyword" name="Keyword" map-to="def:keyword"/>
+    <style id="number" name="Number" map-to="def:decimal"/>
+    <style id="operator" name="Operator" map-to="def:operator"/>
+  </styles>
+  <definitions>
+    <context id="exfol">
+      <include>
+        <context id="comment" style-ref="comment" class="comment" end-at-line-end="true">
+          <start>#</start>
+        </context>
+        <context id="string" style-ref="string" class="string" end-at-line-end="true">
+          <start>"</start><end>"</end>
+          <include>
+            <context id="escape" style-ref="escape"><match>\\.</match></context>
+          </include>
+        </context>
+        <context id="parameter" style-ref="parameter"><match>\?[A-Za-z_][A-Za-z0-9_']*</match></context>
+        <context id="number" style-ref="number"><match>(?&lt;![A-Za-z0-9_'])-?[0-9]+</match></context>
+        <context id="keyword" style-ref="keyword">
+          <keyword>namespace</keyword><keyword>module</keyword><keyword>import</keyword>
+          <keyword>fresh</keyword><keyword>new</keyword><keyword>free</keyword>
+          <keyword>not</keyword><keyword>this</keyword>
+        </context>
+        <context id="operator" style-ref="operator"><match>\.\.\.|=&gt;|==|!=|[@:$~'^=]</match></context>
+      </include>
+    </context>
+  </definitions>
+</language>

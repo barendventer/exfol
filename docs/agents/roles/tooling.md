@@ -14,3 +14,7 @@ structured output and process tests. Reusable source is available only where
 actually implemented. Never invent residuals, closure names, proof results or
 source positions. Installing an editor extension does not establish LSP/DAP
 access for an agent.
+
+For interface changes, read docs/ui-design-guidelines.md and carry newly observed
+usability lessons into that document. Pair proposed improvements with real widget
+and interaction checks; mockups alone are not implementation evidence.

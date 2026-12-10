@@ -2,6 +2,12 @@
 
 ## Accepted direction
 
+The [core principles](principles.md) collect the cross-cutting contracts:
+closed sealed contexts with whole-context refresh on import; monotone refinement
+whose discovery order does not change solution-space meaning; and symbolic
+reification of work the core cannot complete without compromising relational
+reasoning. These are design requirements, not claims of complete solver support.
+
 - Refinement is dependency-scoped: an inconsistent binding removes dependent
   contributions, not unrelated cloud branches or module exports. Sealing exports
   the surviving relation and correlated constraints; eliminated bindings are
@@ -51,6 +57,20 @@
   terminate, not to complete normalization. Preserve unreduced requests as
   defined data, separately from failed lookup and unproved evaluator obligations.
   See [the implemented generic protocol](inductive-evaluation.md).
+
+- Extend the recursion specialist incrementally with verified detection of
+  specified nonproductive recurrences. A recognized hang is an ordinary symbolic
+  result distinguished by its contracted proof method, kind, computation,
+  retained context and semantic provenance; normal matching and literal equality
+  apply, without exceptional control flow or automatic propagation. The solver
+  immediately submits new certificates to a trusted verifier, which caches
+  successful checks for later consumers. Unrecognized divergence remains
+  unresolved under mandatory terminating analysis. Materialize a recursive
+  relation when finite completion is established; otherwise retain known
+  associations and their correlated symbolic remainder. This is accepted planned
+  specialist work, not implemented behavior or a family-wide choice of bottom
+  semantics. See [the recursion-solver plan](roadmap.md#verified-recursion-solving-and-symbolic-hangs-planned)
+  and [recognition contracts](proposals/execution-drivers.md).
 
 - Aim for eventual self-hosting over a small documented runtime. Effects are
   explicit request data interpreted by selected handlers; inspection does not
@@ -143,10 +163,12 @@
 - Reserve `this` for possible self-reference syntax, not as a payload-access key.
   Its binding and evaluation semantics remain unspecified; reserving the keyword
   does not implement open recursion or permit recursive definition execution.
-  Open recursion is a promising candidate for relation-based object interfaces,
-  but may prove unnecessary and is not a committed feature. If introduced, calls
-  through self, parameters, and captures must preserve the mandatory termination
-  boundary. Repeated-branch detection alone cannot justify unbounded execution;
+  Open recursion is not a committed feature. If introduced, represent self calls
+  symbolically and put their execution behind a specialized evaluator, not an
+  implicit core self-dispatch mechanism. Interleaving with induction must not
+  bypass the core's termination and finite-representation boundary. Calls through
+  self, parameters and captures need the same protection. Repeated-branch
+  detection alone cannot justify unbounded execution;
   retain faithful symbolic work when checked or bounded expansion stops. See
   [the open-recursion concern](open-questions.md#open-recursion-and-the-mandatory-termination-boundary).
 - Keep the repertoire of built-in value categories closed to programmer-defined

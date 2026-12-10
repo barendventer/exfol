@@ -23,6 +23,7 @@ main = hspec $ do
   describe "actual Exfol Prelude definitions in isolated scope" $
     mapM_ (check True) cases
   finiteReferenceCases
+  symbolicPreimageBoundaries
 
 cases :: [(String, String)]
 cases =
@@ -52,7 +53,13 @@ cases =
    ("cloud-output-unrestricted", "{{}}"),
    ("then-cloud-output", "{{3=>{}}}"),
    ("else-atomic-left", "{9}"),
-   ("converse-atomic", "{{}}") ]
+   ("converse-atomic", "{{}}"),
+   ("then-structural-preimage", "{{3=>9}}"),
+   ("then-crossed-preimage", "{{}}"),
+   ("then-multiple-preimages", "{{3=>9;4=>10}}"),
+   ("then-captured-preimage", "{{3=>9}}"),
+   ("then-relation-preimage", "{{{1=>2}=>9}}"),
+   ("then-cloud-preimage", "{{3=>9}}") ]
 
 check :: Bool -> (String, String) -> Spec
 check direct (fixture, expected) = it fixture $ do
@@ -154,3 +161,31 @@ finiteReferenceCases = describe "finite Prelude materialization against referenc
             Probe.Success [Probe.Reusable again] -> again `shouldBe` result
             other -> fail ("round-trip failed: " ++ show other)
         other -> fail ("materialization failed: " ++ show other)
+
+-- These inverse images are infinite. Finite-domain discovery must decline the
+-- entire bound instead of retaining a convenient finite witness or dropping an
+-- unsupported alternative. Test behavior before and after source reconstruction.
+symbolicPreimageBoundaries :: Spec
+symbolicPreimageBoundaries = describe "symbolic preimages preserve unbounded remainders" $
+  mapM_ (\(title, upstream, downstream, queries) -> it title $ do
+    library <- readFile "library/next/relations.exfol"
+    let source = library ++ "Case=module C{P=import Standard.Prelude;f=" ++ upstream ++
+          ";subject=P.then(f," ++ downstream ++ ");};"
+        observe program target argument = Probe.probe "unbounded-preimage" program
+          (target ++ "(" ++ argument ++ ")")
+    mapM_ (\argument -> observe source "Case.subject" argument `shouldBe`
+      Probe.Success [Probe.Reusable "9"]) queries
+    first <- case Probe.probe "unbounded-preimage" source "Case.subject" of
+      Probe.Success [Probe.Reusable expression] -> pure expression
+      other -> fail ("expected reusable unrestricted relation, got " ++ show other)
+    let restored = "f=" ++ first ++ ";"
+    mapM_ (\argument -> observe restored "f" argument `shouldBe`
+      Probe.Success [Probe.Reusable "9"]) queries
+    Probe.probe "unbounded-preimage-restored" restored "f" `shouldBe`
+      Probe.Success [Probe.Reusable first])
+    [("failed nested cloud members do not erase valid preimages", "?x=>{x;(5:...{})}", "{{3}=>9}", ["3"]),
+     ("failed tuple fields do not erase valid sparse preimages", "?x=>(x,(5:...{}))", "{{0=>3}=>9}", ["3"]),
+     ("projection retains its unrestricted second input", "(?x,?y)=>x", "{3=>9}", ["(3,0)", "(3,999)"]),
+     ("constant output does not choose one input", "?x=>3", "{3=>9}", ["0", "999"]),
+     ("a finite inverse branch does not truncate an infinite sibling",
+       "{(?x=>x); (?x=>3)}", "{3=>9}", ["3", "999"])]

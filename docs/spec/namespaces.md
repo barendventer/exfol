@@ -32,11 +32,40 @@ projections applied to the namespace may restrict the resulting public interface
 there is no separate per-binding export list in this contract. A member value may be any admitted value, including another namespace
 relation, a choice, an association or an unresolved logical value.
 
-A member name denotes an abstract name key. `N.name` looks up that member in
-the interface bound to `N`. The concrete representation of name keys as strings,
-symbols or another encoding is not fixed. Qualified lookup returns the stored
+A member name denotes an ordinary string key with exactly the identifier's
+spelling. `N.name` looks up `"name"` in the interface bound to `N`, just as
+`N("name")` does; nested qualification performs successive lookups, not lookup
+of one dotted string or a fresh nominal key. Binding does not allocate an export
+key symbol. Qualified lookup returns the stored
 member value without implicitly selecting its contained alternatives.
 Qualification through arbitrary computed expressions is not included.
+
+Ordinary string keys allow unrelated implementations to expose the same interface
+and let ordinary relations select, rename or constrain exports. Fresh symbols
+remain available as exported values and data-family tags. A string that is not
+an identifier is accessed by ordinary application, not dotted qualification.
+String keys do not introduce lexical binders merely by occurring in a relation.
+
+For example, the following specifies the distinction between local scope and
+the exported interface:
+
+```text
+M = module Example {
+  local = 1;
+  ...{"forwarded" => 2; "local" => 3};
+  observed = local;
+};
+```
+
+`observed` is 1: the spread does not change the lexical binding `local`.
+The exported lookup `M.local` has alternatives 1 and 3; `M.forwarded` yields 2,
+but the spread has not introduced a local variable named `forwarded`. A bare
+`forwarded` reference therefore still follows ordinary lexical lookup, including
+any enclosing binding of that name. `M.observed` yields 1. The overlap on `local`
+requires a diagnostic acknowledgement, not a choice of winner. Strings are export
+keys; a lexical identifier becomes bound through a declaration, not through the
+mere presence of a same-spelled key in the interface. Next implements this scope
+distinction; overlap diagnostics and their acknowledgement remain planned.
 
 A key may have more than one output. For example, a binder initialized by
 `...{3; 5}` can contribute two alternatives under its key. Duplicate declarations
@@ -162,7 +191,7 @@ needs a specified effect/occurrence policy; these examples do not select one.
 ## Related contracts
 
 Module and namespace source forms are integrated into the [grammar](grammar.md).
-Name-key representation, nested nominal ownership and
+Nested nominal ownership and
 diagnostic acknowledgement syntax remain outside this syntax slice. Construction
 with failed or unresolved required declarations follows the member language's
 checking contract, preserving empty values and joint alternatives distinctly.

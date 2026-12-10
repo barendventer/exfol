@@ -1,0 +1,6 @@
+#!/bin/sh
+export EXFOL_NEXT_EXECUTABLE=/app/bin/exfol-next
+export exfol_datadir=/app/share/exfol
+# A desktop launch has no useful project working directory.
+cd "$HOME" || exit 1
+exec /usr/bin/python3 /app/share/exfol/desktop/main.py "$@"

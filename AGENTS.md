@@ -1,5 +1,7 @@
 # Exfol contributor guidance
 
+Read `docs/principles.md` for the cross-cutting policies and review invariants.
+
 Read `docs/requirements.md`, `docs/roadmap.md`, and `docs/implementation-approach.md`
 before changing semantics. `docs/syntax-and-examples.md` documents the implemented parser slice
 and intended semantic examples. The general Core is a representation skeleton;
@@ -12,6 +14,11 @@ an occurs-checked unifier; this does not validate raw Core.Association values. R
 Follow `docs/agent-workflow.md`. The coordinator assigns a role from
 `docs/agents/roles/`, explicit writable paths and acceptance evidence before substantive
 worker tasks. Keep one writer per file and preserve existing dirty work.
+Default to fresh workers without conversation history and concise file-based
+handoffs. Keep current state in `docs/agents/current.md` and its linked capability
+record; batch coordination and reuse valid evidence. See the token-efficient
+execution rules in `docs/agent-workflow.md`; they do not relax correctness or
+independent review.
 
 - Exfol application/library authors must not implement missing application logic
   in Haskell, JavaScript, host primitives or test harnesses. Send a minimal
@@ -139,6 +146,13 @@ Do not fall back silently to a globally installed toolchain. If Nix or another
 required tool is unavailable, state what could and could not be checked. Never
 claim tests passed merely because source checking succeeded. Keep the checked-in
 `flake.lock` synchronized with dependency pins; regenerate hashes with Nix.
+
+## User interface work
+
+Read `docs/ui-design-guidelines.md` before editor/playground UI changes. Preserve
+user interaction preferences, validate real wide/narrow layouts, and update the
+guidelines with newly observed usability lessons and their validation. Keep
+implementation policies out of control labels and tooltips.
 
 ## Browser playground
 

@@ -22,9 +22,12 @@ Binding introduces a qualified name; it does not itself allocate a fresh nominal
 symbol. `tag` and `sameTag` above refer to the same allocated value.
 
 Bindings and spread declarations end in semicolons. Namespace declarations do
-not. All bindings are exposed. Member keys are abstract name keys; qualification
-resolves them without requiring programmers to construct their representation.
-A concrete encoding of those keys as strings or symbols is not fixed here.
+not. All bindings are exposed. A member's export key is the ordinary string
+matching its identifier spelling: `run = expression;` contributes `"run" => value`
+for each resulting value and introduces the lexical binding `run`. Qualification
+uses those string keys. By contrast, constructing `"run" => expression` creates
+association data without introducing a lexical binding. The distinction remains
+even though exports use strings; `=` is retained as the declaration spelling.
 
 Declarations are ordered and nonrecursive. An initializer sees enclosing bindings
 and earlier local bindings, not its own newly introduced binding or later members.
@@ -198,7 +201,7 @@ binders, for example `ListFactory = Structures.List;`, without module instantiat
 Each qualified namespace has one defining file; children may reside in different
 files. Reopening a single namespace body across files is not included.
 
-Manifest syntax, export-key representation, runtime effect policies, general
+Manifest syntax, runtime effect policies, general
 diagnostic acknowledgement syntax
 belong to their respective specifications. They do not require another module
 syntax form. The sealed-context and nominal-ownership contracts remain mandatory

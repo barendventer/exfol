@@ -9,6 +9,9 @@ case "$task" in
   help|-h|--help)
     cat <<'HELP'
 Usage: ./scripts/dev TASK [arguments...]
+  flatpak  Build and install/update the desktop Flatpak (or: flatpak build)
+  desktop-test  Check desktop widgets and real probe/I/O (graphical session)
+  desktop  Launch the GNOME editor/probe (Linux)
   shell    Enter the pinned developer environment
   build    Build the Haskell library and test executables
   test     Run regression tests/doctests serially with resource limits
@@ -17,7 +20,7 @@ Usage: ./scripts/dev TASK [arguments...]
   docs     Generate Haddock documentation
   repl     Open GHCi for the library
   next-parse  Parse/reconstruct a language-family source file
-  next-probe  Pure FILE EXPRESSION probe with versioned JSON (no external I/O)
+  next-probe  Pure [--limit N] FILE EXPRESSION probe with versioned JSON
   next-prelude-test  Required library acceptance tests (known unsupported gaps fail)
   next-test   Run Next suites serially with resource limits (Cabal filters accepted)
   xml         Edit/extract XML with transactional I/O (XMLStarlet-style subset)
@@ -38,6 +41,19 @@ HELP
     exit 0 ;;
   playground-build) exec nix shell "path:$project_root#browser-toolchain" --command bash "$project_root/scripts/build-playground" "$@" ;;
   playground-serve) exec nix shell "path:$project_root#browser-toolchain" --command node "$project_root/sites/exfol-playground/serve.mjs" "$@" ;;
+  flatpak) exec bash "$project_root/scripts/flatpak" "$@" ;;
+  desktop|desktop-test)
+    if [[ "$(uname -s)" != Linux ]]; then
+      printf 'The GNOME prototype currently requires Linux.\n' >&2; exit 2
+    fi
+    engine="$(nix develop "path:$project_root" --command cabal list-bin exe:exfol-next --offline)"
+    nix develop "path:$project_root" --command cabal build exe:exfol-next -j1 --offline
+    export EXFOL_NEXT_EXECUTABLE="$engine"
+    export exfol_datadir="$project_root"
+    if [[ "$task" == desktop-test ]]; then
+      exec nix shell "path:$project_root#desktop-runtime" --command exfol-desktop-python "$project_root/test/desktop/check.py" "$@"
+    fi
+    exec nix shell "path:$project_root#desktop-runtime" --command exfol-desktop-python "$project_root/desktop/main.py" "$@" ;;
   lock) exec nix flake lock "path:$project_root" "$@" ;;
   check) exec nix flake check "path:$project_root" "$@" ;;
   shell) exec nix develop "path:$project_root" "$@" ;;
@@ -57,7 +73,7 @@ case "$task" in
   next-parse) exec cabal run exe:exfol-next --offline -- parse "$@" ;;
   xml) exec cabal run exe:exfol-next --offline -v0 -- xml "$@" ;;
   next-run) exec cabal run exe:exfol-next --offline -v0 -- run "$@" ;;
-  next-test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" next-tests next-io-tests next-xml-tests self-parser-tests next-probe-tests next-modules-tests next-nominal-io-tests next-constraints-tests next-residual-tests --offline --test-show-details=direct "$@" ;;
+  next-test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" next-tests next-io-tests next-xml-tests self-parser-tests next-probe-tests next-modules-tests next-nominal-io-tests next-constraints-tests next-residual-tests next-feedback-tests --offline --test-show-details=direct "$@" ;;
   build) exec cabal build all --offline "$@" ;;
   test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" all --offline --test-show-details=direct "$@" ;;
   doctest) exec "$project_root/scripts/test-bounded" doctest -isrc src/Exfol/Next/Probe.hs src/Exfol/Next/Core.hs src/Exfol/Next/Evaluation.hs src/Exfol/Next/XML.hs src/Exfol/Next/Parser.hs src/Exfol/Next/IO.hs src/Exfol/Next/Syntax.hs src/Exfol/Constraint.hs src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Evaluator/Value.hs src/Exfol/Evaluator/Table.hs src/Exfol/Fresh.hs "$@" ;;

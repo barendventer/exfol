@@ -84,7 +84,25 @@ Override limits with `EXFOL_TEST_TIMEOUT_SECONDS`, `EXFOL_TEST_MEMORY_MB` and
 wall limit without changing normal test defaults. A timeout, heap overflow or
 cgroup termination fails the test run as an infrastructure/resource error; it
 never establishes that an Exfol expression has no solutions or that an assertion
-passed. Graceful evaluator budget checkpoints are separate roadmap work.
+passed. Cooperative evaluator checkpoints are a separate mechanism; their
+implementation and current source-reconstruction limits are described below.
+
+### Detailed Next feedback (implementation in progress)
+
+`./scripts/dev next-probe --limit 1000 FILE EXPRESSION` requests a cooperative
+reduction allowance. The default remains 20,000,000. This is separate from the
+hard host limits above; it does not bound all memory use or replace containment.
+The additive version-1 probe report carries structured diagnostics separately
+from values and residual source. Existing library `probe`/`renderJSON` wrappers
+retain their compatibility contract.
+
+The shared detailed API exposes opaque in-process checkpoints and a resume
+operation. Completed nominal allocations survive resumption. Full ordinary-source
+reconstruction of cooperative checkpoints remains an active acceptance gap;
+consult the [work record](agents/work/solver-feedback.md) before relying on it.
+The dedicated `next-feedback-tests` suite is included in `./scripts/dev next-test`
+and can also be selected directly through Cabal. Diagnostic defaults are 32
+entries and eight frames, configurable in the shared Haskell probe options.
 
 `scripts/test-bounded-smoke` checks containment and timeout cleanup with tiny
 controlled child processes. Nix package checks invoked directly by Setup do not
@@ -284,3 +302,22 @@ library-operator acceptance failures remain unchanged.
 Generative imports also pass all 274 browser engine tests. Build the demonstration
 with `./scripts/dev compile examples/modules/generative.exfol examples/modules/generative.exfolm`,
 then run `./scripts/dev eval examples/modules/generative.exfol`.
+
+## Native GNOME scratchpad
+
+On Linux, run `./scripts/dev desktop`. This builds the shared `exfol-next`
+executable in the pinned developer environment, then launches a GTK4/libadwaita
+editor using a separate pinned desktop runtime. The first launch may download
+GNOME dependencies. This is a small interactive prototype, not an LSP or debugger.
+
+Open or save local `.exfol` files, enter an expression and select **Probe**.
+The probe runs against a temporary snapshot of the editor buffer and displays
+versioned JSON from the existing shared evaluator, including its stopped status
+and diagnostics. Missing reconstruction support remains a language-tooling gap;
+the desktop app does not manufacture source or results. **Run I/O** is a separate
+explicit action using the existing standard terminal/file driver. Relative file
+paths use the opened file's directory (the repository directory for an untitled
+buffer). Only run source whose requested file effects you intend to execute.
+
+See [desktop usage and limitations](../desktop/README.md). The app does not
+change the language, implement filesystem search logic or add host parsers.

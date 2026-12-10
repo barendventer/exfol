@@ -4,6 +4,9 @@ One repository contains the specification, two implementation slices, tooling an
 Exfol programs. Separate responsibilities prevent an application goal from being
 silently implemented by extending the host with that application's algorithm.
 This is a contributor process; it does not change language semantics.
+The shared [core principles](principles.md) are the invariant checklist for
+authors and independent reviewers. Explain material representation assumptions
+in the handoff, including their enforcement and counterexample coverage.
 
 ## Ownership
 
@@ -41,7 +44,11 @@ necessary. The human user's explicit instructions take precedence.
    scope and reconstruction evidence. The application owner reruns the original
    case using the general mechanism. A new primitive named after an application
    operation is a warning sign, not a completed application.
-5. An independent reviewer checks the actual diff, evidence and role boundaries.
+5. An independent reviewer checks the actual diff, evidence and role boundaries,
+   including architecture and maintenance burden as specified by the
+   [review role](agents/roles/conformance.md#architecture-and-maintenance).
+   Specialist review is optional for a concrete expertise gap or broad dependency
+   redesign, not a second mandatory review for every change.
    Fixes return to the author. The coordinator integrates and reports delivered
    capabilities, application acceptance gaps and checks actually run separately.
 
@@ -50,6 +57,100 @@ role. Substantive application work and the runtime work it requests must have
 different owners. Cross-boundary runtime/tooling changes require independent
 review. Do not create workers merely to satisfy a headcount or let every worker
 spawn more workers without a coordination need.
+
+## Token-efficient execution
+
+Optimize total context and reasoning spent per verified capability, not elapsed
+time or message count. Preserve independent review and meaningful tests.
+
+- Start a fresh worker with `fork_turns="none"` by default. Supply a concise
+  assignment and repository pointers, not the conversation. Use a limited history
+  fork only when the assignment depends on information not recorded elsewhere;
+  record that reason. Reuse a worker for a tightly related review/fix cycle, not
+  an accumulating sequence of unrelated milestones. Do not override the model
+  unless instructed.
+- Maintain one current-state record per active capability and list it in
+  [current work](current.md). Update it in place: objective, owners, current API,
+  last validated revision or snapshot, exact checks, open findings and next step.
+  Delete superseded status; keep detailed output in logs and history in Git.
+  Distinguish tested state from later edits. Link a shared fact instead of copying
+  it into multiple work records.
+- Give each implementation slice one acceptance condition and an explicit stop
+  condition. Implementers own investigation; reviewers independently challenge
+  the actual delta and evidence. Reviewers need not repeat the author's entire
+  exploration or every passing check. Retest findings and assumptions that lack
+  trustworthy evidence. Do not reduce review independence to save tokens.
+- Search for entry points with `rg` and read relevant definitions or line ranges
+  before whole files. Follow references when needed for correctness. Mandatory
+  policy reads still apply. Avoid retransmitting source, large diffs, transcripts
+  or logs already available in the workspace.
+- Send one substantive handoff per completed slice: changed paths, API changes,
+  evidence, unresolved findings and next owner. Interim messages are for blockers,
+  interface decisions or findings that change another owner's work. Do not send
+  acknowledgements or repeat unchanged status. User-facing progress updates remain
+  concise and follow the session's communication requirements.
+- Agree interfaces before parallel work. One writer owns each file. Use a single
+  validation owner for shared builds; freeze relevant sources during a check.
+  Run focused checks for the current delta, then broad validation at a coherent
+  integration point. Reuse valid evidence until edits or findings invalidate it.
+  Do not repeatedly run a broad suite merely to rediscover recorded feature gaps.
+  Run process-boundary suites through Cabal so declared executable dependencies
+  are on PATH; directly invoking their test binaries omits that harness setup.
+- Escalate a confirmed design gap with a minimal reproducer, the relevant
+  invariant and the decision needed. Park dependent work while continuing
+  independent work. Do not spend repeated turns inventing workarounds that weaken
+  the accepted semantics.
+- Extract stable, independently understandable code boundaries when they reduce
+  repeated investigation. Keep the public contract small; move existing behavior
+  without coupling the extraction to a new feature. Defer cyclic runtime
+  extraction until a stable seam and its regression evidence are identified.
+
+No token-saving rule authorizes guessing, skipping required checks, hiding
+acceptance gaps or substituting host application logic. Record actual usage when
+available; otherwise use concrete evidence such as duplicated reads, repeated
+investigations and invalidated test runs, without inventing token savings.
+
+## Proactive issue and decision reports
+
+Keep significant issues and decisions visible to the user, including decisions
+made autonomously within the authorized task. The coordinator owns the
+[review queue](agents/review-queue.md); workers include relevant issues/decisions in
+their single handoff. Link technical evidence from the capability record instead
+of copying the investigation into the queue.
+
+Report decisions about Exfol syntax, semantics and pragmatics: what programs can
+express, how they express it, and recommended idioms. Include resolved issues
+when they change these contracts. Purely internal architecture, implementation,
+coverage and build issues stay in capability records unless the user asks or
+there is a language-facing consequence. Each queue entry states evidence,
+options/decision, rationale, impact and implementation/user-review status.
+
+Keep maintenance burden in the reviewer remit. At milestone handoffs, separately
+summarize the largest agent work costs, their evidence and a proportionate remedy.
+Use observed retries, duplicated investigation, build time or review findings;
+do not invent token counts or imply measured profiling where only qualitative
+observations exist. Update the current work-cost profile in place rather than
+sending routine internal decisions to the user-review queue.
+
+Raise decisions needing a new user choice outside the authorized scope before
+dependent implementation. In particular, do not silently change accepted language
+semantics or weaken an invariant to bypass a blocker. Continue independent work.
+Routine implementation choices can proceed and be reported afterward; this
+reporting policy is not an additional approval gate.
+
+At a milestone, material change of direction or final task report, proactively
+summarize newly encountered significant issues and decisions not yet reported.
+Use a short plain-language list and link the queue for detail; include resolved
+issues and distinguish proposed decisions from implemented ones. Urgent blockers
+are reported when found. Do not wait for the user to ask or resend unchanged
+entries every turn. A compact report may group related entries without losing
+unreported decisions.
+
+Track reporting separately from review: reported does not mean reviewed or
+approved, and silence is not approval. Mark user review only from explicit
+feedback. Update entries in place as facts change. Once reviewed and reflected
+in canonical documentation, remove closed entries from the queue; Git retains
+history. This queue is for human review, not another chronological work log.
 
 ## Review examples
 

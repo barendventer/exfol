@@ -20,6 +20,7 @@ import qualified Exfol.Next.Probe as NextProbe
 import qualified Foreign.C.Types as C
 import qualified Foreign.Marshal.Array as Array
 import Foreign.Ptr (Ptr)
+import qualified Text.Read as Read
 import qualified System.Environment as Environment
 import qualified System.IO as IO
 
@@ -45,13 +46,11 @@ main = do
   IO.hSetEncoding IO.stdout IO.utf8
   args <- Environment.getArgs
   case args of
-    "next-probe":query:dependencyArguments ->
-      if null dependencyArguments then do
-        source <- readFile "/program.exfol"
-        result <- NextProbe.probeWith fresh "playground.exfol" source query
-        putStrLn (NextProbe.renderJSON result)
-      else putStrLn (NextProbe.renderJSON (NextProbe.InputError
-        "Legacy module artifacts cannot be used by the next-version probe."))
+    "next-probe-limit":count:query:dependencyArguments -> case Read.readMaybe count of
+      Just limit | limit >= 0 && limit <= 2000000000 -> runNextProbe (NextProbe.defaultOptions { NextProbe.reductionLimit = limit }) query dependencyArguments
+      _ -> putStrLn (NextProbe.renderReportJSON (NextProbe.Report
+        (NextProbe.InputError "invalid reduction limit") [] False (Just NextProbe.InvalidInput) NextProbe.defaultOptions Nothing))
+    "next-probe":query:dependencyArguments -> runNextProbe NextProbe.defaultOptions query dependencyArguments
     mode:query:dependencyArguments -> do
       source <- readFile "/program.exfol"
       case Parser.parseProgram "playground.exfol" source of
@@ -74,6 +73,15 @@ main = do
                     Left problem -> emitError (Evaluator.renderError problem)
                     Right (outcome, _) -> emitOutcome outcome
     _ -> emitError "Expected inspect/check mode and a query, or next-probe and a query"
+
+runNextProbe :: NextProbe.Options -> String -> [String] -> IO ()
+runNextProbe options query dependencies =
+  if null dependencies then do
+    source <- readFile "/program.exfol"
+    result <- NextProbe.probeReportWith fresh options "playground.exfol" source query
+    putStrLn (NextProbe.renderReportJSON result)
+  else putStrLn (NextProbe.renderReportJSON (NextProbe.Report (NextProbe.InputError
+    "Legacy module artifacts cannot be used by the next-version probe.") [] False (Just NextProbe.InvalidInput) NextProbe.defaultOptions Nothing))
 
 -- Artifacts are passed in the per-request WASI filesystem. Dependency source is
 -- never evaluated. The host controls these paths, not Exfol import declarations.

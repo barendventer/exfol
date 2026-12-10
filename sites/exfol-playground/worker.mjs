@@ -6,5 +6,5 @@ const compiled = fetch('./exfol.wasm').then(async response => {
 compiled.then(() => postMessage({ready: true})).catch(error => postMessage({fatal: error.message}));
 onmessage = async ({data}) => {
   try { postMessage({id: data.id, result: execute(await compiled, data)}); }
-  catch (error) { postMessage({id: data.id, error: error.message}); }
+  catch (error) { postMessage({id: data.id, error: error.message, errorCode: error.code || 'host_implementation_error'}); }
 };

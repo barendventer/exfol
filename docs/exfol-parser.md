@@ -91,7 +91,7 @@ The parser validates escape syntax/scalar ranges but does not hide literal
 interpretation inside a host conversion routine.
 
 The implemented grammar covers the family expression/declaration forms, including
-right-associated arrows, left-associated application, precipitation adjacency,
+right-associated arrows, left-associated application and constraint chains, precipitation adjacency,
 tuple/complete-product distinctions, comments, qualified names, reserved words,
 modules, generative imports, annotations, quotation and escapes. Whitespace
 recognition currently uses the explicit ASCII table in the program. Additional

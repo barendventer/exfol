@@ -1,0 +1,7 @@
+Case=module PreludeCase{
+ P=import Standard.Prelude;
+ seed=8;
+ f=?x=>(x,x);
+ subject=P.then(f,{(3,4)=>9});
+};
+main=IO.write(Data.source({Case.subject}))(IO.done);

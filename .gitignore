@@ -15,3 +15,7 @@
 
 # Separately compiled prototype module interfaces
 *.exfolm
+
+# Local Flatpak staging, repository and bundle
+/.flatpak/
+/desktop/__pycache__/

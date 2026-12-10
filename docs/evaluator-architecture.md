@@ -76,3 +76,61 @@ shared logical captures, nonrecursive supporting bindings and their termination 
 The environment tracks issued tags separately from source-owned tags. Restored
 nominal identities and generative dependency allocations reserve identities but
 do not become local declarations; sealing records only source ownership.
+
+## Next evaluator boundaries
+
+`Exfol.Next.Feedback` is the evaluator-independent contract for resource options,
+diagnostic reasons and diagnostic/failure records. Tooling imports these types
+without reading or depending on Work, Environment, Value or evaluator state.
+`Exfol.Next.Evaluation` reexports the existing names for compatibility. This is a
+declaration extraction, not a change to solving or checkpoint semantics.
+
+Keep further extractions small and behavior-preserving. Separate stable public
+contracts first; then identify a private shared representation boundary for the
+mutually recursive Value/Work/Environment/state cluster before moving algorithms.
+Matching/context solving, inspection/resumption and source reconstruction are
+future candidates after that dependency seam is stable. Do not force an import
+cycle, duplicate state or combine extraction with unfinished solver behavior.
+Require focused regressions and independent actual-diff review for each slice.
+
+## Shared checkpoint support (planned)
+
+Solver resumption and I/O transaction savepoints motivate a small Haskell-side
+checkpoint library. Share immutable snapshot and branch-management machinery,
+not a universal restore of all runtime state. Existing Next saved `Work` and I/O
+immutable transaction overlays are separate implementations; a shared library
+and running I/O checkpoint format are not implemented.
+
+Distinguish three operations: pause/resume the same computation; fork and discard
+speculative branch-local state; and instantiate a sealed context with refreshed
+logical variables. Resuming preserves identities, while import instantiation
+refreshes logical identities together. They must not be interchangeable.
+
+A checkpoint must include the continuation and the correlated semantic context
+it needs. Each consumer explicitly identifies rollbackable state and retained
+state: branch-local substitutions or buffered writes may roll back, while issued
+nominal identities, allocation/observation records and committed external effects
+must not be naively rewound. Branch rollback restores another context; it does
+not broaden variables within a surviving refinement context. Reusing a checkpoint
+must not replay completed allocations or external interactions. General live I/O
+checkpoints may require driver-owned handles and are not automatically portable
+Exfol values; distinguish these from serializable symbolic effect descriptions.
+
+Before extracting a common API, specify the state partitions for each consumer
+and test resume equivalence, nested savepoints, sibling isolation, retained
+correlations, no replay and commit boundaries. Prefer explicit component policies
+over copying an entire mutable evaluator state. A cooperative stop may return a
+checkpoint; hard process termination cannot guarantee one.
+
+The core evaluator is the authority for the context supplied to a specialized
+evaluator. Each invocation receives a root context: its rollback floor. The
+specialized evaluator may refine that context and create nested speculative
+checkpoints, but may not restore a context preceding the root, erase root
+constraints, or change root-established identities and correlations. Discarding
+a child branch restores its ancestor within this invocation; it does not undo
+the caller's established knowledge. Nested delegation receives its own root at
+the point of delegation and obeys the same rule. The checkpoint API should make
+out-of-root restoration unavailable, rather than relying only on convention.
+This root is an authority boundary, not necessarily a module sealing boundary.
+Driver-owned effect commitment and retained observation records still obey their
+separate no-replay policies; a logical checkpoint cannot undo an external effect.

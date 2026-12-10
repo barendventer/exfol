@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Exfol
+Comment=Explore Exfol programs and relational results
+Exec=exfol-desktop
+Icon=org.exfol.Editor
+Terminal=false
+Categories=Development;IDE;
+Keywords=Exfol;relations;REPL;
+StartupNotify=true

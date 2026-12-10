@@ -52,6 +52,31 @@ Unknown names and invalid handler arguments produce diagnostics. They do not
 change the annotated expression. A test runner reports unrecognized checks as
 unexecuted rather than silently counting them as successes.
 
+## Property checks and intentional overlap
+
+Clouds retain set semantics and may represent many-to-many relations. Neither
+an annotation nor repeated export declarations silently selects a winning
+association. Programmer-directed selection belongs to explicit expressions and
+constraints. Repeated equal members are idempotent; distinct outputs at the same
+key remain distinct alternatives.
+
+Functionality, injectivity and assertion obligations belong to diagnostic
+annotation handlers. A handler can report a violated property as an error under
+the selected checking policy; an unresolved or unexecuted check must remain
+distinguished from a passed check. It must not repair the relation by dropping
+outputs or imposing first-match behavior. Strategy hints apply to the explicitly
+annotated target and must preserve its meaning; checking metadata is not a new
+constraint on logical variables. The spellings and handlers for functionality
+and injectivity are not implemented or fixed by this document.
+
+Namespace/module export collisions are warned about by default. An annotation
+may acknowledge intentional overlap on the relevant declaration, spread or
+explicitly annotated block. Acknowledgement suppresses the applicable warning;
+it does not hide an export, add a lexical binder, override a prior association,
+or certify functionality. The handler name remains to be chosen; it should
+describe intentional overlap rather than suggest privacy or an auxiliary value.
+This diagnostic policy does not make cloud accumulation order-dependent.
+
 ## Bootstrap checking protocol
 
 | Annotation | Requirement |
@@ -85,6 +110,7 @@ The next frontend parses and reconstructs annotations. `Exfol.Next.Check` suppli
 the pure check protocol with an injected observer and choice-member operation;
 it does not interpret syntax as evaluated values. Tests exercise that protocol
 with small supplied observations, separately from parsing the annotated examples.
-The next evaluator does not exist yet, so the example assertions are executable
-expectations for that future integration, not semantic checks currently run by
-`exfol-next parse`. Hint and debug handlers likewise remain future tooling work.
+The Next evaluator and pure probe exist, but do not invoke the annotation check
+handlers. Example assertions are expectations for that integration, not checks
+currently run by `exfol-next parse` or the probe. Functionality, injectivity,
+overlap-warning acknowledgement, hint and debug handlers remain future work.

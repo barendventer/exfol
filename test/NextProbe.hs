@@ -35,16 +35,40 @@ main = hspec $ do
     it "encodes controls with JSON escapes" $
       Probe.renderJSON (Probe.Refused "a\n\t\"\\") `shouldBe`
         "{\"protocol\":\"exfol.probe\",\"version\":1,\"annotations\":\"unexecuted\",\"status\":\"refused\",\"message\":\"a\\u000a\\u0009\\\"\\\\\"}"
+  describe "canonical literal core relation equality" $ do
+    mapM_ (\(title, definitions, expected) -> it title $ do
+      let source = definitions ++ "registry={f=>7};same=(?witness,witness)=>7;"
+      Probe.probe "literal-key" source "registry(g)" `shouldBe` expected
+      Probe.probe "literal-equation" source "same(f,g)" `shouldBe` expected
+      mapM_ (\(target, other) -> do
+        reconstructed <- reusable (Probe.probe "literal-reconstruction" source target)
+        let restored = source ++ "restored=" ++ reconstructed ++ ";"
+        Probe.probe "literal-restored-key" restored ("({restored=>7})(" ++ other ++ ")") `shouldBe` expected
+        again <- reusable (Probe.probe "literal-restored" restored "restored")
+        again `shouldBe` reconstructed) [("f","g"),("g","f")]) literalCases
+    it "retains callable captures from differently refined worlds" $ do
+      let source = "c=free;required=({3=>{};4=>{}})(c);f=?x=>c;"
+      mapM_ (\value -> Probe.probe "literal-captured-worlds" source
+        ("f(0):({" ++ value ++ "=>{}})(c)")
+        `shouldBe` Probe.Success [Probe.Reusable value]) ["3", "4"]
+    it "keeps an independent captured branch after an importer refutes its sibling" $
+      Probe.probe "literal-independent-refinement"
+        "T=module Template{c=free;d=free;left=({3=>{}})(c);right=({3=>{}})(d);f={?x=>c;?y=>d};};App=module Application{A=import T;conflict=({4=>{}})(A.c);};"
+        "App.A.f(0)" `shouldBe` Probe.Success [Probe.Reusable "3"]
+    it "does not prove an unresolved captured member absent" $
+      Probe.probe "literal-pending-key"
+        "k=free;M={k=>3};f=?x=>M.foo;g=?y=>...{};" "({f=>7})(g)"
+        `shouldSatisfy` refused
   describe "probe process protocol" $ do
     it "prints only versioned JSON and succeeds for an empty value" $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next" ["probe", "test/next-probe/scope.exfol", "emptyValue"] ""
       code `shouldBe` Exit.ExitSuccess
-      out `shouldBe` Probe.renderJSON (Probe.Success [Probe.Reusable "{}"]) ++ "\n"
+      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "{}"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
       err `shouldBe` ""
-    it "uses nonzero exit for refusal, preserving JSON stdout" $ do
+    it "uses nonzero exit for an invalid query, preserving JSON stdout" $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next" ["probe", "test/next-probe/scope.exfol", "unknown"] ""
       code `shouldBe` Exit.ExitFailure 1
-      out `shouldBe` Probe.renderJSON (Probe.Refused "unresolved name: unknown") ++ "\n"
+      out `shouldSatisfy` List.isInfixOf "\"status\":\"input_error\""
       err `shouldBe` ""
     it "returns parse errors as JSON with a nonzero exit" $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next" ["probe", "test/next-probe/scope.exfol", "("] ""
@@ -55,6 +79,47 @@ main = hspec $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next" ["probe", "test/next-probe/absent.exfol", "{}"] ""
       code `shouldBe` Exit.ExitFailure 1
       out `shouldSatisfy` List.isInfixOf "\"status\":\"input_error\""
+      err `shouldBe` ""
+    it "allocates module tags while retaining the whole source context" $ do
+      (code, out, err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe", "test/next-probe/nominal-context.exfol", "({Tags.first => 7})(alias)"] ""
+      code `shouldBe` Exit.ExitSuccess
+      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "7"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      err `shouldBe` ""
+    it "keeps distinct fresh module tags unequal during a probe" $ do
+      (code, out, err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe", "test/next-probe/nominal-context.exfol", "({Tags.first => 7})(Tags.second)"] ""
+      code `shouldBe` Exit.ExitSuccess
+      out `shouldBe` Probe.renderReportJSON (Probe.Report Probe.NoOutputs [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      err `shouldBe` ""
+    it "supplies fresh identity capability to query expressions too" $ do
+      (code, out, err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe", "test/next-probe/scope.exfol", "(?tag => 7)(new)"] ""
+      code `shouldBe` Exit.ExitSuccess
+      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "7"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      err `shouldBe` ""
+  describe "structured observation" $ do
+    it "does not change saved meaning when diagnostics are disabled" $ do
+      let enabled = Probe.probeReport Probe.defaultOptions "diag" "f=free;" "f(3)"
+          disabled = Probe.probeReport (Probe.defaultOptions { Probe.diagnosticLimit = 0 }) "diag" "f=free;" "f(3)"
+      Probe.reportResult disabled `shouldBe` Probe.reportResult enabled
+      length (Probe.reportDiagnostics enabled) `shouldSatisfy` (> 0)
+      Probe.reportDiagnostics disabled `shouldSatisfy` null
+    it "reports cooperative budget exhaustion without proving absence" $ do
+      let report = Probe.probeReport (Probe.defaultOptions { Probe.reductionLimit = 0 }) "budget" "" "{}"
+      Probe.reportResult report `shouldSatisfy` stopped
+      Probe.renderReportJSON report `shouldSatisfy` List.isInfixOf "budget"
+    it "rejects negative command-line limits through JSON" $ do
+      (code,out,err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe","--limit","-1","test/next-probe/scope.exfol","emptyValue"] ""
+      code `shouldBe` Exit.ExitFailure 1
+      out `shouldSatisfy` List.isInfixOf "\"status\":\"input_error\""
+      err `shouldBe` ""
+    it "accepts a reduction limit through the process boundary" $ do
+      (code,out,err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe","--limit","0","test/next-probe/scope.exfol","emptyValue"] ""
+      code `shouldBe` Exit.ExitSuccess
+      out `shouldSatisfy` List.isInfixOf "budget"
       err `shouldBe` ""
   describe "query-local logical variables" $ do
     it "returns the selected query variable without retaining an irrelevant argument" $ do
@@ -133,8 +198,10 @@ main = hspec $ do
         ["probe","examples/next/ported/partial-evaluation.exfol","cond(false, ?x, ?y)"] ""
       code `shouldBe` Exit.ExitSuccess
       err `shouldBe` ""
-      out `shouldBe` Probe.renderJSON (Probe.Constrained [Probe.Reusable "((?free0 => free0) free)"]) ++ "\n"
+      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Constrained [Probe.Reusable "((?free0 => free0) free)"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
   where
+    stopped (Probe.Stopped _ _) = True
+    stopped _ = False
     refused (Probe.Refused _) = True
     refused _ = False
     unavailable (Probe.Success [Probe.Unavailable _]) = True
@@ -148,3 +215,76 @@ reusable :: Probe.Result -> IO String
 reusable (Probe.Success [Probe.Reusable source]) = pure source
 reusable (Probe.Constrained [Probe.Reusable source]) = pure source
 reusable result = fail ("required reusable identity source; got " ++ show result)
+
+-- Equality is structural: these fixtures never execute the compared rule bodies.
+-- Every case also tests key reconstruction in the original extraction scope.
+literalCases :: [(String, String, Probe.Result)]
+literalCases =
+  [ yes "renames association-local parameters" "f=?x=>x;g=?y=>y;"
+  , yes "ignores association order and duplicate alpha-renamed rules"
+      "f={?x=>x;1=>2};g={1=>2;?y=>y;?z=>z};"
+  , yes "matches unordered input rows without changing tuple positions"
+      "f=(?x,?y)=>(x,y);g=({1=>?b;0=>?a})=>(a,b);"
+  , yes "preserves canonical index ordering beyond nine ordered binders" manyParameters
+  , yes "preserves complete-product sharing across reconstruction"
+      "f=?x=>[x,x];g=?y=>[y,y];"
+  , yes "matches unordered variable clouds using the whole association"
+      "f={?x;?y}=>(x,y);g={?b;?a}=>(a,b);"
+  , yes "keeps association-local scopes independent"
+      "f={?x=>(x,1);?x=>(x,2)};g={?b=>(b,2);?a=>(a,1)};"
+  , yes "compares equal captures rather than their lexical names"
+      "a=3;f=?x=>(x,a);b=3;g=?y=>(y,b);"
+  , yes "preserves multivalued captured alternatives through reconstruction"
+      "choices=...{1;2};f=?x=>choices;g=?y=>...{1;2};"
+  , yes "ignores unrelated captured environment bindings"
+      "f=?x=>x;unrelated=99;g=?x=>x;"
+  , yes "compares a closed capture with its inline value"
+      "a=3;f=?x=>(x,a);g=?y=>(y,3);"
+  , yes "compares a captured closed callable with the equivalent nested callable"
+      "identity=?x=>x;f=?outer=>identity;g=?outer=>(?inner=>inner);"
+  , yes "rebases all scopes of a captured curried callable"
+      "chooseFirst=?a=>(?b=>a);f=?unused=>chooseFirst;g=?ignored=>(?x=>(?y=>x));"
+  , no "preserves sharing when rebasing a captured curried callable"
+      "chooseFirst=?a=>(?b=>a);f=?unused=>chooseFirst;g=?ignored=>(?x=>(?y=>y));"
+  , yes "renames nested binders while preserving enclosing captures"
+      "f=?x=>(?y=>(x,y));g=?a=>(?b=>(a,b));"
+  , yes "compares a called closure with an inline captured value"
+      "make=?x=>(?y=>x);f=make(3);g=?z=>3;"
+  , no "keeps binders in association input patterns in the outer scope"
+      "f=((?x=>x),(?y=>y))=>(x,y);g=((?a=>a),(?b=>b))=>(b,a);"
+  , yes "distinguishes nested shadowing from an enclosing reference"
+      "f=?x=>(?x=>x);g=?a=>(?b=>b);"
+  , yes "renames parameters used by returned module declarations"
+      "f=?x=>module M{value=x;};g=?y=>module M{value=y;};"
+  , yes "ignores diagnostic names of returned module bodies"
+      "f=?x=>module Left{value=x;};g=?y=>module Right{value=y;};"
+  , yes "keeps module-local bindings distinct from enclosing parameters"
+      "f=?x=>module M{x=3;value=x;};g=?y=>module M{x=3;value=x;};"
+  , yes "preserves namespace references in returned modules"
+      "f=?x=>module M{namespace N{value=x;}out=N.value;};g=?y=>module M{namespace N{value=y;}out=N.value;};"
+  , no "preserves module sequential shadowing"
+      "f=?x=>module M{x=3;value=x;};g=?y=>module M{x=3;value=y;};"
+  , no "distinguishes shared from independent input parameters"
+      "f=(?x,x)=>x;g=(?a,?b)=>a;"
+  , no "preserves tuple output positions"
+      "f=(?x,?y)=>(x,y);g=(?a,?b)=>(b,a);"
+  , no "preserves different captured values"
+      "a=3;f=?x=>(x,a);b=4;g=?y=>(y,b);"
+  , no "preserves an enclosing capture versus an inner parameter"
+      "f=?x=>(?y=>x);g=?a=>(?b=>b);"
+  , no "does not remove behaviorally redundant associations"
+      "f=?x=>x;g={?y=>y;3=>3};"
+  , no "does not evaluate symbolic applications to compare them"
+      "h=?z=>z;f=?x=>h(x);g=?y=>y;"
+  , no "distinguishes different association sets"
+      "f={?x=>x;1=>2};g={?y=>y;1=>3};"
+  ]
+  where
+    manyParameters =
+      let indices = [0..11 :: Int]
+          tuple prefix = "(" ++ List.intercalate "," [prefix ++ show index | index <- indices] ++ ")"
+          reversedRows = "{" ++ List.intercalate ";"
+            [show index ++ "=>?b" ++ show index | index <- reverse indices] ++ "}"
+      in "f=" ++ tuple "?a" ++ "=>" ++ tuple "a" ++ ";g=" ++ reversedRows ++ "=>" ++ tuple "b" ++ ";"
+    yes title source = (title, source, Probe.Success [Probe.Reusable "7"])
+    no title source = (title, source, Probe.NoOutputs)

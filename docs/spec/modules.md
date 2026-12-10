@@ -55,8 +55,11 @@ semantics. Overlaying a replacement export does not rebind captures in other
 exports. Ordinary local references therefore require neither open recursion nor
 `this`.
 
-Qualified access identifies an export of an instance by its member key. The
-concrete representation of member keys remains open.
+Qualified access identifies an export by its ordinary string member key.
+`M.run` looks up `"run"` in `M`; it does not use a fresh symbol associated with
+the declaration. Binding names, export keys and fresh nominal values are distinct
+concepts. Independent modules can therefore implement the same string-keyed
+interface without sharing nominal export-key declarations.
 
 Every namespace binding is exported. Applying an explicit interface selector
 establishes the supported selected interface at the sealing boundary. A plain
@@ -185,6 +188,11 @@ correlations, rather than create independent instances for each contract.
 
 Open recursion and a dynamically rebound `this` are not required for this module
 model. No evaluation meaning for `this` is added by this draft.
+Any future experimental self-dispatch execution belongs to a separately selected
+specialized evaluator over symbolic requests, not implicit core module lookup.
+Interleaving that evaluator with induction cannot bypass mandatory termination,
+finite representation or monotone refinement. See
+[the open-recursion boundary](../open-questions.md#open-recursion-and-the-mandatory-termination-boundary).
 
 A future alternative is a module-valued logical variable constrained by several
 components until enough of its interface is inferred for use or instantiation.

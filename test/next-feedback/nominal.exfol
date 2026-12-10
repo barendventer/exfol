@@ -1,0 +1,5 @@
+# Allocation precedes unfinished work. A checkpoint must preserve the allocated
+# tag rather than reconstructing this declaration as a second call to new.
+tag = new;
+pending = free;
+answer = (tag, pending(tag));

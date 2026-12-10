@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Build a relocatable local Flatpak from the pinned native developer build.
+set -euo pipefail
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+action="${1:-install}"
+case "$action" in
+  build|install) ;;
+  -h|--help|help)
+    printf 'Usage: ./scripts/flatpak [build|install]\nDefault: build and install/update for the current user.\n'; exit 0 ;;
+  *) printf 'Unknown action: %s\n' "$action" >&2; exit 2 ;;
+esac
+if [[ $(uname -s) != Linux ]]; then printf 'Flatpak requires Linux.\n' >&2; exit 2; fi
+command -v nix >/dev/null || { printf 'Nix is required; see docs/development.md.\n' >&2; exit 127; }
+command -v flatpak >/dev/null || { printf 'Install Flatpak on the desktop host first.\n' >&2; exit 127; }
+# On container-based desktops this may be a host forwarding command; probe it
+# explicitly rather than treating a silent nonfunctional wrapper as success.
+version="$(flatpak --version)"
+[[ "$version" == Flatpak\ * ]] || { printf 'Cannot contact host Flatpak.\n' >&2; exit 1; }
+id=org.exfol.Editor
+runtime=51
+branch=local
+output="$root/.flatpak"
+mkdir -p "$output"
+# Serialise local builds, preserving the existing repository for atomic updates.
+exec 9>"$output/build.lock"
+flock -n 9 || { printf 'Another Flatpak build is running.\n' >&2; exit 1; }
+# Install a missing base from an already configured user or system Flathub.
+if ! flatpak info "org.gnome.Platform//$runtime" >/dev/null 2>&1; then
+  flatpak install --user -y flathub "org.gnome.Platform//$runtime"
+fi
+nix develop "path:$root" --command cabal build exe:exfol-next -j1 --offline
+engine="$(nix develop "path:$root" --command cabal list-bin exe:exfol-next --offline)"
+build="$(mktemp -d "$output/build.XXXXXXXX")"
+trap 'rm -rf -- "$build"' EXIT
+# Use the Platform as both build base and runtime; compilation happened in Nix.
+flatpak build-init "$build" "$id" org.gnome.Platform org.gnome.Platform "$runtime"
+mkdir -p "$build/files/share/exfol/desktop" "$build/files/share/applications" \
+  "$build/files/share/icons/hicolor/128x128/apps" "$build/files/bin"
+nix shell "path:$root#flatpak-tools" --command python3 \
+  "$root/desktop/flatpak/stage-engine.py" "$engine" "$build/files"
+cp "$root/desktop/"*.py "$build/files/share/exfol/desktop/"
+cp -r "$root/desktop/language-specs" "$build/files/share/exfol/desktop/"
+cp -r "$root/library" "$build/files/share/exfol/library"
+install -m755 "$root/desktop/flatpak/exfol-desktop" "$build/files/bin/exfol-desktop"
+cp "$root/desktop/flatpak/$id.desktop" "$build/files/share/applications/"
+nix shell "path:$root#flatpak-tools" --command rsvg-convert -w 128 -h 128 \
+  -o "$build/files/share/icons/hicolor/128x128/apps/$id.png" "$root/desktop/flatpak/$id.svg"
+flatpak build-finish --command=exfol-desktop --socket=wayland --socket=fallback-x11 \
+  --share=ipc --device=dri --filesystem=home "$build"
+# Test the actual sandbox payload before export; this invokes no external I/O.
+flatpak build --runtime "$build" /usr/bin/python3 -c \
+  'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1"); gi.require_version("GtkSource", "5"); from gi.repository import Gtk, Adw, GtkSource'
+printf 'x = 5;\n' > "$build/files/share/exfol/smoke.exfol"
+flatpak build --runtime --env=exfol_datadir=/app/share/exfol "$build" /app/bin/exfol-next \
+  probe /app/share/exfol/smoke.exfol x +RTS -M256m -RTS > "$output/probe.json"
+nix shell "path:$root#flatpak-tools" --command python3 -c \
+  'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"] == "success", r' "$output/probe.json"
+cp "$root/desktop/flatpak/smoke-io.exfol" "$build/files/share/exfol/smoke-io.exfol"
+printf 'Flatpak I/O smoke\n' > "$output/io.expected"
+flatpak build --runtime --env=exfol_datadir=/app/share/exfol "$build" /app/bin/exfol-next \
+  run --standard-io /app/share/exfol/smoke-io.exfol +RTS -M256m -RTS \
+  < "$output/io.expected" > "$output/io.actual"
+cmp "$output/io.expected" "$output/io.actual"
+flatpak build-export "$output/repo" "$build" "$branch"
+flatpak build-bundle "$output/repo" "$output/$id.flatpak" "$id" "$branch"
+if [[ "$action" == install ]]; then
+  # A local unsigned repo, not a public distribution remote.
+  repo_uri="$(nix shell "path:$root#flatpak-tools" --command python3 -c \
+    'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$output/repo")"
+  flatpak remote-add --user --if-not-exists --no-gpg-verify exfol-local "$repo_uri"
+  flatpak remote-modify --user --url="$repo_uri" exfol-local
+  if flatpak info --user "$id//$branch" >/dev/null 2>&1; then
+    origin="$(flatpak info --user --show-origin "$id//$branch")"
+    [[ "$origin" == exfol-local ]] || { printf 'Installed app uses another origin: %s\n' "$origin" >&2; exit 1; }
+    flatpak update --user -y "$id//$branch"
+  else
+    flatpak install --user -y exfol-local "$id//$branch"
+  fi
+  printf '\nInstalled/updated Exfol. Launch it from GNOME Applications or:\n  flatpak run %s\n' "$id"
+else
+  printf '\nBundle: %s/%s.flatpak\n' "$output" "$id"
+fi

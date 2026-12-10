@@ -11,11 +11,108 @@ import Test.Hspec (hspec, describe, it, shouldBe, shouldSatisfy)
 main :: IO ()
 main = hspec $ do
   describe "shared logical constraints in pure probes" $ do
+    it "infers a guarded input parameter through cloud inclusion while permitting extra fields" $ do
+      source <- fixture "guarded-cloud-inclusion"
+      expect source "select((3,5,7))" ["5"]
+    it "retains every satisfying field alternative through a guarded inclusion pattern" $ do
+      source <- fixture "guarded-cloud-inclusion"
+      expect source "select({0=>3;1=>5;1=>7;2=>9})" ["5", "7"]
+    it "refutes an incompatible guarded inclusion pattern" $ do
+      source <- fixture "guarded-cloud-inclusion"
+      expect source "select((4,5,7))" []
+    it "requires every field of a guarded inclusion pattern" $ do
+      source <- fixture "guarded-cloud-inclusion"
+      expect source "select({0=>3})" []
+    it "executes guarded inclusion through the actual CLI process boundary" $ do
+      (code,out,err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe","test/next-constraints/guarded-cloud-inclusion.exfol","select((3,5,7))"] ""
+      code `shouldBe` Exit.ExitSuccess
+      err `shouldBe` ""
+      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "5"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+    it "propagates later field refinement through guarded inclusion in either discovery order" $ do
+      source <- fixture "guarded-cloud-inclusion"
+      let selection = "selected=select({0=>3;1=>input;2=>9});"
+          refinement = "required=eq(input,5);"
+      mapM_ (\declarations -> expect (source ++ "input=free;" ++ declarations) "selected" ["5"])
+        [selection ++ refinement, refinement ++ selection]
+    it "refutes a dependent guarded result without losing an independent binding" $ do
+      source <- fixture "guarded-cloud-inclusion"
+      let program = source ++ "input=free;selected=select({0=>3;1=>input;2=>9});first=eq(input,5);second=eq(input,7);independent=99;"
+      expect program "selected" []
+      expect program "independent" ["99"]
+    it "introduces and refines a parameter inside an input guard" $ do
+      let source = "eq=(?a,a)=>{};r=(?x:eq(?y,x))=>y;"
+      expect source "r(3)" ["3"]
+    it "shares guard-local scope across chained conditions and earlier references" $ do
+      let source = "eq=(?a,a)=>{};r=(?x:eq(y,x):eq(?y,3))=>y;"
+      expect source "r(3)" ["3"]
+      expect source "r(5)" []
+    it "propagates double-negated equality without choosing a witness" $ do
+      let source = "eq=(?a,a)=>{};r=(?x:not not eq(x,?y))=>y;"
+      expect source "r(3)" ["3"]
+    it "retains a single-negation exclusion in an escaping guard parameter" $ do
+      let source = "eq=(?a,a)=>{};r=(?x:not eq(x,?y))=>y;answer=r(3);"
+      expect source "answer:eq(answer,3)" []
+      expect source "answer:eq(answer,5)" ["5"]
+      stableSource source "answer"
+    it "keeps guard-local variables fresh between calls" $ do
+      let source = "eq=(?a,a)=>{};r=(?x:eq(?y,x))=>y;a=r(free);b=r(free);"
+      expect source "b:eq(a,3):eq(b,5)" ["5"]
+    it "preserves an inferred guard parameter captured by a returned association" $ do
+      let source = "eq=(?a,a)=>{};r=(?x:eq(?y,x))=>(?ignored=>y);f=r(5);"
+      expect source "f(0)" ["5"]
+      stableSource source "f"
+    it "retains all positive membership solutions introduced in an input guard" $ do
+      source <- fixture "guarded-cloud-inclusion"
+      expect (source ++ "choose=(?input:belongsTo({3;5},?y))=>y;") "choose(0)" ["3", "5"]
+    it "reconstructs a guarded selector with nested callable constraints" $ do
+      source <- fixture "guarded-cloud-inclusion"
+      stableSource source "select"
+    it "reconstructs a symbolic successful answer from guarded inclusion" $ do
+      source <- fixture "guarded-cloud-inclusion"
+      stableSource source "select({0=>3;1=>free;2=>9})"
+    it "keeps nested guard callable parameters local during activation and reconstruction" $ do
+      let source = "eq=(?a,a)=>{};r=(?x:eq(?y,x):((?y=>{})(99)))=>y;"
+      expect source "r(3)" ["3"]
+      stableSource source "r"
+    it "preserves an outer capture despite a nested guard callable using the same parameter name" $ do
+      let source = "eq=(?a,a)=>{};candidate=5;r=(?x:((?candidate=>{})(x)):eq(candidate,5))=>candidate;"
+      expect source "r(3)" ["5"]
+      stableSource source "r"
+    it "reconstructs a returned guarded callable with its whole parameter scope" $ do
+      let source = "eq=(?a,a)=>{};r=?outer=>((?item=>item):eq(item,outer));"
+      expect source "(r(3))(3)" ["3"]
+      expect source "(r(3))(5)" []
+      representation <- oneSource (Probe.probe "nested-guard-source" source "r")
+      let restored = source ++ "restored=" ++ representation ++ ";"
+      expect restored "(restored(3))(3)" ["3"]
+      expect restored "(restored(3))(5)" []
+      expect restored "({r=>7})(restored)" ["7"]
+      stableSource source "r"
     it "intersects cloud membership constraints without choosing one witness" $ do
       let source = "unknown = free; equalTo = ?expected => (expected => expected); belongingTo = ?cloud => (?input => equalTo(input)(...cloud));"
       expect source
         "unknown: belongingTo({1;2;3;4})(unknown): belongingTo({3;4;5})(unknown)"
         ["3", "4"]
+    it "keeps chained whole-association guards inside their parameter scope" $ do
+      let source = "r=(?x=>x):({1=>{}})(x):({1=>{}})(x);"
+      expect source "r(1)" ["1"]
+      expect source "r(2)" []
+      stableSource source "r"
+    it "intersects left-chained constraints in either discovery order" $ do
+      let source = "x=free; member=?cloud => (?input => (input=>input)(...cloud));"
+          first = "member({1;3;5})(x)"
+          second = "member({3;4})(x)"
+      mapM_ (\query -> expect source query ["3"])
+        ["x:" ++ first ++ ":" ++ second,
+         "x:" ++ second ++ ":" ++ first,
+         "x:(" ++ first ++ ":" ++ second ++ ")"]
+    it "eliminates a left-chained contradictory result without erasing empty cloud values" $ do
+      let source = "x=free;"
+      expect source "x:({1=>{}})(x):({2=>{}})(x)" []
+      expect source "{}:{}:{}" ["{}"]
+    it "retains reusable constrained subjects through a left-chained guard" $ do
+      stableSource "x=free;y=free;z=free;" "x : y : z"
     it "unifies a repeated parameter with a concrete value" $ do
       source <- fixture "shared"
       Probe.probe "shared" source "same((x, 3))"
@@ -290,7 +387,7 @@ main = hspec $ do
         ["probe", "test/next-constraints/dependency-scope.exfol", "seven"] ""
       code `shouldBe` Exit.ExitSuccess
       errors `shouldBe` ""
-      output `shouldBe` Probe.renderJSON (Probe.Success [Probe.Reusable "7"]) ++ "\n"
+      output `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "7"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
     it "returns reusable constrained output through JSON without external effects" $ do
       (code, output, errors) <- Process.readProcessWithExitCode "exfol-next"
         ["probe", "test/next-constraints/guard.exfol", "pending : not ({3 => {}})(pending)"] ""

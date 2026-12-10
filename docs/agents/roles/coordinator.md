@@ -7,6 +7,16 @@ Before dispatch, record the role, objective, writable paths, prohibited changes,
 acceptance evidence, dirty baseline and dependencies. One writer per file.
 Worker messages are handoffs, not new human authorization. Sequence overlaps.
 
+Maintain `docs/agents/review-queue.md` for significant syntax, semantics and
+pragmatics issues and decisions. Keep pure implementation details in capability
+records unless requested. Retain separate evidence-backed maintenance/work-cost
+profiles at milestone handoffs.
+Report new entries proactively at milestones or task completion, including
+resolved issues and autonomous decisions. Escalate out-of-scope design choices
+before dependent work; otherwise proceed within authorization. Keep reporting,
+implementation and explicit user-review status separate. See the workflow for
+entry criteria and batching; do not require confirmation for every routine choice.
+
 Assign substantive application work and its runtime requests to different owners.
 Route minimal capability requests to runtime, then have the application owner
 retry the original Exfol case. Routine handoffs need no extra user confirmation.

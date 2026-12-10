@@ -13,6 +13,56 @@ import Test.Hspec (hspec, describe, it, shouldBe, shouldSatisfy)
 
 main :: IO ()
 main = hspec $ do
+  describe "guard existence with unfinished alternatives" $ do
+    mapM_ (\condition -> it ("uses a known witness in " ++ condition) $
+      Probe.probe "known-guard-witness" "f=free;" ("7:" ++ condition)
+        `shouldBe` Probe.Success [Probe.Reusable "7"])
+      ["...{9;f(1)}", "...{f(1);9}", "...{{};f(1)}"]
+    it "refutes a negative guard when a known witness already exists" $
+      Probe.probe "negative-known-witness" "f=free;" "7:not ...{9;f(1)}"
+        `shouldBe` Probe.NoOutputs
+    it "proves complete-product existence without completing field membership" $
+      Probe.probe "known-product-witness" "f=free;" "7:[...{9;f(1)},5]"
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+    it "does not invent a common product witness from incompatible field contexts" $ do
+      let result = Probe.probe "incompatible-product-witness" "x=free;f=free;"
+            "7:[({1=>9})(x),({2=>9})(x),...{5;f(1)}]"
+      -- This checks soundness, not completeness of joint absence proofs.
+      -- Retaining reusable unfinished work is allowed; returning 7 is not.
+      case result of
+        Probe.NoOutputs -> pure ()
+        Probe.Stopped (Probe.Reusable expression) _ -> stable expression
+        other -> fail ("incompatible fields cannot establish existence; got " ++ show other)
+    it "retains conditional witness worlds and unfinished alternatives in reusable source" $ do
+      let source = "M=module Conditional{x=free;f=free;" ++
+            "guarded=7:...{({3=>9})(x);f(1)};};"
+      representation <- stoppedSource (Probe.probe "conditional-guard-witness" source "M")
+      let restored = source ++ "Restored=" ++ representation ++ ";"
+      again <- stoppedSource (Probe.probe "conditional-guard-witness" restored "Restored")
+      again `shouldBe` representation
+      let refine input relation = "Restored.guarded:[({" ++ input ++ "=>{}})(Restored.x),({" ++
+            relation ++ "=>{}})(Restored.f)]"
+      Probe.probe "conditional-guard-witness" restored (refine "4" "{}")
+        `shouldBe` Probe.NoOutputs
+      Probe.probe "conditional-guard-witness" restored (refine "3" "{}")
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+      Probe.probe "conditional-guard-witness" restored (refine "4" "{1=>9}")
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+    it "keeps a conditional known witness from refuting every negative-guard world" $ do
+      let source = "M=module Conditional{x=free;f=free;" ++
+            "guarded=7:not ...{({3=>9})(x);f(1)};};"
+      representation <- stoppedSource (Probe.probe "conditional-negative-witness" source "M")
+      let restored = source ++ "Restored=" ++ representation ++ ";"
+          refine input relation = "Restored.guarded:[({" ++ input ++ "=>{}})(Restored.x),({" ++
+            relation ++ "=>{}})(Restored.f)]"
+      again <- stoppedSource (Probe.probe "conditional-negative-witness" restored "Restored")
+      again `shouldBe` representation
+      Probe.probe "conditional-negative-witness" restored (refine "4" "{}")
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+      Probe.probe "conditional-negative-witness" restored (refine "3" "{}")
+        `shouldBe` Probe.NoOutputs
+      Probe.probe "conditional-negative-witness" restored (refine "4" "{1=>9}")
+        `shouldBe` Probe.NoOutputs
   describe "reusable stopped lookup inspection" $ do
     it "retains an unresolved callable and a concrete evaluated argument" $ do
       source <- stoppedSource (Probe.probe "stopped" "f=free;" "f(5)")

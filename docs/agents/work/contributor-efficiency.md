@@ -1,0 +1,59 @@
+# Contributor efficiency
+
+Status: implemented; native/probe validation, WebAssembly compilation and
+independent static review pass.
+
+Owner: coordinator. Scope: workflow/assignment guidance, current-state records,
+and extraction of evaluator-independent feedback types. No solver semantics,
+new syntax, commit or publication. Independent boundary review remains required.
+
+## Delivered changes
+
+- Fresh workers without history by default; focused repository entry points and
+  file-based assignments instead of repeated transcripts.
+- One current record per capability, linked from `docs/agents/current.md`.
+- Single-slice acceptance/stop conditions, batched handoffs, incremental actual-diff
+  review, one validation owner and stable focused/integration checkpoints.
+- Confirmed design gaps stop dependent speculation without blocking independent
+  work. Correctness, independent review and required checks remain mandatory.
+- `Exfol.Next.Feedback` holds existing options and diagnostic types unchanged.
+  Evaluation reexports them for compatibility; tooling reads the small contract.
+  Native/browser module manifests include the extraction. No engine snapshot is
+  edited manually.
+
+## Baseline and validation
+
+Pre-task evaluator/probe/feedback record snapshots are under
+`/tmp/exfol-efficiency-baseline/`. The larger dirty baseline remains intact.
+The extracted declarations were compared byte-for-byte against that snapshot.
+Native compilation and all 65 probe regressions pass under pinned Nix and the
+bounded Cabal test harness. Logs: `/tmp/exfol-efficiency-build.log` and
+`/tmp/exfol-efficiency-probe-cabal.log`. A preexisting evaluator name-shadowing
+warning remains outside this extraction. Independent static review passes; its
+sole finding (lost acceptance criteria during compaction) was corrected and
+rechecked. WebAssembly compilation also passes using the pinned browser toolchain
+(`/tmp/exfol-efficiency-wasm-build.log`); this is not a claim that the unfinished
+solver-feedback browser acceptance suite passes. Do not count solver-feedback
+acceptance failures as completed.
+
+Retain this evidence for unchanged code. No commit or publication occurred.
+Further runtime extraction should isolate stable contracts before attempting the
+cyclic Value/Work/Environment/state cluster. See `docs/evaluator-architecture.md`.
+
+## Current work-cost profile
+
+Qualitative observations, not measured token accounting:
+
+- Large inherited histories duplicate context retrieval across workers. Fresh
+  file-based handoffs and narrow writable scopes now reduce that cost.
+- Scope, sharing and reconstruction invariants require substantial investigation
+  and independent review. Small explicit contracts and minimal counterexamples
+  are preferable to repeated broad evaluator reads.
+- Repeated builds and broad suites consume validation effort; one validation
+  owner batches focused checks before broad acceptance runs. Existing logs above
+  provide actual checks rather than inferred success.
+- Declaration-stage reconstruction has a language-design blocker (D1 in the
+  review queue). Stop speculative implementation there until that choice is made.
+
+Future handoffs should update these observations with concrete retry counts or
+elapsed-time evidence when available, and report only material changes.

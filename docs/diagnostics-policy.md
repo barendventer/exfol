@@ -54,3 +54,23 @@ A local diagnostic may report that an imported relation has no matching
 association without claiming to know why. Keep proved elimination distinct from
 stopped or unsupported reasoning. Warnings and errors established by the
 language's checking policy are not silently suppressed by this history boundary.
+
+## Accepted feedback implementation target
+
+The [solver feedback task](agents/work/solver-feedback.md) implements this policy
+incrementally. Its shared detailed inspection interface must distinguish semantic
+uncertainty, cooperative resource stops, invalid inputs, unavailable source
+reconstruction and internal invariant violations. A string explaining a refusal
+is not a substitute for retaining the semantic work.
+
+Default presentation limits are 32 diagnostic entries and eight explanatory
+frames per entry. Ordering and grouping must be deterministic and truncation
+explicit. Diagnostic limits are separate from evaluation and reconstruction
+limits. Disabling collection or truncating explanations must not alter semantic
+results or the meaning of reusable source.
+
+Explanations report actual operations, retained obligations and dependencies;
+they must not infer a proof of absence from inability to solve. Internal errors
+remain implementation errors rather than ordinary successful or stopped values.
+No diagnostic presentation executes an external effect or replays nominal
+allocation. Full implementation and validation status belongs in the work record.

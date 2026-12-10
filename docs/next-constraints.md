@@ -43,6 +43,35 @@ containing itself, including a relation that actually captures that variable.
 Unreferenced lexical bindings are not semantic captures. Formal parameters are
 local binders, not escaping caller variables.
 
+## Parameters introduced in input guards
+
+An input such as `(?x : condition(?y, x)) => result(y)` introduces `y` in the
+whole association scope. Each call allocates a fresh logical identity for that
+parameter before matching the guarded target. The ordinary condition solver then
+retains every satisfying context for the output. Chained guards may refer to a
+parameter before its introduction; nested callable associations and module bodies
+still own separate scopes. Lowered tuple cells are data, not new callable scopes.
+
+The Exfol-defined cloud inclusion fixture demonstrates
+`(?x : superset(x, (3, ?y))) => z(y)`: extra input associations are permitted, the
+required field refines `y`, and multivalued fields retain every solution. Missing or
+incompatible required fields fail. Single negation retains exclusions; double
+negation can recover finite positive refinements. No special inclusion primitive
+or host algorithm is used. See
+[the fixture](../test/next-constraints/guarded-cloud-inclusion.exfol).
+
+Invocation shadows only the association's own lexical parameter names. Logical
+constraints, outer captured identities and completed allocation ownership are
+preserved. Inspection and literal comparison distinguish nested expression-position
+callables from structural associations in input patterns. A guard attached to a
+nested callable is reconstructed within that callable's binder scope, following
+the same constructor elaboration as evaluation.
+
+Preparation visits finite syntax and allocates at most once per local introduction;
+it does not execute guards or allocate nominal symbols. Existing finite joint
+negation/unification supplies the refinement. This extends the supported finite
+fragment, not complete reasoning about arbitrary open inclusion or reverse guards.
+
 ## Observation and reusable source
 
 The probe's `constrained` status denotes a successful symbolic solution space,

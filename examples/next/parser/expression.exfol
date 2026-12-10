@@ -211,11 +211,15 @@ machine = {
    bind(symbol("=>")(left(1)))(?arrow =>
      bind(call("association")(arrow(1)))(?right => ret((("associate", left(0), right(0)), right(1)))));
  }));
- "expression" => ?stream => bind(call("association")(stream))(?left => alternatives({
-   ret(left);
-   bind(symbol(":")(left(1)))(?colon =>
-     bind(call("expression")(colon(1)))(?right => ret((("guard", left(0), right(0)), right(1)))));
- }));
+ "expression" => ?stream => bind(call("association")(stream))(?first =>
+   call("expressionTail")((first(0), first(1))));
+ # Each recursive tail consumes a colon and an association before accumulating.
+ "expressionTail" => (?left, ?stream) => alternatives({
+   ret((left, stream));
+   bind(symbol(":")(stream))(?colon =>
+     bind(call("association")(colon(1)))(?right =>
+       call("expressionTail")((("guard", left, right(0)), right(1)))));
+ });
  "name" => ?stream => bind(call("identifier")(stream))(?answer =>
    call("nameTail")((("name", answer(0)), answer(1))));
  "nameTail" => (?left, ?stream) => alternatives({

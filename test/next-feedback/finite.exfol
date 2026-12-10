@@ -1,0 +1,5 @@
+# A small complete computation for comparing cooperative checkpoints with an
+# uninterrupted run. Exhaustion must never count as an empty solution space.
+same = (?x, x) => x;
+relation = {1 => 3; 2 => 5};
+answer = relation(same(1, 1));

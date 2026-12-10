@@ -49,9 +49,7 @@ qualifiedDot :: Parser ()
 qualifiedDot = lexeme (Parse.try (Parse.char '.' *> Parse.notFollowedBy (Parse.char '.')))
 
 expression :: Parser Syntax.Expression
-expression = do
-  value <- association
-  Parse.option value (Syntax.Guard value <$> (symbol ":" *> expression))
+expression = Parse.chainl1 association (Syntax.Guard <$ symbol ":")
 
 association :: Parser Syntax.Expression
 association = do

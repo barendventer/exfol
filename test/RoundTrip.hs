@@ -9,6 +9,7 @@ import qualified Data.List.NonEmpty as NonEmpty
 import qualified Exfol.Evaluator as E
 import qualified Exfol.Fresh as Fresh
 import qualified Exfol.Parser as Parser
+import qualified Exfol.Next.Probe as NextProbe
 import qualified System.Directory as Directory
 import qualified System.Environment as Environment
 import qualified System.Exit as Exit
@@ -79,6 +80,20 @@ examples =
 
 main :: IO ()
 main = H.hspec $ do
+  H.describe "Next canonical callable keys survive reconstruction" $
+    mapM_ (\(label, source) -> H.it label $ do
+      first <- nextReusable (NextProbe.probe "next-round-trip" source "f")
+      let restored = source ++ "restored=" ++ first ++ ";"
+      H.shouldBe (NextProbe.probe "next-restored-key" restored "({f=>7})(restored)")
+        (NextProbe.Success [NextProbe.Reusable "7"])
+      second <- nextReusable (NextProbe.probe "next-stable-source" restored "restored")
+      H.shouldBe second first)
+      [("captured callable scope", "identity=?x=>x;f=?outer=>identity;"),
+       ("complete-product sharing", "f=?x=>[x,x];"),
+       ("unordered alpha duplicates", "f={?x=>x;?y=>y;3=>4};"),
+       ("guard-local parameter", "eq=(?a,a)=>{};f=(?x:eq(?y,x))=>y;"),
+       ("nested guarded callable scope", "eq=(?a,a)=>{};f=?outer=>((?item=>item):eq(item,outer));"),
+       ("module body lexical scope", "f=?x=>module M{namespace N{value=x;}out=N.value;};")]
   H.describe "Reusable inspection round-trip invariant" $ mapM_ roundTrip examples
   H.describe "Reusable joint solution spaces through CLI source" $
     mapM_ solutionRoundTrip ["symbolic-self","symbolic-application","property-free","property-captured-free","kind-free","kind-alternatives","kind-captures","restricted-free","joint-free","alternatives-free","unrestricted-free","shared-captures","restricted-captures","correlated-captures","nested-shared-captures","relation-synthesis"]
@@ -306,3 +321,11 @@ cli arguments = do
     Just streams -> pure streams
     Nothing -> H.expectationFailure ("CLI timed out: " ++ show arguments)
       >> fail "Exfol round-trip CLI exceeded timeout"
+
+-- Active Next acceptance cases use its shared semantic probe, not source AST
+-- equality. Nominal references retain the original extraction scope.
+nextReusable :: NextProbe.Result -> IO String
+nextReusable result = case result of
+  NextProbe.Success [NextProbe.Reusable source] -> pure source
+  NextProbe.Constrained [NextProbe.Reusable source] -> pure source
+  other -> fail ("expected reusable Next value: " ++ show other)

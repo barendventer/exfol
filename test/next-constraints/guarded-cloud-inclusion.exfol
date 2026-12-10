@@ -1,0 +1,11 @@
+# Membership branches before constructing the equality pair: a multivalued
+# tuple field is not a cloud of separate tuples.
+eq = (?x, x) => {};
+belongsTo = (?cloud, ?value) =>
+  (?candidate => eq(value, candidate))(...cloud);
+superset = (?big, ?small) =>
+  {} : not ((?item => {} : not belongsTo(big, item))(...small));
+
+# Bind the whole input, permit extra fields, and infer y through the guard.
+z = ?value => value;
+select = (?x : superset(x, (3, ?y))) => z(y);

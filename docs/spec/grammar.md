@@ -80,7 +80,7 @@ variable spelling additionally obeys the adjacency rule above.
 
 ```bnf
 <expression> ::= <association>
-               | <association> ":" <expression>
+               | <expression> ":" <association>
 
 <association> ::= <complement>
                 | <complement> "=>" <association>
@@ -197,10 +197,13 @@ arbitrary expression as the selected operand.
 ## Precedence and structural examples
 
 The production levels determine precedence without a conflict-resolution table.
-Application associates left; association construction associates right. Constraints
-associate right syntactically; the meaning of chained constraints is not yet
-specified. Use explicit nested guards or the [structural conjunction library](structural-recursion.md)
-rather than assuming tuple construction conjoins requirements.
+Application associates left; association construction associates right.
+Constraints associate left: `a : P : Q` means `(a : P) : Q`, successively
+constraining the retained subject in a shared logical context. A genuinely nested
+condition is written `a : (P : Q)`. These groupings remain distinct syntax,
+including in quotations. Neither grouping specifies a temporal evaluation order.
+Use the [structural conjunction library](structural-recursion.md) rather than
+assuming tuple construction conjoins requirements.
 
 | Source | Grouping or role |
 | --- | --- |
@@ -217,6 +220,8 @@ rather than assuming tuple construction conjoins requirements.
 | `a => b => c` | `a => (b => c)` |
 | `a => b : P` | `(a => b) : P` |
 | `a => (b : P)` | Explicitly guarded output |
+| `a : P : Q` | `(a : P) : Q` |
+| `a : (P : Q)` | Explicitly nested condition |
 | `()` | Empty product |
 | `(x)` | Grouping |
 | `(x,)` | Singleton product |

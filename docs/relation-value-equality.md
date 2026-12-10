@@ -91,3 +91,42 @@ parameterized operation builders, transported through converse and composition.
 Kind-set order/duplicates and association-local binder names normalize; tuple
 order remains significant. These checks use literal representation comparison,
 without running a symbolic body or invoking diagnostic semantic equality.
+
+## Next implementation: core structural comparison
+
+Next's literal matcher now builds a canonical finite description of the constructed
+core structure. It renames association-local parameters, compares clouds as
+unordered idempotent sets, preserves nested lexical scope, and substitutes used
+closed captures by their values. Tuple index rows, shared parameters, nominal
+identities and ordered application operands remain significant. Unrelated lexical
+bindings and internal completion caches do not contribute to a callable key.
+
+Comparison itself performs no application, materialization, recursion interpretation
+or algebraic reduction. A captured identity applied inside a rule body therefore
+remains distinguishable from directly returning the parameter. Existing eager
+construction before comparison is separate from this literal contract. Generated
+sharing and captured alternative sets use the ordinary structural source encodings
+chosen by reconstruction, preserving key identity across inspection and reading.
+
+The operational Haskell `Eq Value` remains separate for internal stores. The literal
+comparator reuses it only on recursively closed rule-free data, where its result
+agrees with canonical literal structure. It is not a replacement for scoped
+callable comparison. Logical caller operands continue
+to unify. Unsupported contextual captures, pending projections and unimplemented
+expression forms retain a refusal boundary. In particular, an unresolved member
+key is not evidence that a qualified member is absent. This is not general
+alpha-unification of open terms or extensional equivalence checking.
+
+Canonical binder search considers finite permutations to avoid depending on the
+traversal order of an unordered input. Ordered patterns and uniquely keyed literal
+input tables already determine the minimum correspondence, so those cases avoid
+permutation search. General search can be factorial; the shared evaluation budget
+may interrupt it without claiming inequality. No recursive program is unfolded.
+
+Cloud consumers use the same positive duplicate proof before invoking callable
+alternatives. They retain captured applicability and correlation, including when
+independent captures happen to resolve to the same value. A finite structural
+discriminator skips proved-distinct pairs; canonical keys are memoized only within
+one comparison. Closed data conversion avoids per-child evaluator state actions,
+but still checks finite structure. These optimizations do not execute closures or
+interpret symbolic requests. See [the acceptance and review record](agents/work/next-canonical-equality.md).

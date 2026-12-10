@@ -300,12 +300,24 @@ semantic equations is a separate decision, not a precision improvement.
 
 ## Open recursion and the mandatory termination boundary
 
-Open recursion remains a candidate, not an implemented or required feature.
-It appears promising for expressing self-referencing object interfaces, method
-selection, and state transitions through relations. Whether those benefits require
-open recursion, or existing higher-order relations and explicit recursion schemes
-will suffice, remains an experimental question. Reserving `this` does not decide
-its semantics or authorize recursive execution during definition construction.
+Open recursion remains optional, not an implemented or required feature. If it
+is added, the selected direction is symbolic self requests interpreted by a
+specialized evaluator, not implicit execution of `this` in the core evaluator.
+It may support object interfaces, method selection and state transitions, but
+existing higher-order relations and explicit recursion schemes may suffice.
+Reserving `this` does not decide its syntax or binding semantics.
+
+Interleaving with induction requires a compositional termination argument. Two
+evaluators whose individual invocations terminate can still delegate to one
+another indefinitely, or grow an unbounded concrete relation. Re-entering the
+core must not reset a work allowance or evade the decreasing measure justifying
+mandatory analysis. Mandatory combined evaluation needs a shared finite bound
+or a well-founded measure across delegation; otherwise retain the boundary as
+symbolic work. A separately selected unrestricted evaluator may diverge, but
+that does not license the core to materialize infinitary relations. Symbolic
+representations of potentially infinite behavior remain finite data. Specialized
+evaluation also obeys the caller's root-context rollback floor and monotone
+refinement contract.
 
 The concern is that invoking a supplied self relation could become a back door
 for executing recursive computations in the mandatory analyzer. Calls through
@@ -328,13 +340,15 @@ It must not infer divergence, failed lookup, emptiness, or inequality. Even a
 recognized cycle requires a stated evaluator interpretation; absence of a cycle
 never permits unbounded further expansion.
 
-A candidate safe implementation would:
+A candidate specialized implementation would:
 
 - Construct a symbolic self/application request by default, rather than eagerly
   follow an unrestricted recursive call.
 - Permit expansion only under a checked terminating scheme or a finite work
   allowance. The allowance must also bound growth-producing expansion, not merely
-  the number of distinct branches visited.
+  the number of distinct branches visited. Where mandatory execution delegates
+  between induction, self dispatch and the core, account for the complete chain,
+  not just each invocation separately.
 - On stopping, retain the target, arguments, lexical scope, joint constraints,
   resolved effects, and continuation needed to describe the remaining work. The
   exact symbolic constructor and continuation representation remain undecided.
@@ -484,3 +498,48 @@ particularly in a REPL or language server. Supporting durable program serializat
 does not require deciding now that ordinary inspection performs it. Defer whether
 inspection exports a durable artifact or a separate operation provides serialization
 until the versioning/serialization design exists.
+
+
+## Literal values as module interfaces
+
+Deferred until module synthesis/materialization from variables: should visible
+base values and symbolic expressions be erasable modules, or remain distinct
+values used through blessed ordinary protocol modules? Explore both alternatives.
+A module's key can be a distinct owned atom or a canonical structural representation;
+per-expression opaque nominal interning is not required. Keep literal recognition
+and erasure separate from core correctness if the experiments support that boundary.
+See the [proposal and acceptance experiments](proposals/literal-modules.md).
+
+Literal-module support may be selected per family: strings/numbers need not wait
+for symbolic-expression support. Require local recognition of canonical intrinsic
+keys (the primordial-table model), not mutable interning. Decidable unambiguous
+parsing, terminating canonicalization and the promised equality are separate
+obligations; see the proposal's per-family recognition section.
+
+## Future explicit exports and local bindings
+
+Consider explicit exports when revisiting module interfaces. The current policy
+that all module bindings are exported remains unchanged; this is not an immediate
+syntax or implementation commitment. Local nonrecursive `let` bindings can retain
+supporting definitions without making them exports. The original prototype has
+`let name = initializer in body`; Next currently has internal generated sharing
+but no explicit surface `let` form.
+
+Local bindings are compatible with reusable inspection: emit each required local
+definition in scope and retain the dependencies of its initializer and body.
+Captures from outside that local scope must be reconstructed too, whether by
+inlining their values, emitting enclosing supporting bindings, or using references
+permitted by the extraction-scope contract. Do not accidentally leave a reference
+to a private lexical name that is unavailable when the expression is read.
+Preserve sharing and correlated variables rather than independently copying each
+occurrence. Existing nominal references may still rely on the extraction scope;
+they must not be replaced by replaying `new`.
+
+Future durable serialization may choose to inline local definitions and external
+captures, or encode an explicit dependency environment. Neither is selected yet.
+Inlining must preserve alternatives, constraints, shared identities and resolved
+allocations; textual substitution or rerunning initializers is not automatically
+sound. Serialization may therefore need supporting bindings even if eliminating
+local names is otherwise desirable. This does not weaken the current
+[inspection round-trip contract](inspection-round-trip.md) or settle cross-version
+identity/versioning policy.

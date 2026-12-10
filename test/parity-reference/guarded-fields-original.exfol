@@ -1,0 +1,4 @@
+# Original-prototype counterpart of the fixed two-field inclusion requirement.
+# Inline application works; a separate declaration of this guarded relation
+# currently fails the prototype's nonemptiness check.
+main = ({?x => ?y where ?x(0) = 3, ?x(1) = ?y})({0 => 3; 1 => 5; 2 => 7})

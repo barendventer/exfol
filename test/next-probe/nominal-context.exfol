@@ -1,0 +1,5 @@
+Tags = module Tags {
+  first = new;
+  second = new;
+};
+alias = Tags.first;
