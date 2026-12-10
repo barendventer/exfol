@@ -1,5 +1,9 @@
 # Core concepts and shared syntax
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 ## Scope and status
 
 Exfol names the language family, not the eventual individual languages. The

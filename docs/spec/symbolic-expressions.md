@@ -1,5 +1,9 @@
 # Symbolic expressions and quotation
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 Quotation and value interpolation construct ordinary inspectable expression data.
 They are part of the [family grammar](grammar.md), not implemented prototype forms.
 Strings, fresh symbols and resolved module/namespace bindings already provide tags

@@ -1,5 +1,9 @@
 # Recommended implementation architecture
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 A language-family implementation should separate parsing, solving, core evaluation
 and program execution sufficiently that tools can reuse them. These are recommended
 implementation components, not required source-language module declarations or a

@@ -1,5 +1,9 @@
 # Standard library visibility and relation combinators
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 ## Decision: explicit imports
 
 The language family has no implicitly imported prelude. A module using standard

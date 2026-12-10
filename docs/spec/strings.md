@@ -1,5 +1,9 @@
 # Unicode characters and strings initial draft
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 ## Scope and status
 
 This is an initial string section for the language family, based on the agreed

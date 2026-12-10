@@ -1,5 +1,9 @@
 # Expression grammar and lexical rules
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 This is the language-family grammar for expressions, namespaces, module bodies,
 imports and binders. It is a specification, not the implemented prototype parser.
 Parameter introduction and lexical captures follow [the binding rules](bindings-and-captures.md). Project-manifest spelling remains open.

@@ -1,5 +1,9 @@
 # Exfol
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 Exfol is an experimental family of inspectable relational programming languages.
 Associations are the building blocks; relations are values that programs can
 construct, match and inspect. Mandatory evaluation must terminate, preserving

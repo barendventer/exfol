@@ -1,5 +1,9 @@
 # Sealing and module instantiation
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 ## Contract and notation
 
 This formalizes the agreed sealed-context model for the language family. Notation

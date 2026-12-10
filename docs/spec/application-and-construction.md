@@ -1,5 +1,9 @@
 # Application, construction and successful argument requirements
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 ## Relational application law
 
 Application consumes value alternatives supplied by its function and argument

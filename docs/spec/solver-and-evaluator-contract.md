@@ -1,5 +1,9 @@
 # Solver and evaluator conformance rules
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 ## Scope and terminology
 
 These are obligations on implementations of the language family. **Must** denotes

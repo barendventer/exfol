@@ -1,5 +1,9 @@
 # Tooling annotations and bootstrap checks
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 Annotations attach diagnostic, hinting, testing and debugging metadata to a
 single declaration, or to an explicitly grouped expression. They add no reserved
 words. Names are qualified identifiers after `@` and resolve in a tooling

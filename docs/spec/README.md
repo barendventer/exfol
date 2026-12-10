@@ -1,5 +1,9 @@
 # Exfol language family specification
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 Exfol is the working codename for a family of languages sharing source syntax
 and a core prelude. Individual languages will receive different names. The
 existing Exfol prototype remains an implementation and test bed; these drafts

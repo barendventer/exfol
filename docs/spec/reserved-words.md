@@ -1,5 +1,9 @@
 # Reserved words and punctuation
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 This is the authoritative reserved-word list for the language-family grammar.
 It is separate from the prototype parser's keyword set. Reserved words cannot be
 ordinary identifiers, qualified-name components, binder names or parameter names

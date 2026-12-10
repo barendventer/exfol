@@ -1,5 +1,9 @@
 # Symbolic numeric values and representation views
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 ## Scope
 
 The numeric layer exposes inspectable symbolic values and arithmetic expressions,

@@ -1,5 +1,9 @@
 # Namespace declarations and module import syntax
 
+> **Provisional:** Everything in this project, including the language design,
+> specification, implementation and APIs, is experimental and subject to change.
+> No stable standard or compatibility guarantee is currently offered.
+
 This specifies the language-family module syntax. The complete productions are
 in [the grammar](grammar.md); [module semantics](modules.md) and
 [sealing and instantiation](sealing-and-instantiation.md) specify meaning.
