@@ -152,6 +152,41 @@ may remain symbolic. No representation choice promises general arithmetic theore
 proving, complete normalization or complete relation synthesis. Implementations
 must give their supported rules soundness and termination arguments.
 
+## Direction for future arithmetic implementation
+
+This is directional guidance for later arithmetic work, not an implemented
+capability or an additional parity requirement. Complete the current prototype
+parity sprint first; symbolic algebra is not required to recover prototype behavior.
+
+Distinguish reversing a concrete association from solving an arithmetic equation.
+If `sixTimesSeven` is expression data describing multiplication of six and seven,
+the association `sixTimesSeven => 42` has the direct converse
+`42 => sixTimesSeven`. Reversing that association does not require reconstructing
+an expression from its interpreted result. A forward lookup returning only `42`
+can nevertheless lose the identity of its input; a many-to-one interpretation
+has a family of preimages rather than a unique inverse.
+
+With unknown operands, retain the inverse problem as a joint constrained symbolic
+space rather than enumerate all solutions or select a witness. For example,
+solving an interpretation of `mult(?x, ?y)` against `42` may preserve that equation
+until further refinements or an arithmetic specialist can reduce it. Here `mult`
+constructs expression data; it is not itself the numeric interpretation.
+
+The same approach applies to conversions. Schematically, a reverse floating-point
+conversion may retain `?source : eq(toFloat(source), targetFloat)`, with the
+conversion's source domain, target format, rounding and exceptional-value policy
+specified. This is explanatory notation, not a new library API. Retain all
+permitted preimages and their correlations; do not assume exact conversion or
+silently choose a representative.
+
+Prefer implementing faithful, reconstructible residual arithmetic and conversion
+constraints alongside supported forward reductions before requiring complete
+reverse algorithms. Such residuals preserve unresolved obligations: constructing
+one proves neither that a solution exists nor that none exists. Specialists may
+narrow the space monotonically, while the mandatory core reasoning terminates.
+Concrete symbolic results, successful constrained solution spaces and pending
+interpretation requests must retain their existing semantic distinctions.
+
 ## Remaining numeric specification work
 
 Select constructor protocols, literal elaborations, the initial arithmetic domains

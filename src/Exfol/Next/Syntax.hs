@@ -32,6 +32,8 @@ data Expression where
   Quote :: Expression -> Expression
   Embed :: Expression -> Expression
   Splice :: Expression -> Expression
+  -- | Sequential nonrecursive declarations sharing the enclosing refinement context.
+  Let :: [Declaration] -> Expression -> Expression
   Module :: String -> [Declaration] -> Expression
   Import :: Bool -> Expression -> Expression
   Annotated :: [Annotation] -> Expression -> Expression
@@ -85,6 +87,7 @@ renderExpression expression = case expression of
   Quote value -> "'" ++ parens (renderExpression value)
   Embed value -> "$" ++ parens (renderExpression value)
   Splice value -> "~" ++ parens (renderExpression value)
+  Let declarations value -> parens ("let { " ++ renderDeclarations declarations ++ "} in " ++ renderExpression value)
   Module name declarations -> "module " ++ name ++ " { " ++ renderDeclarations declarations ++ "}"
   Import fresh target -> parens ("import " ++ (if fresh then "fresh " else "") ++ parens (renderExpression target))
   Annotated annotations value -> parens (renderAnnotations annotations ++ renderExpression value)

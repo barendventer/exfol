@@ -21,6 +21,8 @@ is an identifier; `fresh` is not. No escaped-identifier syntax is specified yet.
 | `new` | Construct a fresh nominal symbol value |
 | `free` | Construct a fresh anonymous logical variable in a module context |
 | `not` | Complement a constraint |
+| `let` | Introduce sequential nonrecursive local declarations |
+| `in` | Separate local declarations from their expression body |
 
 For example:
 

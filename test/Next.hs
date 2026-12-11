@@ -38,6 +38,27 @@ main = hspec $ do
       parse "[a,b]:c" `shouldBe` Right (Syntax.Guard (Syntax.Complete [name "a", name "b"]) (name "c"))
     it "parses ordinary and generative imports" $ do
       parse "import fresh Structures.Cell(x)" `shouldBe` Right (Syntax.Import True (Syntax.Apply (Syntax.Name ["Structures", "Cell"]) (name "x")))
+    it "retains sequential local declarations and a full expression body" $ do
+      parse "let { x = free; y = x; } in y : required" `shouldBe` Right
+        (Syntax.Let [Syntax.Bind "x" Syntax.Free, Syntax.Bind "y" (name "x")]
+          (Syntax.Guard (name "y") (name "required")))
+      parse "f (let {} in x) y" `shouldBe` Right
+        (Syntax.Apply (Syntax.Apply (name "f") (Syntax.Let [] (name "x"))) (name "y"))
+      parse "let {} in let { x = 3; } in x" `shouldBe` Right
+        (Syntax.Let [] (Syntax.Let [Syntax.Bind "x" (Syntax.Number 3)] (name "x")))
+    it "round trips local namespace, spread, annotated and module declarations" $ do
+      mapM_ checkExpression
+        [ "let { namespace N { x = 3; } ...{}; @hint.inspect y = N.x; } in y"
+        , "let { M = module M { x = 3; }; } in import M"
+        , "'(let { x = $(value); } in x)"
+        , "(let {} in x) : required"
+        , "let {} in x => y : required"
+        ]
+    it "requires complete local declaration syntax and reserves its keywords" $ do
+      mapM_ (\source -> parse source `shouldSatisfy` isLeft)
+        ["let {}", "let {} in", "let { x = 3 } in x", "let x = 3; in x", "let { 3; } in x", "?let", "?in", "N.in"]
+      parse "letter" `shouldBe` Right (name "letter")
+      parse "inside" `shouldBe` Right (name "inside")
     it "keeps quotation, value embedding and subtree holes distinct" $ do
       parse "'($(x) ~(?tree))" `shouldBe` Right (Syntax.Quote (Syntax.Apply (Syntax.Embed (name "x")) (Syntax.Splice (Syntax.Introduce "tree"))))
     it "requires explicit introduction and reserves keywords as whole words" $ do
@@ -115,8 +136,8 @@ main = hspec $ do
       output `shouldBe` ""
       errors `shouldSatisfy` List.isInfixOf "test/next-invalid.exfol"
   describe "bounded constructor reconstruction checks" $ do
-    let atoms = [Syntax.Name ["x"], Syntax.Introduce "x", Syntax.Number (-3), Syntax.Text "\"\\\n🌱", Syntax.New, Syntax.Free, Syntax.Choice [], Syntax.Array [], Syntax.Complete [], Syntax.Module "M" []]
-        unary = [Syntax.Not, Syntax.Select, Syntax.Quote, Syntax.Embed, Syntax.Splice, Syntax.Import False, Syntax.Import True, Syntax.Choice . (:[]), Syntax.Array . (:[]), Syntax.Complete . (:[]), Syntax.Annotated [Syntax.Annotation ["debug", "trace"] []]]
+    let atoms = [Syntax.Name ["x"], Syntax.Introduce "x", Syntax.Number (-3), Syntax.Text "\"\\\n🌱", Syntax.New, Syntax.Free, Syntax.Choice [], Syntax.Array [], Syntax.Complete [], Syntax.Module "M" [], Syntax.Let [] (Syntax.Name ["x"])]
+        unary = [Syntax.Let [Syntax.Bind "local" (Syntax.Number 3)], Syntax.Not, Syntax.Select, Syntax.Quote, Syntax.Embed, Syntax.Splice, Syntax.Import False, Syntax.Import True, Syntax.Choice . (:[]), Syntax.Array . (:[]), Syntax.Complete . (:[]), Syntax.Annotated [Syntax.Annotation ["debug", "trace"] []]]
         binary = [Syntax.Apply, Syntax.Associate, Syntax.Guard]
         trees = atoms ++ [constructor value | constructor <- unary, value <- atoms] ++ [constructor left right | constructor <- binary, left <- atoms, right <- atoms]
     mapM_ (\tree -> it (show tree) $ do

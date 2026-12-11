@@ -24,7 +24,7 @@ Adjacent tokens use maximal matching: `...` and `=>` are single tokens.
 
 The authoritative [reserved-word list](reserved-words.md) distinguishes active
 keywords from words held for future syntax. The active keywords are `namespace`,
-`module`, `import`, `fresh`, `new`, `free` and `not`; `this` is reserved without
+`module`, `import`, `fresh`, `new`, `free`, `not`, `let` and `in`; `this` is reserved without
 a production in this grammar.
 
 The punctuation tokens are `(`, `)`, `[`, `]`, `{`, `}`, `,`, `;`, `.`, `...`, `=>`, `:`,
@@ -72,8 +72,9 @@ not the source selection token. `ε` denotes the empty string. Keywords are
 excluded from `<identifier>`. An unescaped string character is a Unicode scalar
 other than double quote, backslash, carriage return or line feed. Unicode escapes
 must contain one to six hexadecimal digits and denote a Unicode scalar, excluding
-surrogates. Literals are lexical syntax; their prelude elaborations remain to be
-defined. Numeric literals do not introduce primitive numeric value kinds.
+surrogates. Literals denote opaque atoms, distinct from modules and relations;
+their numeric interpretations follow the symbolic numeric contract. Literal
+syntax does not implicitly supply an arithmetic interface or module entries.
 
 ## Expression productions
 
@@ -108,6 +109,7 @@ variable spelling additionally obeys the adjacency rule above.
          | <parenthesized>
          | <complete-product>
          | <module-expression>
+         | <let-expression>
          | <quotation>
          | <interpolation>
          | <tree-splice>
@@ -165,6 +167,8 @@ variable spelling additionally obeys the adjacency rule above.
 
 <module-expression> ::= "module" <identifier> <body>
 
+<let-expression> ::= "let" <body> "in" <expression>
+
 <import-expression> ::= "import" <import-target>
                       | "import" "fresh" <import-target>
 
@@ -174,6 +178,15 @@ variable spelling additionally obeys the adjacency rule above.
 <import-head> ::= <name>
                 | "(" <expression> ")"
 ```
+
+A local expression `let { declarations } in expression` reuses the declaration
+grammar, including empty blocks, namespaces, spreads and annotations. Its body
+extends through the full expression: `let {} in x : P` guards the body, while
+`(let {} in x) : P` guards the whole local expression. The canonical renderer
+parenthesizes local expressions. See [local declaration scope](bindings-and-captures.md#local-declarations).
+This form creates neither a module nor additional import authority; existing
+root-program and module-context import rules still apply. Syntax alone does not
+provide declaration-checkpoint source reconstruction.
 
 An import target is a named definition, a chain of applications headed by a name,
 or a parenthesized arbitrary expression. The reserved modifier `fresh`

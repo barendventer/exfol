@@ -28,7 +28,11 @@ main = hspec $ do
         ["probe","test/next-constraints/guarded-cloud-inclusion.exfol","select((3,5,7))"] ""
       code `shouldBe` Exit.ExitSuccess
       err `shouldBe` ""
-      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "5"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      source <- fixture "guarded-cloud-inclusion"
+      let expected = Probe.probeReport Probe.defaultOptions
+            "test/next-constraints/guarded-cloud-inclusion.exfol" source "select((3,5,7))"
+      Probe.reportResult expected `shouldBe` Probe.Success [Probe.Reusable "5"]
+      out `shouldBe` Probe.renderReportJSON expected ++ "\n"
     it "propagates later field refinement through guarded inclusion in either discovery order" $ do
       source <- fixture "guarded-cloud-inclusion"
       let selection = "selected=select({0=>3;1=>input;2=>9});"

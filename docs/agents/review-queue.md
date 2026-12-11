@@ -8,15 +8,19 @@ silence is not approval. See the [reporting policy](../agent-workflow.md#proacti
 - **Issue/evidence:** ordinary cloud-wrapped lambda bindings lose required
   refinements; wrapping root declarations in a module changes scope/import
   semantics. See the confirmed counterexample in
-  [solver feedback](work/solver-feedback.md#open-findings-and-next-slice).
+  [solver feedback](work/solver-feedback.md#open-findings-and-next-slices).
 - **Options:** bring forward planned nonrecursive local declarations with the
   existing binding/refinement behavior, or explicitly leave declaration-stage
   source reconstruction unfinished while retaining exact in-process resumption.
 - **Tradeoff/impact:** the first expands the syntax task; the second leaves an
   acknowledged source-round-trip acceptance gap. Neither permits an unsound
   serialization shortcut. Query-stage and other feedback work can proceed.
-- **State:** decision needed; dependent syntax work is parked. Raised in chat;
-  no user choice recorded.
+- **State:** user approved bringing forward nonrecursive local declarations on
+  2026-12-10. Implement the source form with the existing sequential binding and
+  refinement semantics; no lambda/module serialization shortcut. The approved form
+  `let { declarations } in expression` is implemented and independently reviewed.
+  Exfol-written parsing and integration validation are in progress; declaration
+  checkpoint reconstruction remains a separate acceptance gap.
 
 Internal implementation findings remain in the linked capability records, not
 this language-design queue. Maintenance/work-cost observations are tracked in

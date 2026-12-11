@@ -41,7 +41,7 @@ keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy conti
 identifier :: Parser String
 identifier = lexeme $ Parse.try $ do
   name <- (:) <$> initial <*> Parse.many continuation
-  if name `elem` ["namespace", "module", "import", "fresh", "new", "free", "not", "this"]
+  if name `elem` ["namespace", "module", "import", "fresh", "new", "free", "not", "let", "in", "this"]
     then Parse.unexpected ("reserved word " ++ name)
     else pure name
 
@@ -75,6 +75,7 @@ atom = (keyword "new" *> pure Syntax.New)
   <|> (Syntax.Text <$> stringLiteral)
   <|> choice <|> parenthesized <|> completeProduct
   <|> moduleExpression
+  <|> letExpression
   <|> quoted "'" Syntax.Quote
   <|> quoted "$" Syntax.Embed
   <|> quoted "~" Syntax.Splice
@@ -170,3 +171,7 @@ importExpression = do
     <|> between "(" ")" expression
   arguments <- Parse.many selection
   pure (Syntax.Import fresh (foldl Syntax.Apply target arguments))
+
+-- | The body extends through the full expression; delimiters bound nested bodies.
+letExpression :: Parser Syntax.Expression
+letExpression = keyword "let" *> (Syntax.Let <$> body <*> (keyword "in" *> expression))

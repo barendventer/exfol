@@ -45,6 +45,40 @@ these observations. This is strictness with respect to absence of argument resul
 not a decision about bottom propagation, runtime demand or quoted expression execution.
 A quotation explicitly supplies computation as data rather than demanding its result.
 
+## Parameter strictness: explicit constructions, no annotations
+
+Do not add parameter strictness annotations or replace `?` with a non-strict
+binder and an implicit forcing protocol. Parameter introduction retains its
+existing meaning. Use the existing constructions instead:
+
+- Partial tuples permit independent field contributions; complete products
+  require every field computation to succeed.
+- Guards can require selected indexed lookups, for example
+  `(?args : [args(0), args(2)]) => body`. Unresolved requirements remain
+  obligations rather than being treated as absence.
+- Curried parameters may receive clouds as ordinary values, preserving absence
+  and alternatives as data until explicit precipitation:
+
+```text
+keep = ?a => ?unused => a;
+keep(5)(...{})       has no results: no second argument exists
+keep(5)({...{}})     returns 5: the second argument is the successful value {}
+consume = ?choices => ...choices;
+```
+
+Cloud packaging does not itself defer computation or guarantee lazy evaluation;
+its construction can still retain unresolved work. Use quotations or symbolic
+requests with an explicit interpreter/evaluator to represent deferred computation.
+The pattern `{?b}` requires a singleton cloud, so it is not a non-strict binder.
+Variadic alternatives do not remove the successful-argument requirement either.
+
+There is no universal preference for currying over partial tuples: choose currying
+for convenient partial application and tuples for independently available indexed
+fields. These explicit conventions avoid adding demand-sensitive matching rules
+and obligations for reverse solving, capture and reconstruction. Reconsider sugar
+only when a concrete use case demonstrates that the existing forms are inadequate
+or consistently cumbersome; no new annotation or force primitive is planned.
+
 ## Array relation sugar
 
 Tuple/array syntax has the semantics of a sum of indexed associations. Using

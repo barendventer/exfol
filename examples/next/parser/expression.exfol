@@ -16,7 +16,8 @@ letters = {
 };
 digits = {"0"=>{}; "1"=>{}; "2"=>{}; "3"=>{}; "4"=>{}; "5"=>{}; "6"=>{}; "7"=>{}; "8"=>{}; "9"=>{}};
 continuationCharacter = {...letters; ...digits};
-reserved = {"not"=>{}; "new"=>{}; "free"=>{}; "this"=>{}; "module"=>{}; "namespace"=>{}; "import"=>{}; "fresh"=>{}};
+reserved = {"not"=>{}; "new"=>{}; "free"=>{}; "this"=>{}; "module"=>{}; "namespace"=>{}; "import"=>{}; "fresh"=>{}; "let"=>{}; "in"=>{}};
+expressionBoundary = { {}=>{}; (")",?rest)=>{}; ("]",?rest)=>{}; ("}",?rest)=>{}; (",",?rest)=>{}; (";",?rest)=>{} };
 escapeCharacter = {"n"=>"\n"; "r"=>"\r"; "t"=>"\t"; "\""=>"\""; "\\"=>"\\"};
 hex = {
  "0"=>"0"; "1"=>"1"; "2"=>"2"; "3"=>"3"; "4"=>"4"; "5"=>"5"; "6"=>"6"; "7"=>"7"; "8"=>"8"; "9"=>"9";
@@ -54,6 +55,12 @@ form = ?punctuation => ?kind => ?stream =>
     bind(symbol("(")(prefix(1)))(?opening =>
       bind(call("expression")(opening(1)))(?answer =>
         bind(symbol(")")(answer(1)))(?ending => ret(((kind, answer(0)), ending(1)))))));
+keywordAtom = {
+ ("l",?tail) => call("local")(("l",tail));
+ ("m",?tail) => call("module")(("m",tail));
+ ("n",?tail) => bind(keyword("new")(("n",tail)))(?answer => ret((("new",), answer(1))));
+ ("f",?tail) => bind(keyword("free")(("f",tail)))(?answer => ret((("free",), answer(1))));
+};
 machine = {
  "spaces" => {
    {} => ret({});
@@ -150,12 +157,10 @@ machine = {
    bind(rawSymbol("-")(stream))(?prefix =>
      bind(call("number")(prefix(1)))(?answer =>
        ret((("number", Text.fromCharacters(("-", Text.characters(answer(0)(1))))), answer(1)))));
-   call("module")(stream);
+   keywordAtom(stream);
    form("$")("embed")(stream);
    form("~")("splice")(stream);
    call("string")(stream);
-   bind(keyword("new")(stream))(?answer => ret((("new",), answer(1))));
-   bind(keyword("free")(stream))(?answer => ret((("free",), answer(1))));
    bind(symbol("(")(stream))(?opening => alternatives({
      bind(call("annotation")(opening(1)))(?firstAnnotation =>
        bind(call("annotations")(firstAnnotation(1)))(?moreAnnotations =>
@@ -235,6 +240,14 @@ machine = {
          bind(call("declarations")(opening(1)))(?body =>
            bind(symbol("}")(body(1)))(?ending =>
              ret((("module", label(0), body(0)), ending(1))))))));
+ "local" => ?stream =>
+   bind(keyword("let")(stream))(?prefix =>
+     bind(symbol("{")(prefix(1)))(?opening =>
+       bind(call("declarations")(opening(1)))(?declarations =>
+         bind(symbol("}")(declarations(1)))(?closing =>
+           bind(keyword("in")(closing(1)))(?separator =>
+             bind(call("expression")(separator(1)))(?body =>
+               (ret((("let", declarations(0), body(0)), body(1))) : expressionBoundary(body(1)))))))));
  "import" => ?stream => bind(keyword("import")(stream))(?prefix => alternatives({
    bind(call("importTarget")(prefix(1)))(?target => ret((("import", "ordinary", target(0)), target(1))));
    bind(keyword("fresh")(prefix(1)))(?modifier =>

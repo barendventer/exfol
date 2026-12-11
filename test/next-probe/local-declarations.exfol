@@ -1,0 +1,5 @@
+# Local declarations refine a shared variable without exporting helper bindings.
+answer = let {
+  value = free;
+  required = ({3 => {}})(value);
+} in value;

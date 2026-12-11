@@ -47,9 +47,9 @@ measurable progress must not invent a percentage. Follow
 for file actions and expose application-specific shortcuts at their action entry
 points.
 
-## Pending usability findings
+## Disclosure alignment
 
-- Align the Program input disclosure chevron with the result/console disclosures.
-  User feedback identifies the current inset as visually jarring. Use a common
-  disclosure alignment across sibling sections; check the rendered wide and
-  narrow layouts when addressing this.
+Sibling result, console and program-input disclosures share the same leading
+edge. Put content indentation inside each expander rather than applying different
+outer margins. Actual wide-layout allocation checks compare Program input with
+the raw-result disclosure; retain the narrow-layout checks when extending them.

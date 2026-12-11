@@ -24,6 +24,7 @@ data Expression where
   Not :: Expression -> Expression
   Select :: Expression -> Expression
   Share :: Int -> Expression -> Expression -> Expression
+  Let :: [Surface.Declaration] -> Surface.Expression -> Expression
   Module :: String -> [Surface.Declaration] -> Expression
   Import :: Bool -> Expression -> Expression
   Unsupported :: Surface.Expression -> Expression
@@ -75,8 +76,9 @@ lower source = State.evalState (expression False source) 0
       Surface.Guard v c -> Guard <$> expression patternContext v <*> expression False c
       Surface.Not c -> Not <$> expression False c
       Surface.Select c -> Select <$> expression patternContext c
+      Surface.Let declarations body -> pure (Let declarations body)
       Surface.Module name declarations -> pure (Module name declarations)
-      Surface.Import fresh target -> Import fresh <$> expression patternContext target
+      Surface.Import generative target -> Import generative <$> expression patternContext target
       Surface.Annotated _ target -> expression patternContext target
       _ -> pure (Unsupported node)
     fresh :: State.State Int Int

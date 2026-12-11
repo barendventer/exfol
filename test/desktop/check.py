@@ -100,6 +100,9 @@ def activate(application):
             assert window.panes.get_orientation() == Gtk.Orientation.HORIZONTAL
             for button in (window.probe_button, window.run_button, window.cancel_button):
                 assert abs(button.get_width() - button.get_height()) <= 1, (button.get_width(), button.get_height())
+            input_x = window.input_expander.compute_bounds(window.result_panel)[1].get_x()
+            raw_x = window.raw.compute_bounds(window.result_panel)[1].get_x()
+            assert abs(input_x - raw_x) <= 1, (input_x, raw_x)
             assert window.controls.is_ancestor(window.result_panel)
             assert window.input_expander.is_ancestor(window.result_panel)
             assert not window.controls.is_ancestor(window.panes.get_start_child())
@@ -205,6 +208,33 @@ def activate(application):
             phase = 24
         elif phase == 24 and not window.process:
             assert window.last_probe_report['values'][0]['source'] == '7', window.last_probe_report
+            window.source.get_buffer().set_text('M=module M{accept={1=>7};};')
+            window.query.set_text('M.accept(2)')
+            window.start(False)
+            phase = 25
+        elif phase == 25 and not window.process:
+            report = window.last_probe_report
+            assert report['status'] == 'no_outputs', report
+            assert any(d['code'] == 'proved_mismatch' for d in report['diagnostics']), report
+            assert 'Diagnostic · proved_mismatch' in titles(window.results), titles(window.results)
+            assert 'No outputs' in titles(window.results), titles(window.results)
+            window.query.set_text('(?f=>f(3))(free)')
+            window.start(False)
+            phase = 26
+        elif phase == 26 and not window.process:
+            report = window.last_probe_report
+            assert report['status'] == 'stopped', report
+            assert report['residual']['reconstruction'] == 'available', report
+            assert 'Reusable stopped expression' in titles(window.results), titles(window.results)
+            assert 'No outputs' not in titles(window.results), titles(window.results)
+            window.source.get_buffer().set_text((ROOT / 'test/next-probe/local-declarations.exfol').read_text())
+            window.query.set_text('answer')
+            window.start(False)
+            phase = 27
+        elif phase == 27 and not window.process:
+            report = window.last_probe_report
+            assert report['status'] == 'success', report
+            assert report['values'][0]['source'] == '3', report
             window.source.get_buffer().set_text((ROOT / 'desktop/flatpak/smoke-io.exfol').read_text())
             window.start(True)
             assert window.stdin.get_sensitive()

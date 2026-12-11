@@ -24,6 +24,7 @@ data StopReason = ReductionBudget | UnsupportedMatching | UnsupportedInverse
   | UnsupportedGuard | AllocationDependency | UnresolvedApplication
   | UnsupportedNormalization | UnsupportedLiteralEquality | ReconstructionUnavailable
   | InvalidInvocation | ParseFailure | ExplicitEvaluationBudget
+  | ProvedMismatch | AbsentLookup | InvalidOperand
   deriving (Eq, Show)
 data InspectionDiagnostic = InspectionDiagnostic
   { diagnosticReason :: StopReason

@@ -34,7 +34,7 @@ exploratory.
 - [Next-system readiness audit](next-system-readiness.md): feature inventory,
   small semantic blockers, library/sugar boundaries and a recommended first slice.
 
-- [Literal values as erasable modules](literal-modules.md): compare ordinary
-  literal/module interfaces against distinct base values with blessed protocol
-  modules. Structural canonical keys avoid a required global interning registry;
-  revisit during module synthesis, keeping erasure downstream of core correctness.
+- [Literal atoms and explicit module wrappers](literal-modules.md): settled
+  decision to retain opaque literal atoms. Optional parameterized library modules
+  can expose interfaces around supplied values; implicit literal modules and
+  literal-module erasure are not planned.

@@ -32,7 +32,7 @@
         <context id="keyword" style-ref="keyword">
           <keyword>namespace</keyword><keyword>module</keyword><keyword>import</keyword>
           <keyword>fresh</keyword><keyword>new</keyword><keyword>free</keyword>
-          <keyword>not</keyword><keyword>this</keyword>
+          <keyword>not</keyword><keyword>this</keyword><keyword>let</keyword><keyword>in</keyword>
         </context>
         <context id="operator" style-ref="operator"><match>\.\.\.|=&gt;|==|!=|[@:$~'^=]</match></context>
       </include>

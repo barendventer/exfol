@@ -152,7 +152,6 @@ class Editor(Adw.ApplicationWindow):
         result_panel.append(self.raw)
         self.panes.set_end_child(Gtk.ScrolledWindow(vexpand=True, child=result_panel))
         self.input_expander = Gtk.Expander(label="Program input", expanded=True,
-                                           margin_start=12, margin_end=12,
                                            margin_bottom=8)
         input_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.input_expander.set_child(input_panel)

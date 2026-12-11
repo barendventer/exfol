@@ -490,6 +490,7 @@ finiteFree expression = case expression of
   Syntax.Embed x -> Syntax.Embed (finiteFree x)
   Syntax.Splice x -> Syntax.Splice (finiteFree x)
   Syntax.Module name declarations -> Syntax.Module name (map declaration declarations)
+  Syntax.Let declarations body -> Syntax.Let (map declaration declarations) (finiteFree body)
   Syntax.Import fresh x -> Syntax.Import fresh (finiteFree x)
   Syntax.Annotated notes x -> Syntax.Annotated notes (finiteFree x)
   Syntax.Name _ -> expression

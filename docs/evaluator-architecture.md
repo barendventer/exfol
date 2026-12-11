@@ -95,6 +95,11 @@ Require focused regressions and independent actual-diff review for each slice.
 
 ## Shared checkpoint support (planned)
 
+Transactions with nested savepoints are an expected pattern across branching
+solvers and evaluators. Internal savepoints do not cross semantic component
+boundaries: unfinished work returned to another component is reified as a scoped,
+constrained suspension, not a private state snapshot or host closure.
+
 Solver resumption and I/O transaction savepoints motivate a small Haskell-side
 checkpoint library. Share immutable snapshot and branch-management machinery,
 not a universal restore of all runtime state. Existing Next saved `Work` and I/O

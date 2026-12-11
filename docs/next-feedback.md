@@ -25,6 +25,12 @@ allowance. A checkpoint cannot be serialized by printing its Haskell `Show` form
   existence. Cooperative source checkpoints are still being implemented; opaque
   exact resumption alone does not satisfy ordinary-source reconstruction.
 
+Proved mismatches (`proved_mismatch`), empty lookups (`absent_lookup`) and
+invalid callable operands (`invalid_operand`) explain established failures. They
+are separate from unresolved or budget-stopped work. Internal member scans and
+candidate discovery do not emit caller-facing mismatch noise; rejected explicit
+caller alternatives may still have diagnostics even when other alternatives succeed.
+
 Diagnostics contain a stable code, explanation, structural path, relevant logical
 variable IDs and retained obligations when available. IDs are session-local and
 cannot identify variables across independent probes. Explanations never refine
@@ -54,7 +60,24 @@ between requests. Residual source and diagnostics have separate displays.
 Legacy `probe`, `probeWith` and `renderJSON` remain compatibility interfaces.
 They do not expose the detailed report's full diagnostic/checkpoint API.
 
+## Boundary invariant and current acceptance gap
+
+The [component-boundary contract](spec/solver-and-evaluator-contract.md#component-boundaries-and-reified-intermediate-work)
+requires intermediate work leaving an engine to be reified with its semantic
+context. The current opaque in-process checkpoint API is implementation
+machinery, not an exception to that rule or a complete cross-component return
+format. Cases that expose only an opaque checkpoint and cannot reconstruct the
+required suspension remain acceptance gaps. Do not treat the checkpoint's
+availability as completion of reusable stopped-work support.
+
 ## Completion status
+
+Budget-stopped empty-program queries consisting of scalar literals, lexical
+callable associations and applications now expose reusable source. Completed
+operands and enclosing calls are retained; source reconstruction and exact
+in-process resumption are tested across small reduction allowances. This does
+not yet cover declarations, guards, clouds, effects or shared query variables.
+Those broader source-checkpoint cases remain required acceptance gaps.
 
 Implementation and independent acceptance are tracked in the
 [work record](agents/work/solver-feedback.md). General semantic continuations,

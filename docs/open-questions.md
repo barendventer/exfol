@@ -500,22 +500,6 @@ inspection exports a durable artifact or a separate operation provides serializa
 until the versioning/serialization design exists.
 
 
-## Literal values as module interfaces
-
-Deferred until module synthesis/materialization from variables: should visible
-base values and symbolic expressions be erasable modules, or remain distinct
-values used through blessed ordinary protocol modules? Explore both alternatives.
-A module's key can be a distinct owned atom or a canonical structural representation;
-per-expression opaque nominal interning is not required. Keep literal recognition
-and erasure separate from core correctness if the experiments support that boundary.
-See the [proposal and acceptance experiments](proposals/literal-modules.md).
-
-Literal-module support may be selected per family: strings/numbers need not wait
-for symbolic-expression support. Require local recognition of canonical intrinsic
-keys (the primordial-table model), not mutable interning. Decidable unambiguous
-parsing, terminating canonicalization and the promised equality are separate
-obligations; see the proposal's per-family recognition section.
-
 ## Future explicit exports and local bindings
 
 Consider explicit exports when revisiting module interfaces. The current policy

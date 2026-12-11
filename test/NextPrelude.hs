@@ -24,6 +24,22 @@ main = hspec $ do
     mapM_ (check True) cases
   finiteReferenceCases
   symbolicPreimageBoundaries
+  describe "scope-preserving construction normalization" $
+    it "beta-reduces an immediate association call in an enclosing input" $ do
+      let query = "(((?q1 => ((q1 ?q2) => q2)) ?q0) => q0)"
+          report = Probe.probe "beta-under-input" "" query
+      saved <- case report of
+        Probe.Success [Probe.Reusable source] -> pure source
+        other -> fail ("expected a reusable relation, got " ++ show other)
+      parsed <- either (fail . show) pure (Parser.parseExpression "beta-reconstruction" saved)
+      -- The targeted redex must be reduced during construction, preserving the
+      -- outer parameter captured by the nested association. Literal equality
+      -- must not execute the application to make this check pass.
+      case parsed of
+        S.Associate (S.Apply (S.Associate (S.Introduce _) _) _) _ ->
+          fail ("immediate association application remains unreduced: " ++ saved)
+        _ -> pure ()
+      Probe.probe "beta-reconstructed" "" saved `shouldBe` report
 
 cases :: [(String, String)]
 cases =

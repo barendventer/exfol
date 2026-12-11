@@ -52,8 +52,18 @@ Qualitative observations, not measured token accounting:
 - Repeated builds and broad suites consume validation effort; one validation
   owner batches focused checks before broad acceptance runs. Existing logs above
   provide actual checks rather than inferred success.
-- Declaration-stage reconstruction has a language-design blocker (D1 in the
-  review queue). Stop speculative implementation there until that choice is made.
+- The approved local-declaration slice required updates across explicit syntax,
+  scope, equality, reconstruction, annotation and test traversals. Independent
+  review exposed capture, alpha-renaming, inverse refusal and import-authority
+  defects before acceptance. Exhaustive GADT matches caught two omitted walkers;
+  retain those compiler checks rather than suppressing warnings.
+- Broad regression evidence is now separated from deliberately failing checkpoint
+  acceptance. Cabal stops after a failed suite, so a single combined invocation
+  had hidden later suites; run the known-gap suite separately.
+- Frontend syntax and ordinary Let reconstruction do not discharge the original
+  budget-checkpoint gaps. Implement compositional query frames as a bounded slice
+  before declaration frames, using existing focused tests instead of repeatedly
+  rerunning every broad suite during fixes.
 
 Future handoffs should update these observations with concrete retry counts or
 elapsed-time evidence when available, and report only material changes.

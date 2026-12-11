@@ -17,6 +17,17 @@ Braces construct inspectable choice values, generalizing relation notation.
 Prefix `...` selects alternatives from a choice. The complete grammar and
 product encoding remain open. These forms are not implemented in the prototype.
 
+## Literal atoms and explicit interfaces
+
+Literals remain opaque atoms, distinct from modules and relations. A bare literal
+has no implicit module members or automatically supplied module interface.
+Programmers may explicitly construct a module around a value or logical variable;
+parameterized standard-library modules may provide such wrappers. For example,
+`string("blade").append("runner")` illustrates a possible wrapper interface,
+not an implemented library or additional syntax guarantee. The wrapper is a module;
+the underlying literal remains an atom. This does not change the separate
+[symbolic-expression protocol](symbolic-expressions.md).
+
 ## Expressions with alternatives
 
 A choice is an ordinary inspectable value containing alternatives. Selecting
@@ -78,6 +89,40 @@ A solver's alternatives for a variable assignment are not automatically a choice
 value: either `x = 3` or `x = 5` differs from `x = {3; 5}`. Explicit selection
 keeps these levels distinct. Applying a relation explores its association
 alternatives; selecting a choice of relation values first is another level.
+
+### Why precipitation is primitive
+
+The singleton extractor `{?x} => x` does not replace `...`. Cloud patterns match
+the whole cloud: it unwraps `{3}`, fails on `{}`, and fails on `{3; 5}`. Multiple
+solutions for `x` describe multiple singleton clouds, not the members of one
+larger cloud. Conversely, reversing `?x => {x}` gives that same singleton
+extractor. Converse reverses existing associations; it does not merge singleton
+inputs into an arbitrary cloud or supply a membership operation. Defining the
+relation between every cloud and each of its members would already require the
+capability being sought. Keep explicit one-level precipitation rather than
+claiming either construction implements general cloud elimination.
+
+### Why relations are directly callable
+
+A cloud of associations is a relation, so ordinary application explores its
+applicable associations without requiring precipitation at every call site:
+
+```text
+{1 => 3; 1 => 5}(1)          produces 3 and 5
+```
+
+This is relational lookup, not implicit recursive precipitation. A nested cloud
+of relation values is a different level of data:
+
+```text
+...{{1 => 3}; {1 => 5}}(1)   explicitly exposes the two relations to application
+```
+
+Do not infer automatic descent through nested clouds from the direct-call rule.
+The application and precipitation rules should preserve this distinction; the
+examples here state the design rationale, not a claim of complete implementation
+parity for every nested form. This convenience is justified by associations being
+the constituents of relations, rather than by arbitrary container overloading.
 
 Runtime representation is implementation-defined. A generator is a useful
 recommendation for incremental observation, not a language requirement. Choices and relations denote sets: repeated identical members are idempotent.

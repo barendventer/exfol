@@ -8,7 +8,7 @@ import {searchKeymap, highlightSelectionMatches} from '@codemirror/search';
 import {setDiagnostics} from '@codemirror/lint';
 const $ = id => document.getElementById(id);
 const legacyKeywords = ['reduce','function','injective','functions','injections','kinds','let','in','else','then','if','unless','converse','empty','assert','new','free','where','outside','tag','true','false'];
-const nextKeywords = ['namespace','module','import','fresh','new','free','not','this'];
+const nextKeywords = ['namespace','module','import','fresh','new','free','not','this','let','in'];
 let languageMode='next';
 const keywordsForMode=()=>languageMode==='next'?nextKeywords:legacyKeywords;
 const languageSlot=new Compartment();

@@ -926,6 +926,11 @@ are documented explicitly.
 
 ## 4. Normalize and optionally content-address definitions
 
+- Add scope-preserving beta-reduction under association inputs and outputs,
+  including the [nested-converse-shaped acceptance case](parity-sprint.md#scope-preserving-beta-reduction-acceptance).
+  Preserve outer captures and inner binders; validate behavior and reusable source.
+  This is post-parity unless a required parity case establishes a dependency.
+
 - Define a terminating normalization procedure for the supported fragment,
   including alpha-equivalence and agreed relational laws.
 - Separate canonical-definition equality from broader semantic equivalence;
@@ -1274,6 +1279,12 @@ accelerators. No effects implementation is added to the immediate induction work
 
 ## Arithmetic and string operations backlog
 
+Current prototype parity remains the immediate priority; symbolic algebra does
+not expand its acceptance requirements. When arithmetic work begins, follow the
+[numeric implementation direction](spec/numeric-symbolic-layer.md#direction-for-future-arithmetic-implementation):
+start with supported forward reductions and faithful constrained symbolic
+preimages, without requiring complete inversion or enumerating inverse spaces.
+
 Specify concrete operations independently of host callbacks, including integer
 bounds/overflow, division, string indexing units and failure domains. Keep their
 symbolic representations inspectable and reconstructible. Concrete evaluation
@@ -1414,18 +1425,37 @@ not gates on module or solver milestones. Stable declaration identity across
 edited-source rebuilds is part of that future policy, not unfinished basic imports.
 
 
-### Deferred module-representation decision checkpoint
+### Literal representation decision
 
-When beginning to solve for and materialize modules from logical variables,
-compare [literal values as erasable modules](proposals/literal-modules.md) against
-retaining distinct base values with blessed protocol modules. Explore both;
-neither is selected by this record. Canonical structural expression keys need not
-be freshly allocated or globally interned. Investigate generative instantiation
-separately: materialization alone does not freshen a structural key.
+Literals remain opaque atoms. Module synthesis and materialization need no
+support for implicit literal modules or their erasure. Explicit parameterized
+module wrappers are an optional standard-library pattern; see the
+[decision and illustrative interface](proposals/literal-modules.md). This adds no
+work to the parity sprint.
 
-Try recognizing literal modules in a separate backend pass. The intended boundary
-is that a missed erasure optimization leaves correct generic behavior, rather than
-making core solving depend on recognition. Validate that boundary experimentally,
-including unresolved module values, equality, import freshness and reconstruction.
-This is a decision trigger for future module synthesis, not an immediate parity
-prerequisite or a commitment to changing primitive semantics.
+## Future library projects: dataflow and weighted sampling
+
+These are application experiments after current parity work, not new primitive
+requirements or a claim that the present implementation can execute them fully.
+Implement their transformations in Exfol, reporting missing general capabilities
+rather than supplying application-specific host implementations.
+
+- **Finite reactive dataflow:** begin with a small Rx-style event-processing graph:
+  extract text from simulated input events, filter empty text and construct display
+  update requests. Use explicit event identities or sequence positions so repeated
+  identical events remain distinct under cloud set semantics. Express graph steps
+  as relations over configurations; use a supported fueled driver, preserving
+  branch correlations and reusable suspensions. Test branching, filtering,
+  stop/reconstruct/resume equivalence and speculative sibling isolation. A later
+  selected UI driver may consume updates and supply live events. Defer clocks,
+  feedback cycles, cancellation and backpressure until the finite foundation works.
+- **Weighted/non-uniform sampling:** explore a random-fu-style library of inspectable
+  distribution descriptions and relational transformations, interpreted by an
+  explicitly selected driver. Preserve weights or multiplicities as data: a cloud's
+  set semantics does not encode probability by repeated equal members. Specify
+  entropy requests, branching and observation/replay policy before claiming a
+  sampling interpreter; pure solving does not draw random samples implicitly.
+
+Both projects explore user-defined interpreters assembled from existing symbolic
+protocols. Associations express transition direction; explicit drivers specify
+strategy. They do not add implicit execution or expose private evaluator state.

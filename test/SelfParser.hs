@@ -58,7 +58,7 @@ main = hspec $ do
       (status, output, errors) <- Process.readProcessWithExitCode "exfol-next"
         ["run", "test/next-evaluation/dependent-pattern.exfol"] ""
       shouldBe (status, output) (Exit.ExitFailure 1, "")
-      shouldBe errors "relation-pattern membership depends on unresolved computation\n"
+      shouldBe errors "strict value-only API cannot execute pending work\n"
     mapM_ (\(sugar, expansion) -> it ("agrees with explicit expansion: " ++ sugar) $ do
       actual <- outputs sugar
       expected <- outputs expansion
@@ -73,6 +73,16 @@ main = hspec $ do
       shouldBe errors ""
       shouldBe (Bootstrap.parseExpression "result-data" output) (Right expected))
       [("f x y", node [text "apply", node [text "apply", name "f", name "x"], name "y"]),
+       ("let {} in x", node [text "let", list [], name "x"]),
+       ("let { x = 3; } in x : required", node [text "let",
+         list [node [text "annotated", list [], node [text "binding", text "x", node [text "number", text "3"]]]],
+         node [text "guard", name "x", name "required"]]),
+       ("let {} in f x", node [text "let", list [], node [text "apply", name "f", name "x"]]),
+       ("let {} in x => y : required", node [text "let", list [], node [text "guard", node [text "associate", name "x", name "y"], name "required"]]),
+       ("let {} in let {} in x", node [text "let", list [], node [text "let", list [], name "x"]]),
+       ("f (let {} in x) y", node [text "apply", node [text "apply", name "f", node [text "let", list [], name "x"]], name "y"]),
+       ("(let {} in x) : required", node [text "guard", node [text "let", list [], name "x"], name "required"]),
+       ("letter inside", node [text "apply", name "letter", name "inside"]),
        ("?x => x", node [text "associate", node [text "parameter", text "x"], name "x"]),
        ("a => b => c", node [text "associate", name "a", node [text "associate", name "b", name "c"]]),
        ("a => b : c", node [text "guard", node [text "associate", name "a", name "b"], name "c"]),
@@ -95,13 +105,17 @@ main = hspec $ do
       shouldBe (status, errors) (Exit.ExitSuccess, ""))
       ["module M { x = free; }", "import fresh Tools.Factory(Word)", "'(?x => x)",
        "'($(x) ~(?tree))", "(@debug.trace() (f x))", "f(...{3;6})",
+       "let { namespace N { x = 3; } ...{}; @hint.inspect y = N.x; } in y",
+       "let { M = module M {}; } in import M", "'(let {} in x)",
        "\"\\u{10ffff}\"", "\"\\u{000000}\"", "\"\\u{d7ff}\"", "\"\\u{e000}\""]
     mapM_ (\source -> it ("rejects malformed syntax: " ++ source) $ do
       (status, output, errors) <- parse "expression" source
       shouldBe status (Exit.ExitFailure 1)
       shouldBe output ""
       shouldBe errors "I/O computation produced no request or result\n")
-      ["? x", "... x", "(x", "{x,y}", "a =>", "this", "\"\\q\"", "\"\\u{}\"",
+      ["let {}", "let {} in", "let { x = 3 } in x", "let x = 3; in x", "let { 3; } in x",
+       "?let", "?in", "N.in", "let { in = 3; } in x",
+       "? x", "... x", "(x", "{x,y}", "a =>", "this", "\"\\q\"", "\"\\u{}\"",
        "\"\\u{d800}\"", "\"\\u{00DFFF}\"", "\"\\u{110000}\"", "\"\\u{0000000}\"", "\"\n\""]
   describe "general evaluator machinery (no grammar-specific host operations)" $ do
     mapM_ (\(fixture, expected) -> it fixture $ do
@@ -140,7 +154,7 @@ main = hspec $ do
       (status, output, errors) <- parse "program" source
       shouldBe (status, output) (Exit.ExitFailure 1, "")
       shouldBe errors "I/O computation produced no request or result\n")
-      ["x = 3", "@check.empty", "namespace N { x = ; }", "@check.equal({3},) x = 3;"]
+      ["let = 3;", "in = 3;", "x = 3", "@check.empty", "namespace N { x = ; }", "@check.equal({3},) x = 3;"]
 
 parserPath :: FilePath
 parserPath = "examples/next/parser/expression.exfol"

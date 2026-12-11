@@ -584,7 +584,7 @@ for (const [name,source,query,status] of [
   ['empty cloud succeeds','','{}','success'],
   ['precipitated empty cloud has no outputs','','...{}','no_outputs'],
   ['source syntax error','value = {;','value','parse_error'],
-  ['unknown name is refused','','missingName','refused'],
+  ['unknown name is an input error','','missingName','input_error'],
 ]) test(`next probe: ${name}`,()=>{const r=nextProbe(source,query);assert.equal(r.protocol,'exfol.probe');assert.equal(r.version,1);assert.equal(r.status,status,JSON.stringify(r));assert.equal(r.annotations,'unexecuted');});
 test('next spreads accumulate exports without changing lexical scope',()=>{
   const source='M=module Example{local=1;...{"local"=>3;"forwarded"=>2};observed=local;};';
@@ -594,7 +594,7 @@ test('next spreads accumulate exports without changing lexical scope',()=>{
     assert.deepEqual(result.values.map(value=>value.source).sort(),expected);
   }
   const invalid=nextProbe('M=module Example{...{"forwarded"=>2};observed=forwarded;};','M');
-  assert.equal(invalid.status,'refused',JSON.stringify(invalid));
+  assert.equal(invalid.status,'input_error',JSON.stringify(invalid));
   assert.match(invalid.message,/unresolved name: forwarded/);
 });
 test('next re-exports preserve arbitrary association keys',()=>{
@@ -708,9 +708,9 @@ test('next query-local variables share references and retain constraints',()=>{
 test('next query-local scope is fresh between probes and rejects collisions',()=>{
   const first=nextProbe('','?x');
   assert.equal(first.status,'constrained',JSON.stringify(first));
-  assert.equal(nextProbe('','x').status,'refused');
-  assert.equal(nextProbe('x=7;','?x').status,'refused');
-  assert.equal(nextProbe('','(?x,?x)').status,'refused');
+  assert.equal(nextProbe('','x').status,'input_error');
+  assert.equal(nextProbe('x=7;','?x').status,'input_error');
+  assert.equal(nextProbe('','(?x,?x)').status,'input_error');
 });
 test('next query introductions round-trip independent variable identities',()=>{
   const r=nextProbe('','(?x,?y)');
@@ -1081,4 +1081,33 @@ test('next unavailable reconstruction is diagnostic and preserves successful exi
   assert.equal(result.status, 'success', JSON.stringify(result));
   assert.equal(result.values[0].reconstruction, 'unavailable');
   assert.ok(result.diagnostics.some(item => item.code === 'reconstruction_unavailable'), JSON.stringify(result));
+});
+
+// Actual shared Wasm runtime: successful reconstruction, not a JS evaluator.
+test('next local declarations retain refinements and reconstruct their result', () => {
+  const result = nextProbe('', 'let { x=free; required=({3=>{}})(x); } in x');
+  assert.equal(result.status, 'success', JSON.stringify(result));
+  assert.deepEqual(result.values.map(value => value.source), ['3']);
+  assert.deepEqual(nextProbe('', result.values[0].source).values, result.values);
+});
+test('next scalar application checkpoints reconstruct across small budgets', () => {
+  for (const query of ['(?x=>x)(3)', '(?f=>f(3))(?x=>x)', '3(5)']) {
+    const expected = nextProbe('', query);
+    let stopped = 0;
+    for (let limit = 0; limit <= 100; limit++) {
+      const result = execute(module, {source:'', query, mode:'next-probe', reductionLimit:limit});
+      if (result.status !== 'stopped') continue;
+      stopped++;
+      assert.equal(result.residual.reconstruction, 'available', JSON.stringify({query, limit, result}));
+      const restored = nextProbe('', result.residual.source);
+      assert.equal(restored.status, expected.status, JSON.stringify({query, limit, restored}));
+      assert.deepEqual(restored.values, expected.values);
+    }
+    assert.ok(stopped > 0, `expected a checkpoint for ${query}`);
+  }
+});
+test('next proved mismatch diagnostics stay separate from stopped work', () => {
+  const result = nextProbe('accept={3=>7};', 'accept(5)');
+  assert.equal(result.status, 'no_outputs', JSON.stringify(result));
+  assert.ok(result.diagnostics.some(item => item.code === 'proved_mismatch'), JSON.stringify(result));
 });

@@ -149,3 +149,31 @@ later refinement/refutation, CLI execution and reusable source. Broad native
 validation and all 437 actual WebAssembly engine tests pass. General open
 inclusion and arbitrary reverse guarded solving are not claimed complete. See the
 [capability and review record](agents/work/guarded-cloud-inclusion.md).
+
+## Scope-preserving beta-reduction acceptance
+
+`test/NextPrelude.hs` includes the requested construction-normalization case:
+
+```text
+(((?q1 => ((q1 ?q2) => q2)) ?q0) => q0)
+```
+
+The immediate application can substitute the outer parameter for `q1`, but must
+retain the nested association's own `q2` binder and its capture of the outer
+parameter. Moving an introduction into the nested scope is not a sound textual
+shortcut. The acceptance checks removal of this specific redex and stable reusable
+reconstruction. Additional capture/correlation behavior checks are required when
+implementing the reduction; this test alone is not a proof of the transformation.
+
+This is a known failing normalization acceptance case, not a regression or a
+completed feature. No original-prototype equivalent or currently blocked parity
+example has been established: the prototype uses a primitive converse, while
+Next expresses converse through a nested association. Schedule the general
+reduction with post-parity normalization unless a required prelude/materialization
+case demonstrates that it is a parity dependency. Do not broaden literal equality
+into evaluation to address it.
+
+Validation: the focused pinned-Nix test compiles and fails on the retained
+immediate application, as intended for the missing capability (one case, one
+failure; `/tmp/exfol-beta-acceptance.log`). It is not marked pending or treated
+as successful refusal.

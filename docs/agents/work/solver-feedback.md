@@ -1,91 +1,119 @@
 # Solver feedback and reusable checkpoints
 
-Status: partial implementation. Latest edits are not fully validated or independently
-approved. Declaration-source reconstruction awaits a user design decision.
+Status: proof-only diagnostics implemented and independently reviewed; local
+nonrecursive declarations implemented and independently reviewed. Ordinary-source budget
+checkpoints remain incomplete. No claim of full parity or boundary compliance for
+opaque-only checkpoints.
 
 ## Objective and ownership
 
-Retain reusable ordinary expressions when reasoning or cooperative budget limits
-stop evaluation; expose bounded structured diagnostics through shared CLI/browser
-APIs. Preserve failure versus uncertainty, joint constraints, scope, alternatives
-and nominal identities. Never replay completed allocations or execute external I/O.
-No new syntax, commit or publication has been authorized for this capability.
+Return reusable suspensions at solver/evaluator boundaries, preserving scope,
+shared constraints, alternatives, captures and resolved nominal identities.
+Diagnostics stay nonsemantic, bounded and separate from success/absence/stopped
+work. Do not replay completed allocations or execute program I/O during probes.
 
-Acceptance retains all outcome distinctions: proved failure, returned empty
-cloud, unrestricted/constrained success, stopped work and mixed alternatives.
-Diagnostics and their limits must not affect semantic results. Resume must agree
-with uninterrupted execution without replaying allocations; later refinement or
-refutation must preserve independent alternatives, captures, joint contexts and
-whole-context import refresh. Reconstructed source must preserve meaning and
-its second round trip must be canonical. Hard host termination is not failure
-and need not provide a checkpoint. Required gaps remain failing acceptance cases.
+- Runtime owner: feedback_runtime_resume, Core.hs and Evaluation.hs; Feedback.hs
+  proof-reason constructors. General mechanisms only; no application algorithms.
+- Frontend owner: local_declaration_frontend, Syntax/Parser, parser tests and
+  grammar/binder/reserved-word documentation; frontend slice frozen.
+- Coordinator: focused tests, CLI/editor integration, documentation and serial
+  pinned-Nix bounded validation. Preserve earlier dirty documentation work.
+- Independent reviewer: feedback_proof_review; proof/editor and Let slices reviewed; restricted application checkpoint slice reviewed.
+- User authorized commit, Git push and sandbox publication on 2026-12-11.
+  Preserve the documented acceptance gaps; publication is not a parity claim.
+  Do not infer test success from compilation alone.
 
-- Runtime owner: evaluator; general mechanisms only.
-- Tooling owner: probe, CLI/browser adapters and presentation; shared semantics.
-- Conformance owner: `test/NextFeedback.hs`, fixtures and independent delta review.
-- Coordinator: integration, records and serialized pinned-Nix bounded validation.
+## Current implementation
 
-Workers hit the account usage limit. Do not assume a failed worker's last edits
-were compiled. Further assignments use the concise workflow/template, not the
-conversation history. Baseline: `/tmp/exfol-before-feedback.hs` and
-`/tmp/exfol-feedback-dirty-status`. Pre-efficiency snapshots also exist under
-`/tmp/exfol-efficiency-baseline/`.
+- Feedback options bound reductions, diagnostic entries/frames/traversal. Reports
+  distinguish success, constrained success, no outputs, partial/stopped work,
+  failures and opaque in-process checkpoints. Opaque continuations alone do not
+  satisfy the reified boundary contract. Checkpoint availability is not completion.
+- Live-stop evidence is filtered against current saved work. New proof events
+  explain actual closed-key mismatch, empty lookup and invalid callable operand.
+  They survive completion, but eager dependency history is cleared before query.
+  Scoped suppression excludes internal member scanning and finite candidate
+  discovery; caller-driven exported relation failures remain visible.
+- Proof and stop collection are bounded separately, then jointly capped for
+  presentation. Collection adds no semantic reductions, matching or allocations.
+  Suppression restores policy on normal/fault exits and across cooperative pause.
+- User approved D1: implement `let { declarations } in expression`. Syntax.Let
+  retains sequential declarations and a body; Core.Let retains surface declarations
+  and body for scope-aware preparation. No module sealing, refresh or import
+  authority is granted. Focused tests cover shared refinements, escaping captures,
+  private-name alpha equality, retained import authority and reusable inverse refusal.
+- Allocation-free empty-program scalar/callable applications now retain private
+  compositional source frames across preparation, operands, matching, beta bodies
+  and normalization. A syntactic certificate excludes broader constructs until
+  their corresponding frames exist. Exact opaque continuation resumption remains
+  separate. Identity, nested calls and invalid scalar callees pass every budget
+  cut from 0 through 100, with source/resume equivalence and canonical reconstruction.
+- Desktop already renders diagnostics and reusable expressions from the shared
+  probe. Added actual-process mismatch/stopped/local-declaration cases, synchronized
+  let/in highlighting with CodeMirror, and aligned disclosure outer margins.
 
-## Current interfaces and implementation
+## Verified evidence
 
-- `Exfol.Next.Feedback`: evaluator-independent options, reasons and diagnostic
-  types, extracted unchanged during the efficiency task. Evaluation reexports
-  them; native/browser manifests register the module.
-- Probe `Options` defaults: 20,000,000 reductions, 32 diagnostics, eight frames,
-  4,096 diagnostic traversal steps. Negative limits are invalid.
-- `probeReport[With]` returns semantic result, typed diagnostics/truncation,
-  failure classification and optional opaque checkpoint. `resumeReport[With]`
-  resumes exact private instructions; completed allocations are not repeated.
-- CLI `probe --limit N FILE EXPRESSION` and browser use the same API. Version-1
-  JSON adds diagnostics, failure kind and checkpoint availability. Legacy probe
-  wrappers remain. Opaque checkpoints are not transferable JSON resume tokens.
-- Dedicated matching-allocation analysis and preflight retain some unsupported
-  matches without speculative allocation. Explicit specialist quotas are
-  independent of global invocation allowance.
-- Current stop diagnostics are filtered against live work rather than reporting
-  resolved temporary stops or unrelated module history. A bounded diagnostic key
-  replaced derived Work equality; these latest edits still need validation.
+- Baseline /tmp/exfol-feedback-resume-baseline.log: feedback33 cases12 failures
+  (seven budget-source checkpoints and five missing why-not cases).
+- /tmp/exfol-feedback-proof-refined.log: only two of68 probe cases differed because
+  they now correctly explain rejected caller alternatives. Expectations updated.
+- /tmp/exfol-desktop-proof-diagnostics.log: real GTK/native proof presentation,
+  stopped-source distinction, alignment, layout/preferences and real IO pass.
+  This predates addition of the local-declaration desktop case.
+- /tmp/exfol-feedback-let-stable.log: 49 feedback cases, only the seven known
+  budget-source checkpoint failures. New proof, Let, capture, authority, alpha and
+  inverse-refusal cases pass. Independent correctness/maintenance review passes.
+- /tmp/exfol-feedback-let-regressions.log: constraints84, IO19, modules69,
+  nominal87, probe71, residual49, core/parser531 and XML31 pass. Self-parser79
+  has one outdated strict pending-work diagnostic expectation; correction and
+  Exfol-written Let parser support are in progress. The test-only finiteFree
+  traversal warning was corrected afterwards and needs recompilation.
+- /tmp/exfol-let-round-trip.log: 95 first-order round-trip cases pass.
+- /tmp/exfol-desktop-let-diagnostics.log: actual GTK/CLI checks pass, including
+  Let, proof/stopped distinction, allocation, explicit IO and disclosure alignment.
+- /tmp/exfol-let-parser-validation.log: 101 self-parser cases, one failure:
+  own-source parsing exhausts the evaluator reduction allowance in 94.6s. New
+  Let syntax tests pass. Exfol-level dispatch optimization is being retested with
+  the unchanged allowance and host limits. No host parser workaround added.
+- /tmp/exfol-query-checkpoint-validation.log: 51 feedback cases, six failures,
+  all remaining broader checkpoint-source requirements. The completed-operand
+  source acceptance now passes. Independent checkpoint and Exfol keyword-dispatch
+  correctness/maintenance review passes. No new GHC warnings. Cabal stopped before
+  the probe suite; the subsequent frozen regression run covers it.
+- /tmp/exfol-let-parser-optimized.log: local-only prefix optimization still exceeds
+  the own-source reduction allowance. A general finite keyword dispatch is now
+  implemented in Exfol and reviewed; execution validation passes.
+- /tmp/exfol-checkpoint-parser-regressions.log: probe71, core/parser531 and
+  self-parser101 pass. Own-source parsing completes in the unchanged allowance;
+  the full self-parser suite takes 87.7s under the same 120s/768MiB/256MiB limits.
+  The application optimization uses finite keyword-prefix dispatch, not new host
+  logic. No new GHC warnings.
+- /tmp/exfol-checkpoint-wasm.log: actual Haskell Wasm compilation and frontend
+  bundle succeed; build script regenerates the engine snapshot. After current
+  input-error goldens and new regressions, /tmp/exfol-checkpoint-wasm-tests.log has
+  444 cases:443 pass, one unchanged required empty-cloud budget-source failure.
+  New Let, application source matrix and mismatch diagnostics pass. Independent
+  tooling review passes; its nonvacuous stop-count suggestion was added and the
+  focused actual-Wasm matrix rerun passes (/tmp/exfol-checkpoint-wasm-matrix.log).
+- /tmp/exfol-checkpoint-flatpak.log: local installed Flatpak updated; bundled probe
+  and explicit IO smoke checks pass. Installed GTK/probe smoke launch also passes
+  (/tmp/exfol-checkpoint-installed-smoke.log). No public Site publish or Git commit.
+  Existing editor windows need reopening to load the updated installation.
 
-## Last trustworthy evidence
+## Open findings and next slices
 
-`/tmp/exfol-feedback-stage6-broad.log`: 599 prelude cases, 95 reconstruction
-cases and 93 doctests pass. Next suites pass except one strict-API diagnostic
-regression and source-checkpoint acceptance. Self-parser parses its own source;
-its suite takes 79.47s under unchanged 120s/768MiB-cgroup/256MiB-heap limits.
-Its sole failure describes pending `main` as missing; source has a correction
-that is not yet rerun.
-
-Feedback acceptance at that snapshot: 26 cases, 19 pass and seven fail for
-ordinary-source budget checkpoints. Stale-stop and unrelated-module-history
-cases pass. Independent coverage is now 33 cases including why-not assertions;
-these additional tests have not run. No actual Wasm validation of this capability
-has completed. Earlier validated baseline had 437 Wasm cases.
-
-## Open findings and next slice
-
-1. Compile current edits, then focus on feedback/probe and the strict-main case.
-   Check traversal-budget integration across runtime/tooling. Do not repeatedly
-   run broad suites while only rediscovering recorded source gaps.
-2. Complete query-stage compositional source frames, retaining outer application,
-   row/cloud, guard, negation and normalization work. No original-query replay or
-   latest-leaf-only representation. Declaration-stage source remains separate.
-3. Implement actual why-not evidence: `proved_mismatch`, `absent_lookup`,
-   `invalid_operand`. Keep proof events separate from live-stop diagnostics; hide
-   dependency history while retaining caller-parameter explanations. Remaining
-   inverse/guard/allocation obligations still need reusable representations.
-4. Obtain independent actual-diff review; then run broad native and actual Wasm
-   validation at a coherent integration point.
-
-Confirmed design gap: `x=free; required=({3=>{}})(x); answer=x;` yields 3, but a
-cloud-wrapped lambda translation leaves x unrestricted. Guarding the entire
-continuation also wrongly discards independent rows after contradiction. A
-synthetic module changes root import eligibility and sealing. Do not use these
-encodings or assume future declarations are already in the extraction scope.
-The user was asked whether to bring forward planned nonrecursive local
-declarations or leave declaration-stage source support unfinished. Await that
-answer; continue independent work without speculative new syntax.
+1. Preserve the verified Exfol-written Let parser and own-source acceptance.
+   No application parsing logic or budget increases were added to the host.
+2. Extend the tested scalar/application source frames to cloud/row, guard,
+   negation and shared-variable contexts. Never replace the continuation
+   with its latest leaf or replay the original query.
+3. Use approved local declarations for declaration-stage source frames, retaining
+   completed values/effects, shared contexts and unchanged root import eligibility.
+   Syntax alone does not implement checkpoint reconstruction.
+4. Extend independent review and focused native/Wasm acceptance with each next
+   frame slice. Keep the deliberate beta-normalization acceptance failure distinct
+   from regressions and the six native/one browser source-checkpoint gaps.
+5. Editor and playground tooling already consume shared reports; keep diagnostics
+   separate from reusable expressions. Host kills remain resource interruption,
+   not absence.

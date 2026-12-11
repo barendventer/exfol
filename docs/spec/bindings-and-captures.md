@@ -40,3 +40,24 @@ parameter introduction. `fresh` remains an import modifier. Namespace/module
 
 This is the family specification. The prototype retains its existing implicit
 pattern binders and explicit enclosing-reference syntax.
+
+## Local declarations
+
+`let { declarations } in expression` introduces sequential nonrecursive lexical
+bindings. Each declaration sees the enclosing scope and preceding declarations;
+its own new binding and later declarations are unavailable. The body sees the
+completed local scope. Existing duplicate-name and capture rules still apply.
+Namespace, spread and annotation declarations retain their ordinary meaning.
+Local names do not become bindings in the enclosing lexical scope.
+
+Local declarations and their body share the enclosing refinement context.
+Required uses can therefore refine a preceding logical binding and its aliases;
+contradictions eliminate dependent contributions while preserving independent
+alternatives. A local block is not a module sealing/import boundary and does not
+refresh logical identities or grant module/root-program import authority.
+Reconstruction must retain these dependencies, captures and resolved allocations;
+a cloud-wrapped lambda or synthetic module is not an equivalent encoding.
+
+The Next surface AST, parser and printer represent this form directly. Evaluator
+and stopped-source support require their own semantic and reconstruction checks;
+parser round trips alone establish neither.

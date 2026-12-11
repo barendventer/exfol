@@ -19,6 +19,29 @@ An interpreter is relation data describing reductions; an evaluator is the mecha
 and policy applying them. Merely expressing a reduction as a relation does not
 prove that repeated reduction terminates.
 
+## Component boundaries and reified intermediate work
+
+Internal solver/evaluator state must not cross component boundaries. Whenever a
+component returns or yields unfinished semantic work to a caller, another engine
+or a tool, it must reify that work as a symbolic suspension. The representation
+must retain the continuation and all scope, joint constraints, correlations and
+established identities needed to preserve its meaning. A receiving component must
+not require access to private engine state or a host-language continuation.
+Ordinary constrained values remain distinct from suspended computation.
+
+Opaque in-process checkpoints may be used internally for efficient resumption,
+but do not satisfy this boundary contract by themselves. A hard process kill may
+prevent a usable return altogether; it must not be reported as semantic absence.
+Driver-owned live resources remain outside the pure solver/evaluator: symbolic
+effect requests do not serialize operating-system handles or execute effects.
+
+Transactions and nested savepoints are a likely common implementation pattern
+for branching reasoning. Speculation must isolate sibling contexts and respect
+the caller-provided root as its rollback floor. Rollback may discard a child
+branch; it must not broaden variables in a surviving context, forget established
+identity or observations, or undo/replay committed external effects. Savepoints
+are not required surface syntax or a mandated implementation data structure.
+
 ## 1. Soundness and preservation of solutions
 
 Let `Sol(C)` denote the joint assignments admitted by context `C`, under its

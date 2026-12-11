@@ -123,6 +123,8 @@ main = hspec $ do
         other -> fail ("outer resume bypassed the explicit zero specialist allowance: " ++ show other)
     mapM_ (\(title,source,query) -> it title $ steppedSources source query)
       [("reconstructs progressed checkpoints with a completed operand", "", "(?x=>x)(3)"),
+       ("reconstructs nested application checkpoints without losing the outer call", "", "(?f=>f(3))(?x=>x)"),
+       ("preserves absence for invalid scalar callees across checkpoints", "", "3(5)"),
        ("retains query-local introduction sharing in progressed checkpoint source", "", "((?x,x)=>7)(?value,value)"),
        ("retains guard and negation semantics in progressed checkpoint source", "", "7:not ((?x,x)=>{})(3,5)"),
        ("retains module and qualified lookup semantics in progressed checkpoint source", "M=module M{f=?x=>x;};", "M.f(3)")]
@@ -153,6 +155,89 @@ main = hspec $ do
       let restored = inspect Probe.defaultOptions "" saved
       Probe.reportResult restored `shouldBe` Probe.reportResult original
       Probe.reportFailure restored `shouldBe` Probe.reportFailure original
+  describe "local declaration refinement and reconstruction" $ do
+    it "threads required uses through sequential local bindings" $ do
+      let query = "let { x=free; required=({3=>{}})(x); answer=x; } in answer"
+      Probe.reportResult (inspect Probe.defaultOptions "" query)
+        `shouldBe` Probe.Success [Probe.Reusable "3"]
+    it "inherits an existing module import boundary without exporting local names" $ do
+      let source = "T=module T{value=7;}; M=module M{answer=let{A=import T;}in A.value;};"
+      Probe.reportResult (inspect Probe.defaultOptions source "M.answer")
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+      Probe.reportResult (inspect Probe.defaultOptions source "M.A")
+        `shouldBe` Probe.NoOutputs
+    it "retains an enclosing module's import authority in reconstructed closures" $ do
+      let source = "T=module T{value=7;}; M=module M{f=?x=>let{A=import T;}in A.value;};"
+          original = inspect Probe.defaultOptions source "M.f"
+      saved <- case Probe.reportResult original of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable module closure, got " ++ show other)
+      Probe.reportResult (inspect Probe.defaultOptions source ("(" ++ saved ++ ")(0)"))
+        `shouldBe` Probe.reportResult (inspect Probe.defaultOptions source "M.f(0)")
+      Probe.reportResult (inspect Probe.defaultOptions source saved)
+        `shouldBe` Probe.reportResult original
+    it "does not equate root and module closures with different import authority" $ do
+      let source = "T=module T{value=7;}; M=module M{f=?x=>let{A=import T;}in A.value;}; bad=?y=>let{A=import T;}in A.value;"
+      Probe.reportResult (inspect Probe.defaultOptions source "({M.f=>7})(bad)")
+        `shouldBe` Probe.NoOutputs
+    it "preserves joint variable sharing through an authority carrier" $ do
+      let source = "outside=free; T=module T{value=7;}; M=module M{f=?x=>let{A=import T;}in outside;};"
+          report = inspect Probe.defaultOptions source "(outside,M.f)"
+      saved <- case Probe.reportResult report of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        Probe.Constrained [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable shared module closure, got " ++ show other)
+      let query = "(?pair=>pair(1)(0):({3=>{}})(pair(0)))(" ++ saved ++ ")"
+      Probe.reportResult (inspect Probe.defaultOptions source query)
+        `shouldBe` Probe.Success [Probe.Reusable "3"]
+    it "does not turn local declarations into an import boundary" $ do
+      let query = "let { M=module M{value=7;}; A=import M; } in A.value"
+          result = inspect Probe.defaultOptions "" query
+      Probe.reportFailure result `shouldBe` Just Probe.InvalidInput
+    it "keeps independent alternatives when a local variable is refuted" $ do
+      let query = "let { x=free; first=({3=>{}})(x); conflict=({4=>{}})(x); } in ...{x;7}"
+      Probe.reportResult (inspect Probe.defaultOptions "" query)
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+    it "compares private local binding names up to alpha-renaming" $ do
+      let source = "f=?x=>let{a=x;}in a; g=?y=>let{b=y;}in b;"
+      Probe.reportResult (inspect Probe.defaultOptions source "({f=>7})(g)")
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+    it "canonicalizes local introductions independently of cloud order" $ do
+      let source = "f=?u=>let{}in {1=>?a;2=>?b}; g=?v=>let{}in {2=>?y;1=>?x};"
+      Probe.reportResult (inspect Probe.defaultOptions source "({f=>7})(g)")
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+    it "distinguishes shared local variables from independent ones" $ do
+      let source = "f=?u=>let{}in {1=>?a;2=>a}; g=?v=>let{}in {1=>?x;2=>?y};"
+      Probe.reportResult (inspect Probe.defaultOptions source "({f=>7})(g)")
+        `shouldBe` Probe.NoOutputs
+    it "preserves enclosing captures through local declarations" $ do
+      let query = "(?outer => let { alias=outer; } in alias)(9)"
+      Probe.reportResult (inspect Probe.defaultOptions "" query)
+        `shouldBe` Probe.Success [Probe.Reusable "9"]
+    it "retains a sound result or reusable suspension for inverse local bodies" $ do
+      let report = inspect Probe.defaultOptions
+            "f=?x=>let{}in x; r=f(?v)=>v;" "r(3)"
+      case Probe.reportResult report of
+        Probe.Success [Probe.Reusable "3"] -> pure ()
+        Probe.Stopped (Probe.Reusable saved) _ -> do
+          Parser.parseExpression "inverse-let" saved `shouldSatisfy` isRight
+          Probe.reportFailure report `shouldBe` Nothing
+          let restored = inspect Probe.defaultOptions "f=?x=>let{}in x; r=f(?v)=>v;" saved
+          again <- stoppedSource restored
+          again `shouldBe` saved
+          Probe.reportFailure restored `shouldBe` Nothing
+        other -> fail ("inverse local body lost its relational obligation: " ++ show other)
+    it "retains local refinements in captured callable results" $ do
+      let source = "f=let { x=free; required=({3=>{}})(x); } in (?unused=>x);"
+          report = inspect Probe.defaultOptions source "f"
+      saved <- case Probe.reportResult report of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        Probe.Constrained [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected reusable captured result, got " ++ show other)
+      Probe.reportResult (inspect Probe.defaultOptions source ("(" ++ saved ++ ")(0)"))
+        `shouldBe` Probe.Success [Probe.Reusable "3"]
+      Probe.reportResult (inspect Probe.defaultOptions source saved)
+        `shouldBe` Probe.reportResult report
   describe "proof-only branch elimination feedback" $ do
     it "explains a proved closed-key mismatch without changing absence" $
       expectAbsenceCode "" "({1=>7})(2)" "proved_mismatch"
@@ -172,11 +257,33 @@ main = hspec $ do
       Probe.reportResult report `shouldBe` Probe.Success [Probe.Reusable "7"]
       filter ((== "proved_mismatch") . Probe.diagnosticCode)
         (Probe.reportDiagnostics report) `shouldSatisfy` null
+    it "does not explain internal export-key scanning as caller branch failure" $ do
+      let report = inspect Probe.defaultOptions
+            "M=module M{first=7; second=9;};" "M.first"
+      Probe.reportResult report `shouldBe` Probe.Success [Probe.Reusable "7"]
+      Probe.reportDiagnostics report `shouldBe` []
     it "retains why-not feedback for caller arguments to an exported relation" $
       expectAbsenceCode "M=module M{accept={1=>7};internalMiss=({2=>9})(3);};"
         "M.accept(2)" "proved_mismatch"
     it "retains operand-exclusion feedback caused by a module caller" $
       expectAbsenceCode "M=module M{apply=?f=>f(3);};" "M.apply(5)" "invalid_operand"
+    it "retains successful siblings while explaining a rejected callable alternative" $ do
+      let query = "(...{5; {3=>7}})(3)"
+          report = inspect Probe.defaultOptions "" query
+          quiet = inspect (Probe.defaultOptions { Probe.diagnosticLimit = 0 }) "" query
+      Probe.reportResult report `shouldBe` Probe.Success [Probe.Reusable "7"]
+      Probe.reportResult quiet `shouldBe` Probe.reportResult report
+      map Probe.diagnosticCode (Probe.reportDiagnostics report) `shouldSatisfy` elem "invalid_operand"
+      Probe.reportDiagnostics quiet `shouldBe` []
+      Probe.reportTruncated quiet `shouldBe` True
+    it "bounds proof explanations independently of semantic outcomes" $ do
+      let query = "({1=>7; 2=>9; 3=>11})(4)"
+          report = inspect (Probe.defaultOptions { Probe.diagnosticLimit = 1,
+            Probe.diagnosticFrameLimit = 0 }) "" query
+      Probe.reportResult report `shouldBe` Probe.NoOutputs
+      length (Probe.reportDiagnostics report) `shouldBe` 1
+      map Probe.diagnosticPath (Probe.reportDiagnostics report) `shouldBe` [[]]
+      Probe.reportTruncated report `shouldBe` True
     it "resumes a zero-budget checkpoint to the uninterrupted finite answer" $ do
       source <- fixture "finite"
       let paused = inspect (Probe.defaultOptions { Probe.reductionLimit = 0 }) source "answer"
@@ -251,13 +358,24 @@ checkpoint report = case Probe.reportCheckpoint report of
 steppedSources :: String -> String -> IO ()
 steppedSources source query = do
   let original = inspect Probe.defaultOptions source query
-      pauses = [inspect (Probe.defaultOptions { Probe.reductionLimit = limit }) source query | limit <- [1..80]]
+      pauses = [inspect (Probe.defaultOptions { Probe.reductionLimit = limit }) source query | limit <- [0..100]]
   pauses `shouldSatisfy` any (maybe False (const True) . Probe.reportCheckpoint)
   mapM_ (\paused -> case Probe.reportCheckpoint paused of
     Nothing -> pure ()
     Just _ -> do
       saved <- stoppedSource paused
-      Probe.reportResult (inspect Probe.defaultOptions source saved) `shouldBe` Probe.reportResult original) pauses
+      let restored = inspect Probe.defaultOptions source saved
+      Probe.reportResult restored `shouldBe` Probe.reportResult original
+      continuation <- checkpoint paused
+      resumed <- Probe.resumeReportWith (pure (Right (UUID.fromWords 0 0 0 1))) Probe.defaultOptions continuation
+      Probe.reportResult resumed `shouldBe` Probe.reportResult original
+      case Probe.reportResult restored of
+        Probe.Success values -> mapM_ (\value -> case value of
+          Probe.Reusable reconstructed ->
+            Probe.reportResult (inspect Probe.defaultOptions source reconstructed)
+              `shouldBe` Probe.Success [Probe.Reusable reconstructed]
+          Probe.Unavailable explanation -> fail ("checkpoint result could not reconstruct: " ++ explanation)) values
+        _ -> pure ()) pauses
 
 expectAbsenceCode :: String -> String -> String -> IO ()
 expectAbsenceCode source query code = do

@@ -117,6 +117,22 @@ remain clearly distinguished from implemented ones.
   unique inverse, a minimal solution, success or failure. Sound cases may be
   solved incrementally; unsupported cases remain acceptance gaps, even when their
   symbolic representation is faithful. See [relation synthesis](relation-synthesis.md).
+- **Internal engine state does not cross component boundaries.** When control
+  leaves a solver or evaluator, unfinished semantic work is reified as a
+  suspension containing its continuation, scope, joint constraints, correlations
+  and established identities. Consumers must not depend on that engine's private
+  substitutions, worklists, caches or host closures to understand or continue the
+  work. An internal checkpoint is an implementation aid, not a substitute for
+  this semantic representation. Diagnostics remain separate. This rule applies
+  to specialized evaluator delegation as well as module and tooling boundaries;
+  a returned constrained value need not be labelled stopped merely because it
+  contains unresolved variables.
+  Transactions with nested savepoints are an expected implementation pattern for
+  branching solvers and evaluators. Forked speculative contexts can be discarded
+  without changing sibling branches or rolling back past the caller-provided
+  root. Preserve established identities and observations; never replay committed
+  external effects. Savepoints remain internal, while an unfinished branch that
+  crosses a boundary must carry its meaning as reified data.
 - **Contradictions have no distinct semantic value.** Exfol represents positive
   values and contingent terms whose possibilities are constrained or whose work
   remains unresolved. Negated constraints may describe those possibilities; they

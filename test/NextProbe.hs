@@ -90,7 +90,14 @@ main = hspec $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next"
         ["probe", "test/next-probe/nominal-context.exfol", "({Tags.first => 7})(Tags.second)"] ""
       code `shouldBe` Exit.ExitSuccess
-      out `shouldBe` Probe.renderReportJSON (Probe.Report Probe.NoOutputs [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      out `shouldBe` Probe.renderReportJSON (Probe.Report Probe.NoOutputs [mismatchDiagnostic] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      err `shouldBe` ""
+    it "executes local declarations through the actual CLI" $ do
+      (code, out, err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe", "test/next-probe/local-declarations.exfol", "answer"] ""
+      code `shouldBe` Exit.ExitSuccess
+      out `shouldBe` Probe.renderReportJSON (Probe.Report
+        (Probe.Success [Probe.Reusable "3"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
       err `shouldBe` ""
     it "supplies fresh identity capability to query expressions too" $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next"
@@ -98,6 +105,14 @@ main = hspec $ do
       code `shouldBe` Exit.ExitSuccess
       out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "7"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
       err `shouldBe` ""
+  describe "query introductions inside association data" $ do
+    it "shares data-row parameters with surrounding constraints" $
+      Probe.probe "data-row-intro" "" "({1=>?value})(1):({3=>{}})(value)"
+        `shouldBe` Probe.Success [Probe.Reusable "3"]
+    it "keeps duplicate introductions invalid" $
+      Probe.reportFailure (Probe.probeReport Probe.defaultOptions
+        "data-row-duplicate" "" "{1=>?value;2=>?value}")
+        `shouldBe` Just Probe.InvalidInput
   describe "structured observation" $ do
     it "does not change saved meaning when diagnostics are disabled" $ do
       let enabled = Probe.probeReport Probe.defaultOptions "diag" "f=free;" "f(3)"
@@ -198,7 +213,7 @@ main = hspec $ do
         ["probe","examples/next/ported/partial-evaluation.exfol","cond(false, ?x, ?y)"] ""
       code `shouldBe` Exit.ExitSuccess
       err `shouldBe` ""
-      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Constrained [Probe.Reusable "((?free0 => free0) free)"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Constrained [Probe.Reusable "((?free0 => free0) free)"]) [mismatchDiagnostic] False Nothing Probe.defaultOptions Nothing) ++ "\n"
   where
     stopped (Probe.Stopped _ _) = True
     stopped _ = False
@@ -288,3 +303,8 @@ literalCases =
       in "f=" ++ tuple "?a" ++ "=>" ++ tuple "a" ++ ";g=" ++ reversedRows ++ "=>" ++ tuple "b" ++ ";"
     yes title source = (title, source, Probe.Success [Probe.Reusable "7"])
     no title source = (title, source, Probe.NoOutputs)
+
+-- A rejected alternative remains explainable even when another branch succeeds.
+mismatchDiagnostic :: Probe.InspectionDiagnostic
+mismatchDiagnostic = Probe.InspectionDiagnostic Probe.ProvedMismatch "proved_mismatch"
+  "the association input does not match the supplied argument" ["application"] [] []

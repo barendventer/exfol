@@ -22,6 +22,12 @@ import Test.Hspec (hspec, describe, it, shouldBe, shouldSatisfy)
 
 main :: IO ()
 main = hspec $ do
+  describe "local annotation traversal" $
+    it "reports unexecuted annotations inside local declarations and bodies" $ do
+      program <- either (fail . show) pure (Parser.parseProgram "local-annotations"
+        "main=let{@debug.inner x=3;}in (@debug.body x);")
+      plan <- either fail pure (Effects.prepare program)
+      Effects.unexecutedAnnotations plan `shouldBe` ["@debug.inner", "@debug.body"]
   describe "ordinary nominal I/O request construction" $ do
     it "shares symbol identity through two ordinary imports and aliases" $ do
       plan <- prepared "App = module Application { A = import Standard.IO; B = import Standard.IO; same = {A.writeTag => \"shared\"}(B.writeTag); main = A.write(same)(B.done); }; main = App.main;"

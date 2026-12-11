@@ -9,9 +9,14 @@ The default **Next** mode uses Exfol.Next.Probe with cryptographic fresh-symbol
 allocation and no external I/O handler. It has eighteen examples, including actual
 prelude imports, converse, nominal request construction and the Exfol-written
 parser. **Original prototype** remains selectable. Saved drafts are separated by
-mode, and the existing original draft is retained. The 410-case actual-Wasm suite
-checks every ported demo query, query-local variables, dependency-scoped
-contradiction elimination, structural continuations and importer refinement.
+mode, and the existing original draft is retained. The actual-Wasm suite checks
+every ported demo query, query-local variables, dependency-scoped contradiction
+elimination, structural continuations and importer refinement. Current validation
+has 444 cases: 443 pass and one required empty-cloud budget-source checkpoint case
+remains failing. Local declarations, scalar/application checkpoint reconstruction
+and proof-only diagnostics have passing browser regressions. Broader budget-source
+checkpoint support remains unfinished; see `docs/agents/work/solver-feedback.md`
+in the canonical repository.
 Visual interaction QA was unavailable in this environment. The stopped-lookup
 preview displays saved computation source separately from successful values.
 Pending calls, products, clouds and guards retain their surrounding computation.

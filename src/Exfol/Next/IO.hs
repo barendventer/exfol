@@ -62,6 +62,7 @@ unexecutedAnnotations (Plan (Syntax.Program declarations) _ _) = map describe (c
       Syntax.Select operand -> inExpression operand
       Syntax.Import _ operand -> inExpression operand
       Syntax.Module _ members -> concatMap inDeclaration members
+      Syntax.Let members body -> concatMap inDeclaration members ++ inExpression body
       Syntax.Quote _ -> []
       Syntax.Embed operand -> inExpression operand
       Syntax.Splice operand -> inExpression operand
