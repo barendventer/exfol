@@ -98,3 +98,12 @@ Start with [requirements](docs/requirements.md), [the roadmap](docs/roadmap.md),
 [next-iteration support](docs/next-iteration.md). The
 [original syntax reference](docs/syntax-and-examples.md) concerns the prototype;
 use the [family grammar](docs/spec/grammar.md) for the new design.
+
+## License
+
+Exfol is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 2 of the License, or (at your option) any later
+version. See [LICENSE](LICENSE) for the full text.
+
+SPDX-License-Identifier: GPL-2.0-or-later
