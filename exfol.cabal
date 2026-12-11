@@ -2,6 +2,8 @@ cabal-version: 3.0
 name: exfol
 version: 0.1.0.0
 synopsis: Inspectable relations and terminating static analysis
+license: GPL-2.0-or-later
+license-file: LICENSE
 build-type: Simple
 data-files: library/next/io.exfol
 extra-source-files:
