@@ -32,15 +32,15 @@
     },
     {
       "name": "keyword.declaration.exfol",
-      "match": "\\b(?:empty|new|free|kinds|assert|let|in)\\b"
+      "match": "\\b(?:empty|new|free|kinds|assert|let|in|collect|from|function|injective|functions|injections|namespace|module|import|fresh|not)\\b"
     },
     {
       "name": "keyword.operator.word.exfol",
-      "match": "\\b(?:if|unless|then|else|converse|where|outside|tag)\\b"
+      "match": "\\b(?:if|unless|then|else|converse|where|outside|tag|reduce)\\b"
     },
     {
       "name": "invalid.illegal.unsupported.exfol",
-      "match": "\\b(?:import|from|reduce|function|injective|functions|injections|this)\\b"
+      "match": "\\b(?:this)\\b"
     },
     {
       "name": "entity.name.namespace.exfol",

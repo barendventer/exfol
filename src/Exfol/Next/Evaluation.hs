@@ -468,21 +468,40 @@ withSourceFrame frame fallback = State.mapStateT (Reader.local extend)
     extend UnavailableSource = UnavailableSource
     extend (SourceContext outer _) = SourceContext (outer . frame) (outer (frame fallback))
 
--- | This first frame slice admits only closed scalar construction and lexical
--- callable application. Its syntax has no nominal/logical allocation, external
--- operations, declarations, guards or unresolved contexts. Every recursive call
--- descends finite syntax; binder references are checked in their lexical scope.
--- Broader queries retain an opaque checkpoint and explicitly unavailable source.
+-- | Allocation-free query construction has a finite compositional Work frame
+-- for each evaluated child. Declarations, nominal allocation and host operations
+-- remain uncertified. This check only descends finite syntax; it does not solve
+-- patterns or execute introductions. Query and callable binders are lexical.
 checkpointQuerySupported :: Syntax.Expression -> Bool
-checkpointQuerySupported = expression []
+checkpointQuerySupported query = expression (queryIntroductionNames query) query
   where
     expression bound node = case node of
       Syntax.Number _ -> True
       Syntax.Text _ -> True
       Syntax.Name [name] -> name `elem` bound
-      Syntax.Apply function argument -> expression bound function && expression bound argument
-      Syntax.Associate (Syntax.Introduce name) output -> expression (name:bound) output
+      Syntax.Introduce name -> name `elem` bound
+      Syntax.Apply function argument -> both bound function argument
+      Syntax.Associate input output ->
+        let scope = localNames (Core.lower input) ++ bound
+        in both scope input output
+      Syntax.Guard target condition | queryCallableAssociation target ->
+        case target of
+          Syntax.Associate input output ->
+            let scope = localNames (Core.lower input) ++ bound
+            in both scope input output && expression scope condition
+          _ -> False
+      Syntax.Guard target condition -> both bound target condition
+      Syntax.Choice members -> all (expression bound) members
+      Syntax.Array members -> all (expression bound) members
+      Syntax.Complete members -> all (expression bound) members
+      Syntax.Collect headExpression conditions ->
+        let locals = concatMap (expressionLocalNames . Core.lower) conditions
+            scope = locals ++ bound
+        in all (expression scope) (headExpression:conditions)
+      Syntax.Not operand -> expression bound operand
+      Syntax.Select operand -> expression bound operand
       _ -> False
+    both bound left right = expression bound left && expression bound right
 
 tick :: Monad m => Evaluation m ()
 tick = do
@@ -618,14 +637,17 @@ inspectValuesDetailedWith allocator options program expression
     -- Completed dependency history is private; subsequent caller-driven proofs
     -- belong to this query, including calls into exported relations.
     State.modify (\state -> state { proofDiagnostics = [], proofDiagnosticsTruncated = False })
-    let initial = Deferred (Core.lower expression) environment
+    let initialExpression = if null (queryIntroductionNames expression)
+          then Core.lower expression else Core.Let [] expression
+        initial = Deferred initialExpression environment
         supported = case program of
           Syntax.Program [] -> checkpointQuerySupported expression
           _ -> False
         sourceContext = if supported then SourceContext id initial else UnavailableSource
     State.mapStateT (Reader.local (const sourceContext)) $ do
-      -- Preparation has not executed the query. Its only admitted introductions
-      -- are inert callable formals, so this future leaf cannot replay effects.
+      -- Preparation has not executed the query. Query-local introductions only
+      -- allocate private logical IDs; reconstructing their scope before the body
+      -- runs cannot replay observable effects or completed query evaluation.
       (queryScope, query) <- prepareQuery environment expression
       result <- inspectTail queryScope query
       normalized <- withSourceLeaf (inspectionWork result) $ case result of
@@ -888,6 +910,7 @@ attachDiagnostics options report = report
 queryIntroductionNames :: Syntax.Expression -> [String]
 queryIntroductionNames node = case node of
   Syntax.Introduce name -> [name]
+  Syntax.Collect {} -> []
   Syntax.Array fields -> concatMap queryIntroductionNames fields
   Syntax.Complete fields -> concatMap queryIntroductionNames fields
   Syntax.Choice members -> concatMap queryIntroductionNames members
@@ -929,6 +952,7 @@ prepareQuery environment expression = do
       tick
       case node of
         Syntax.Introduce name -> pure (Syntax.Name [name], [name])
+        Syntax.Collect {} -> pure (node, [])
         Syntax.Array fields -> children Syntax.Array fields
         Syntax.Complete fields -> children Syntax.Complete fields
         Syntax.Choice members -> children Syntax.Choice members
@@ -968,16 +992,28 @@ inspectTail environment expression = case envLookup Required environment of
     allocating <- mayAllocate lexical expression
     if allocating && length contexts > 1 then
       CompleteInspection <$> evaluate environment expression
-    else mapM (\context -> do
-      admitted <- admit lexical context
-      scopes <- mapM refreshBindings admitted
-      mapM (\scope -> inspectTailBare scope expression >>= attachInspection scope) scopes
-        >>= combineInspection) contexts >>= combineInspection
+    else inspectSourceAlternatives
+      [(Guarded (Deferred expression lexical) (Evaluated context), do
+        admitted <- admit lexical context
+        scopes <- mapM refreshBindings admitted
+        inspectSourceAlternatives
+          [(scopedWork scope (Deferred expression scope),
+            withSourceFrame (Scoped scope) (Deferred expression scope)
+              (inspectTailBare scope expression >>= attachInspection scope)) | scope <- scopes])
+      | context <- contexts]
 
 inspectTailBare :: Monad m => Environment -> Core.Expression -> Evaluation m Inspection
 inspectTailBare environment expression = withSourceLeaf (Deferred expression environment) $ do
   tick
   case expression of
+    Core.Collect headExpression conditions -> do
+      result <- attemptUnsupported (evaluateCollect environment headExpression conditions)
+      case result of
+        Right values -> pure (CompleteInspection values)
+        Left failure -> do
+          let work = Deferred expression environment
+          mapM_ (recordDiagnostic work) (failureDiagnostics failure)
+          pure (StoppedInspection (SavedLookup work emptyEnvironment))
     Core.Local identifier | Map.member (Generated identifier) (pendingBindings environment) ->
       inspectBinding environment (Generated identifier)
     Core.Name name | envMember (Source name) environment -> inspectBinding environment (Source name)
@@ -1018,27 +1054,67 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
     Core.Guard {} | Just (input, _) <- guardedAssociation expression, binds input ->
       CompleteInspection <$> evaluate environment expression
     Core.Guard target condition -> do
-      admitted <- inspectTail environment condition
-      case admitted of
+      let targetWork = Deferred target environment
+          conditionWork = Deferred condition environment
+      admitted <- withSourceFrame (Guarded targetWork) conditionWork
+        (inspectTail environment condition)
+      withSourceLeaf (Guarded targetWork (inspectionWork admitted)) $ case admitted of
         CompleteInspection values -> inspectGuard environment target values
         _ -> do
           deferred <- suspendAllocations environment target
           inspectPendingGuard environment deferred admitted
     Core.Share identifier computation body -> do
-      result <- inspectTail environment computation
+      result <- withSourceFrame (\hole -> Shared [(identifier,hole)] body environment)
+        (Deferred computation environment) (inspectTail environment computation)
       case result of
         CompleteInspection values -> inspectTail (envInsert (Generated identifier) values environment) body
         _ -> inspectSharing environment [(identifier,inspectionWork result)] body
     Core.Choice members -> do
-      results <- mapM (inspectTail environment) members
-      constructCloud (map inspectionWork results)
+      works <- inspectCloudMembers environment [] members
+      withSourceLeaf (ConstructCloud works) (constructCloud works)
     Core.Associate input output | not (binds input) -> do
-      keys <- inspectTail environment input
-      values <- inspectTail environment output
-      inspectRow keys values
-    Core.Select operand -> inspectTail environment operand >>= inspectPrecipitation
-    Core.Not condition -> inspectTail environment condition >>= inspectComplement environment
+      let futureKey = Deferred input environment
+          futureValue = Deferred output environment
+      keys <- withSourceFrame (\hole -> ConstructRow hole futureValue) futureKey
+        (inspectTail environment input)
+      values <- withSourceFrame (ConstructRow (inspectionWork keys)) futureValue
+        (inspectTail environment output)
+      withSourceLeaf (ConstructRow (inspectionWork keys) (inspectionWork values))
+        (inspectRow keys values)
+    Core.Select operand -> do
+      result <- withSourceFrame Precipitation (Deferred operand environment)
+        (inspectTail environment operand)
+      withSourceLeaf (Precipitation (inspectionWork result)) (inspectPrecipitation result)
+    Core.Not condition -> do
+      result <- withSourceFrame Complement (Deferred condition environment)
+        (inspectTail environment condition)
+      withSourceLeaf (Complement (inspectionWork result)) (inspectComplement environment result)
     _ -> CompleteInspection <$> evaluate environment expression
+
+
+-- | Completed cloud members remain in the enclosing constructor while the next
+-- member runs. Each step consumes one syntax node; no member is re-evaluated to
+-- build its frame, and completed empty alternatives stay distinct from clouds.
+inspectCloudMembers :: Monad m => Environment -> [Work] -> [Core.Expression] -> Evaluation m [Work]
+inspectCloudMembers _ completed [] = pure completed
+inspectCloudMembers environment completed (member:remaining) = do
+  let future = map (`Deferred` environment) remaining
+      current = Deferred member environment
+  result <- withSourceFrame (\hole -> ConstructCloud (completed ++ [hole] ++ future)) current
+    (inspectTail environment member)
+  inspectCloudMembers environment (completed ++ [inspectionWork result]) remaining
+
+-- | Keep every alternative while a child replaces the active source leaf.
+-- Completed branches are immutable semantic work; future branches retain their
+-- own scopes. Traversal consumes a finite list and never reruns a child action.
+inspectSourceAlternatives :: Monad m => [(Work, Evaluation m Inspection)] -> Evaluation m Inspection
+inspectSourceAlternatives = go []
+  where
+    go completed [] = combineInspection completed
+    go completed ((fallback,action):remaining) = do
+      let frame hole = Alternatives (map inspectionWork completed ++ [hole] ++ map fst remaining)
+      result <- withSourceFrame frame fallback action
+      go (completed ++ [result]) remaining
 
 
 -- | Give future nominal constructions a stable execution occurrence before a
@@ -1448,7 +1524,8 @@ inspectGuard environment target values = do
   scopes <- mapM refreshBindings admitted
   case scopes of
     [] -> pure (CompleteInspection [])
-    [scope] -> inspectTail scope target >>= attachInspection scope
+    [scope] -> withSourceFrame (Scoped scope) (Deferred target scope)
+      (inspectTail scope target >>= attachInspection scope)
     _ -> inspectTail (envInsert Required [scopeResult scope (Cloud []) | scope <- scopes] environment) target
 
 -- Independent shared computations can be cached before an earlier one finishes.
@@ -1458,13 +1535,16 @@ inspectSharing :: Monad m => Environment -> [(Int,Work)] -> Core.Expression -> E
 inspectSharing environment bindings body = case body of
   Core.Share identifier computation rest
     | not (usesGenerated (map fst bindings) computation) -> do
-        result <- inspectTail environment computation
+        result <- withSourceFrame
+          (\hole -> Shared (bindings ++ [(identifier,hole)]) rest environment)
+          (Deferred computation environment) (inspectTail environment computation)
         let next = case result of
               CompleteInspection values -> envInsert (Generated identifier) values environment
               _ -> environment
         inspectSharing next (bindings ++ [(identifier,inspectionWork result)]) rest
   _ -> do
-    impossible <- sharedConjunctionAbsent environment body
+    let snapshot = Shared bindings body environment
+    impossible <- withSourceFrame (const snapshot) snapshot (sharedConjunctionAbsent environment body)
     if definitelyAbsent environment body || impossible then pure (CompleteInspection [])
       else pure (StoppedInspection (SavedLookup (Shared bindings body environment) emptyEnvironment))
 
@@ -1493,6 +1573,7 @@ usesGenerated identifiers expression = case expression of
   Core.Local identifier -> identifier `elem` identifiers
   Core.Apply f x -> usesGenerated identifiers f || usesGenerated identifiers x
   Core.Associate p r -> usesGenerated identifiers p || usesGenerated identifiers r
+  Core.Collect h cs -> any (usesGenerated identifiers) (h:cs)
   Core.Choice members -> any (usesGenerated identifiers) members
   Core.Guard target condition -> usesGenerated identifiers target || usesGenerated identifiers condition
   Core.Not condition -> usesGenerated identifiers condition
@@ -1529,8 +1610,11 @@ inspectApply :: Monad m => Value -> Value -> Evaluation m Inspection
 inspectApply function argument = do
   tick
   scopes <- admit emptyEnvironment function >>= concatMapM (`admit` argument)
-  mapM (\scope -> inspectBare (resolve scope (bare function)) (resolve scope (bare argument))
-    >>= attachInspection scope) scopes >>= combineInspection
+  let application = Application (Evaluated function) (Evaluated argument)
+  inspectSourceAlternatives
+    [(scopedWork scope application, withSourceFrame (Scoped scope) application
+      (inspectBare (resolve scope (bare function)) (resolve scope (bare argument))
+        >>= attachInspection scope)) | scope <- scopes]
   where
     inspectBare target actual = case target of
       Logical identifier -> do
@@ -1542,7 +1626,10 @@ inspectApply function argument = do
       Cloud [] -> do
         recordProof AbsentLookup "the empty relation has no matching association"
         pure (CompleteInspection [])
-      Cloud members -> literalUnique members >>= mapM (`inspectApply` actual) >>= combineInspection
+      Cloud members -> do
+        distinct <- literalUnique members
+        inspectSourceAlternatives
+          [(Application (Evaluated member) (Evaluated actual), inspectApply member actual) | member <- distinct]
       Rule input output captured -> do
         let lexical = activateRule input captured
             localInverse = unsupportedLocalInverse lexical input
@@ -1575,7 +1662,15 @@ inspectApply function argument = do
               let readsParameters = referencesParameters (localNames input) output
               if readsParameters then rejectStop AllocationDependency "allocation under distinct parameter matches requires structural occurrence sharing"
                 else inspectTail (envInsert Required [scopeResult scope (Cloud []) | scope <- scopes] lexical) output
-            else mapM (\scope -> inspectTail scope output >>= attachInspection scope) scopes >>= combineInspection
+            -- Match ordinary application: materialize completed outputs before
+            -- another caller can compare them. Rendering at the outer probe
+            -- boundary is too late, and would make inline and named uses differ.
+            -- mapKnownInspection leaves pending work intact.
+            else inspectSourceAlternatives
+              [(Deferred output scope, withSourceFrame (Scoped scope) (Deferred output scope)
+                (inspectTail scope output
+                  >>= mapKnownInspection (\value -> (:[]) <$> materialize value)
+                  >>= attachInspection scope)) | scope <- scopes]
       _ -> CompleteInspection <$> applyBare target actual
 
 -- | Build the remaining application around a pending operand. Obtaining no
@@ -1588,7 +1683,9 @@ inspectApplication _ (CompleteInspection []) = pure (CompleteInspection [])
 inspectApplication (CompleteInspection functions) (CompleteInspection arguments) = do
   uniqueFunctions <- literalUnique functions
   uniqueArguments <- literalUnique arguments
-  sequence [inspectApply f a | f <- uniqueFunctions, a <- uniqueArguments] >>= combineInspection
+  inspectSourceAlternatives
+    [(Application (Evaluated f) (Evaluated a), inspectApply f a)
+    | f <- uniqueFunctions, a <- uniqueArguments]
 inspectApplication (StoppedInspection saved) (CompleteInspection [argument]) =
   case saved of
     SavedLookup work scope | structuralRelation work -> demandRelation scope work argument
@@ -1599,7 +1696,9 @@ inspectApplication functions arguments = do
   left <- inspectionBranches functions
   right <- inspectionBranches arguments
   if length left > 1 || length right > 1 then
-    sequence [inspectApplication f a | f <- left, a <- right] >>= combineInspection
+    inspectSourceAlternatives
+      [(Application (inspectionWork f) (inspectionWork a), inspectApplication f a)
+      | f <- left, a <- right]
   else pure (StoppedInspection (SavedLookup
     (Application (inspectionWork functions) (inspectionWork arguments)) emptyEnvironment))
 
@@ -1614,7 +1713,7 @@ structuralRelation _ = False
 -- Known keys can exclude an unfinished association without demanding its
 -- output. This is relation lookup, not completion of the containing cloud.
 demandRelation :: Monad m => Environment -> Work -> Value -> Evaluation m Inspection
-demandRelation scope work argument = do
+demandRelation scope work argument = withSourceFrame (const lookupWork) lookupWork $ do
   tick
   case work of
     BindingOccurrence _ _ target -> demandRelation scope target argument
@@ -1675,6 +1774,10 @@ demandRelation scope work argument = do
       mapM (\next -> demandRelation next target argument) scopes >>= combineInspection
     Evaluated value -> inspectApply (scopeResult scope value) (scopeResult scope argument)
     _ -> pure (StoppedInspection (SavedLookup (Application work (Evaluated argument)) scope))
+  where
+    -- Key probing is evidence for this lookup, not an independent result. Keep
+    -- the specialized lookup intact while inspecting a key or an unused row.
+    lookupWork = scopedWork scope (Application work (Evaluated argument))
 
 inspectionWork :: Inspection -> Work
 inspectionWork result = case result of
@@ -1730,13 +1833,18 @@ inspectRow keys values = do
 
 constructCloud :: Monad m => [Work] -> Evaluation m Inspection
 constructCloud works = do
-  results <- mapM (resumeWork emptyEnvironment) works
+  results <- collect [] works
   if all complete results then do
     value <- materialize (Cloud (List.nub (concatMap knownValues results)))
     pure (CompleteInspection [value])
   else pure (StoppedInspection (SavedLookup
     (ConstructCloud (concatMap (alternativeMembers . inspectionWork) results)) emptyEnvironment))
   where
+    collect completed [] = pure completed
+    collect completed (member:remaining) = do
+      let frame hole = ConstructCloud (map inspectionWork completed ++ [hole] ++ remaining)
+      result <- withSourceFrame frame member (resumeWork emptyEnvironment member)
+      collect (completed ++ [result]) remaining
     complete (CompleteInspection _) = True
     complete _ = False
 
@@ -1744,10 +1852,13 @@ inspectPrecipitation :: Monad m => Inspection -> Evaluation m Inspection
 inspectPrecipitation (CompleteInspection values) =
   CompleteInspection . List.nub <$> concatMapM (precipitate emptyEnvironment) values
 inspectPrecipitation result = case inspectionWork result of
-  ConstructCloud members -> mapM (resumeWork emptyEnvironment) members >>= combineInspection
-  Scoped scope (ConstructCloud members) -> mapM (resumeWork scope) members >>= combineInspection
+  ConstructCloud members -> inspectSourceAlternatives
+    [(member, resumeWork emptyEnvironment member) | member <- members]
+  Scoped scope (ConstructCloud members) -> inspectSourceAlternatives
+    [(scopedWork scope member, resumeWork scope member) | member <- members]
   work -> do
-    previews <- cloudPreview emptyEnvironment work
+    let snapshot = Precipitation work
+    previews <- withSourceFrame (const snapshot) snapshot (cloudPreview emptyEnvironment work)
     let saved = SavedLookup (Precipitation work) emptyEnvironment
     pure (if null previews then StoppedInspection saved else MixedInspection previews saved)
   where
@@ -1773,8 +1884,9 @@ inspectComplement scope result = do
 -- Frozen allocation occurrences are shared between previews and that checkpoint.
 inspectPendingGuard :: Monad m => Environment -> Work -> Inspection -> Evaluation m Inspection
 inspectPendingGuard scope target admitted = do
-  covered <- knownExistence scope admitted
-  if covered then resumeWork scope target else do
+  let snapshot = scopedWork scope (Guarded target (inspectionWork admitted))
+  covered <- withSourceFrame (const snapshot) snapshot (knownExistence scope admitted)
+  if covered then resumeWork scope target else withSourceFrame (const snapshot) snapshot $ do
     scopes <- concatMapM (admit scope) (knownValues admitted)
     previews <- mapM (\next -> resumeWork next target >>= attachInspection next) scopes
     let values = List.nub (concatMap knownValues previews)
@@ -1856,6 +1968,7 @@ matchingMayAllocate environment expression = do
       calling <- callMayAllocate environment function
       pure (constructing || calling)
     Core.Guard target condition -> children [target,condition]
+    Core.Collect h cs -> children (h:cs)
     Core.Choice members -> children members
     Core.Share _ computation body -> children [computation,body]
     Core.Not condition -> children [condition]
@@ -1994,7 +2107,7 @@ refreshWork scope work =
     else resumeWork scope resolved
 
 resumeWork :: Monad m => Environment -> Work -> Evaluation m Inspection
-resumeWork scope work = do
+resumeWork scope work = withSourceLeaf (scopedWork scope work) $ do
   tick
   case work of
     BindingOccurrence origin support target -> case Map.lookup origin (completedBindings scope) of
@@ -2002,38 +2115,55 @@ resumeWork scope work = do
       Nothing -> memoOccurrence scope origin support target (resumeWork scope target >>= retainOccurrence origin support)
     Evaluated value -> pure (CompleteInspection [scopeResult scope (resolve scope value)])
     Application function argument -> do
-      functions <- resumeWork scope function
-      arguments <- resumeWork scope argument
-      inspectApplication functions arguments
-    Alternatives alternatives -> mapM (resumeWork scope) alternatives >>= combineInspection
+      functions <- withSourceFrame (\hole -> Application hole (scopedWork scope argument))
+        (scopedWork scope function) (resumeWork scope function)
+      arguments <- withSourceFrame (Application (inspectionWork functions))
+        (scopedWork scope argument) (resumeWork scope argument)
+      withSourceLeaf (Application (inspectionWork functions) (inspectionWork arguments))
+        (inspectApplication functions arguments)
+    Alternatives alternatives -> inspectSourceAlternatives
+      [(scopedWork scope alternative, resumeWork scope alternative) | alternative <- alternatives]
     ConstructCloud members -> constructCloud (map (scopedWork scope) members)
     ConstructRow key result -> do
-      keys <- resumeWork scope key
-      values <- resumeWork scope result
-      inspectRow keys values
-    Precipitation operand -> resumeWork scope operand >>= inspectPrecipitation
-    Complement condition -> resumeWork scope condition >>= inspectComplement scope
+      keys <- withSourceFrame (\hole -> ConstructRow hole (scopedWork scope result))
+        (scopedWork scope key) (resumeWork scope key)
+      values <- withSourceFrame (ConstructRow (inspectionWork keys))
+        (scopedWork scope result) (resumeWork scope result)
+      withSourceLeaf (ConstructRow (inspectionWork keys) (inspectionWork values)) (inspectRow keys values)
+    Precipitation operand -> do
+      result <- withSourceFrame Precipitation (scopedWork scope operand) (resumeWork scope operand)
+      withSourceLeaf (Precipitation (inspectionWork result)) (inspectPrecipitation result)
+    Complement condition -> do
+      result <- withSourceFrame Complement (scopedWork scope condition) (resumeWork scope condition)
+      withSourceLeaf (Complement (inspectionWork result)) (inspectComplement scope result)
     Guarded target condition -> do
-      admitted <- resumeWork scope condition
-      case admitted of
+      admitted <- withSourceFrame (Guarded (scopedWork scope target))
+        (scopedWork scope condition) (resumeWork scope condition)
+      withSourceLeaf (Guarded (scopedWork scope target) (inspectionWork admitted)) $ case admitted of
         CompleteInspection values -> do
           scopes <- concatMapM (admit scope) values
-          mapM (\next -> resumeWork next target >>= attachInspection next) scopes >>= combineInspection
+          inspectSourceAlternatives
+            [(scopedWork next target, resumeWork next target >>= attachInspection next) | next <- scopes]
         _ -> do
           inspectPendingGuard scope target admitted
     Scoped saved target -> do
       scopes <- admitSaved scope saved
-      mapM (\next -> resumeWork next target) scopes >>= combineInspection
+      inspectSourceAlternatives [(scopedWork next target, resumeWork next target) | next <- scopes]
     Shared bindings body captured -> do
-      results <- mapM (\(identifier,computation) -> do
-        result <- resumeWork scope computation
-        pure (identifier,result)) bindings
+      results <- collectBindings [] bindings
       let environment = foldl (\current (identifier,result) -> case result of
             CompleteInspection values -> envInsert (Generated identifier) values current
             _ -> current) (resolveEnvironment scope captured) results
       if all (\(_,result) -> case result of CompleteInspection _ -> True; _ -> False) results then
         inspectTail environment body
       else inspectSharing environment [(identifier,inspectionWork result) | (identifier,result) <- results] body
+      where
+        collectBindings completed [] = pure completed
+        collectBindings completed ((identifier,computation):remaining) = do
+          let frame hole = scopedWork scope (Shared
+                ([(i,inspectionWork result) | (i,result) <- completed] ++ [(identifier,hole)] ++ remaining) body captured)
+          result <- withSourceFrame frame (scopedWork scope computation) (resumeWork scope computation)
+          collectBindings (completed ++ [(identifier,result)]) remaining
     ModuleExports boundary name keys captured -> resumeModule boundary name keys (envUnion (contextEnvironment scope) captured)
     Deferred expression captured -> inspectTail (resolveEnvironment scope captured) expression
 
@@ -2150,6 +2280,7 @@ workBinderNames work = case work of
       Core.Module _ declarations -> concatMap declarationNames declarations
       Core.Apply f x -> expressionNames f ++ expressionNames x
       Core.Associate p r -> expressionNames p ++ expressionNames r
+      Core.Collect h cs -> concatMap expressionNames (h:cs)
       Core.Choice xs -> concatMap expressionNames xs
       Core.Guard x c -> expressionNames x ++ expressionNames c
       Core.Not x -> expressionNames x
@@ -2639,10 +2770,67 @@ sharedConstruction environment lexical contexts expression = do
     scopes <- admit lexical context
     concatMapM (\scope -> concatMapM (attach scope) outputs) scopes) contexts
 
+-- | Exact finite projection across every admitted body world. Each clause is
+-- evaluated once per immutable prefix world, retaining joint substitutions.
+-- Syntax and finite alternative lists decrease at each traversal; all recursive
+-- semantic work consumes the common budget. No domain enumeration is attempted.
+-- An open projection, outer parameter or unresolved computation keeps the entire
+-- quantified expression suspended, rather than packaging an existential witness.
+evaluateCollect :: Monad m => Environment -> Core.Expression -> [Core.Expression] -> Evaluation m [Value]
+evaluateCollect environment headExpression conditions = do
+  let whole = Core.Collect headExpression conditions
+  -- Pending captures may hide allocation even when no successful value is
+  -- visible yet. Reuse the matching traversal, which follows those captures
+  -- conservatively, before permitting a replayable whole-collection residual.
+  allocating <- matchingMayAllocate environment whole
+  if allocating then rejectStop UnsupportedNormalization "collection with allocating computations remains unresolved" else pure ()
+  let captures = environmentValues (usedCapture (Core.Choice []) whole environment)
+  if all (null . logicalIds . bare . resolve environment) captures then pure () else
+    rejectStop UnsupportedNormalization "collection depends on unresolved outer parameters"
+  if null (expressionLocalNames headExpression) then pure () else
+    reject "collection head cannot introduce local parameters"
+  (prepared, lexical) <- foldM prepare ([],environment) conditions
+  worlds <- foldM require [lexical] prepared
+  members <- concatMapM projectWorld worlds
+  (:[]) <$> materialize (Cloud (List.nub members))
+  where
+    -- Admission has already checked closed disequalities with literal equality.
+    -- Their retained proof records do not constitute an unresolved obligation.
+    resolvedRestrictions scope = all (\(a,b) ->
+      null (logicalIds (resolve scope a) ++ logicalIds (resolve scope b)))
+      (contextRestrictions scope)
+    prepare (completed,scope) condition = do
+      let later = concatMap expressionLocalNames (drop (length completed + 1) conditions)
+          placeholders = envFromList [(Source [name],[Cloud []]) | name <- later]
+          references = usedCapture (Core.Choice []) condition placeholders
+          current = expressionLocalNames condition
+      if any (\name -> name `notElem` current && envMember (Source [name]) references) later
+        then reject "collection clause references a local introduced by a later clause"
+        else pure ()
+      (target,next) <- preparePatternGuard scope condition
+      pure (completed ++ [target],next)
+    require worlds condition = concatMapM (\scope -> do
+      answers <- evaluate scope condition
+      concatMapM (admit scope) answers) worlds
+    projectWorld scope = do
+      -- Retained disequalities need a satisfiability procedure before their
+      -- existence can justify a completed set. Never substitute a witness.
+      if resolvedRestrictions scope then pure () else
+        rejectStop UnsupportedNormalization "collection body retains unresolved restrictions"
+      values <- evaluate scope headExpression
+      concatMapM (\value -> do
+        branches <- admit scope value
+        concatMapM (\branch -> do
+          let projected = resolve branch (bare value)
+          if resolvedRestrictions branch && null (logicalIds projected)
+            then (:[]) <$> materialize projected
+            else rejectStop UnsupportedNormalization "collection image is not proved finite") branches) values
+
 evaluateBare :: Monad m => Environment -> Core.Expression -> Evaluation m [Value]
 evaluateBare environment expression = do
   tick
   case expression of
+    Core.Collect headExpression conditions -> evaluateCollect environment headExpression conditions
     Core.Free -> do
       state <- State.get
       State.put state { nextLogical = nextLogical state + 1 }
@@ -3020,6 +3208,13 @@ futureSource occupied captured renaming shared expression = do
     Core.Name (root:rest) | Just renamed <- Map.lookup root renaming ->
       pure (Syntax.Name (renamed:rest))
     Core.New -> pure Syntax.New
+    Core.Collect headExpression conditions -> do
+      reserved <- reservedNames <$> State.get
+      let binders = List.nub (concatMap expressionLocalNames conditions)
+          fresh = sourceNames (Set.toList reserved ++ Map.elems renaming ++ occupied) (length binders)
+          scope = Map.union (Map.fromList (zip binders fresh)) renaming
+          emit = futureSource (fresh ++ occupied) captured scope shared
+      Syntax.Collect <$> emit headExpression <*> mapM emit conditions
     Core.Choice members -> Syntax.Choice <$> mapM recur members
     Core.Apply function argument -> Syntax.Apply <$> recur function <*> recur argument
     Core.Associate input output -> ruleSource occupied captured renaming shared input output
@@ -3036,6 +3231,11 @@ futureSource occupied captured renaming shared expression = do
       target <- futureSource (binder:occupied) captured renaming
         (Map.insert identifier (Syntax.Select (Syntax.Name [binder])) shared) body
       pure (Syntax.Apply (Syntax.Associate (Syntax.Introduce binder) target) (Syntax.Choice [source]))
+    -- An unprepared closed query must retain its surface sugar: lowering a
+    -- complete product before query introductions are scoped can move binders
+    -- into generated associations. No captures need substitution here.
+    Core.Let [] body | captured == emptyEnvironment, Map.null renaming, Map.null shared ->
+      pure (Syntax.Let [] body)
     Core.Let declarations body -> do
       (scope, emitted) <- foldM (\(scope, results) declaration -> do
         (next, result) <- futureDeclaration scope declaration
@@ -3186,6 +3386,13 @@ coreSource occupied captured renaming shared patternContext expression = do
     Core.Text text -> pure (Syntax.Text text)
     Core.New -> reject "cannot replay nominal allocation during reconstruction"
     Core.Free -> pure Syntax.Free
+    Core.Collect headExpression conditions -> do
+      reserved <- reservedNames <$> State.get
+      let binders = List.nub (concatMap expressionLocalNames conditions)
+          fresh = sourceNames (Set.toList reserved ++ Map.elems renaming ++ occupied) (length binders)
+          scope = Map.union (Map.fromList (zip binders fresh)) renaming
+          emit = futureSource (fresh ++ occupied) captured scope shared
+      Syntax.Collect <$> emit headExpression <*> mapM emit conditions
     Core.Choice members -> Syntax.Choice <$> mapM recur members
     Core.Apply f x -> Syntax.Apply
       <$> coreSource occupied captured renaming shared False f <*> recur x
@@ -3294,6 +3501,7 @@ preparePatternGuard = visit
     visit scope expression = do
       tick
       case expression of
+        Core.Collect {} -> pure (expression,scope)
         Core.Introduce name
           | envMember (Source [name]) scope -> reject ("parameter would shadow an existing name: " ++ name)
           | otherwise -> do
@@ -3354,6 +3562,7 @@ preimages relation result = do
 containsLocalDeclarations :: Core.Expression -> Bool
 containsLocalDeclarations expression = case expression of
   Core.Let {} -> True
+  Core.Collect h cs -> any containsLocalDeclarations (h:cs)
   Core.Choice members -> any containsLocalDeclarations members
   Core.Apply function argument -> children function argument
   Core.Associate input output -> children input output
@@ -3375,6 +3584,7 @@ containsLocalDeclarations expression = case expression of
 localNames :: Core.Expression -> [String]
 localNames node = case node of
   Core.Introduce name -> [name]
+  Core.Collect {} -> []
   Core.Choice xs -> concatMap localNames xs
   Core.Apply f x -> expressionLocalNames f ++ localNames x
   -- Association structure in an input pattern contributes local binders.
@@ -3393,6 +3603,7 @@ expressionLocalNames expression
   | callableExpression expression = []
   | otherwise = case expression of
       Core.Introduce name -> [name]
+      Core.Collect {} -> []
       Core.Choice members -> concatMap expressionLocalNames members
       Core.Associate input output -> children input output
       Core.Apply function argument -> children function argument
@@ -3422,6 +3633,7 @@ hasExpressionCallable :: Core.Expression -> Bool
 hasExpressionCallable expression
   | callableExpression expression = True
   | otherwise = case expression of
+      Core.Collect h cs -> any hasExpressionCallable (h:cs)
       Core.Choice members -> any hasExpressionCallable members
       Core.Associate input output -> children input output
       Core.Apply function argument -> children function argument
@@ -3591,6 +3803,7 @@ stableExpression captured expression = do
       (envLookup (Generated identifier) captured)
     Core.Apply f x -> allStable [f,x]
     Core.Associate p r -> allStable [p,r]
+    Core.Collect h cs -> allStable (h:cs)
     Core.Choice xs -> allStable xs
     Core.Guard v c -> allStable [v,c]
     Core.Not x -> allStable [x]
@@ -3988,6 +4201,12 @@ literalExpression rigid captured names locals depth patternPosition expression =
     Core.Text text -> literalValueAt rigid depth (StringValue text)
     Core.New -> pure (Just (literalNode "new" []))
     Core.Free -> pure (Just (literalNode "free" []))
+    Core.Collect h cs -> do
+      let binders = List.nub (concatMap expressionLocalNames cs)
+          scoped = foldr (\(name,index) -> Map.insert name (literalNode ("collect-bound:" ++ show depth ++ ":" ++ show index) [])) names (zip binders [0 :: Int ..])
+          visit = literalExpression rigid captured scoped locals (depth + 1) False
+      pieces <- mapM visit (h:cs)
+      pure (literalNode "collect" <$> sequence pieces)
     Core.Choice members -> fmap (fmap (literalSet "cloud") . sequence) (mapM recurse members)
     Core.Associate input output
       | patternPosition || null (localNames input) -> binary "association" input output
@@ -4506,6 +4725,7 @@ needsModuleAuthority expression = case expression of
   Core.Let declarations body -> any declarationNeeds declarations || needsModuleAuthority (Core.lower body)
   Core.Associate input output -> children input output
   Core.Apply function argument -> children function argument
+  Core.Collect h cs -> any needsModuleAuthority (h:cs)
   Core.Choice members -> any needsModuleAuthority members
   Core.Guard target condition -> children target condition
   Core.Not target -> needsModuleAuthority target
@@ -4540,6 +4760,7 @@ usedCapture input output = envFilter wanted
       Core.Local identifier -> [identifier]
       Core.Associate p r -> generated p ++ generated r
       Core.Apply f a -> generated f ++ generated a
+      Core.Collect h cs -> concatMap generated (h:cs)
       Core.Choice xs -> concatMap generated xs
       Core.Guard x c -> generated x ++ generated c
       Core.Not x -> generated x
@@ -4551,6 +4772,7 @@ usedCapture input output = envFilter wanted
       Core.Name path -> [path]
       Core.Associate p r -> filter (\path -> take 1 path `notElem` map pure (localNames p)) (names p ++ names r)
       Core.Apply f a -> names f ++ names a
+      Core.Collect h cs -> filter (\path -> take 1 path `notElem` map pure (concatMap expressionLocalNames cs)) (concatMap names (h:cs))
       Core.Choice xs -> concatMap names xs
       Core.Guard x c -> names x ++ names c
       Core.Not x -> names x
@@ -4656,6 +4878,7 @@ expressionLogicalIds environment expression = List.nub (dependencies expression)
       Core.Name name -> concatMap logicalIds (namedValues environment name)
       Core.Apply f x -> dependencies f ++ dependencies x
       Core.Associate p r -> dependencies p ++ dependencies r
+      Core.Collect h cs -> concatMap dependencies (h:cs)
       Core.Choice members -> concatMap dependencies members
       Core.Guard target condition -> dependencies target ++ dependencies condition
       Core.Not condition -> dependencies condition
@@ -4785,6 +5008,7 @@ mayAllocate environment expression = do
       constructing <- children [f,a]
       calling <- callMayAllocate environment f
       pure (constructing || calling)
+    Core.Collect h cs -> children (h:cs)
     Core.Choice xs -> children xs
     Core.Guard {} | Just (input, _) <- guardedAssociation expression, binds input -> pure False
     Core.Guard x c -> children [x,c]
@@ -4802,6 +5026,7 @@ callMayAllocate :: Monad m => Environment -> Core.Expression -> Evaluation m Boo
 callMayAllocate environment expression = case expression of
   Core.Associate input output | binds input -> mayAllocate environment output
                               | otherwise -> pure False
+  Core.Collect h cs -> or <$> mapM (callMayAllocate environment) (h:cs)
   Core.Choice members -> or <$> mapM (callMayAllocate environment) members
   Core.Select operand -> callMayAllocate environment operand
   Core.Guard target _ -> callMayAllocate environment target

@@ -16,8 +16,30 @@ letters = {
 };
 digits = {"0"=>{}; "1"=>{}; "2"=>{}; "3"=>{}; "4"=>{}; "5"=>{}; "6"=>{}; "7"=>{}; "8"=>{}; "9"=>{}};
 continuationCharacter = {...letters; ...digits};
-reserved = {"not"=>{}; "new"=>{}; "free"=>{}; "this"=>{}; "module"=>{}; "namespace"=>{}; "import"=>{}; "fresh"=>{}; "let"=>{}; "in"=>{}};
-expressionBoundary = { {}=>{}; (")",?rest)=>{}; ("]",?rest)=>{}; ("}",?rest)=>{}; (",",?rest)=>{}; (";",?rest)=>{} };
+# Dispatch by the already known initial character before checking whole words.
+# This keeps ordinary identifiers from checking every reserved spelling.
+reserved = {
+ "c" => {"collect"=>{}};
+ "f" => {"free"=>{}; "fresh"=>{}; "from"=>{}};
+ "i" => {"import"=>{}; "in"=>{}};
+ "l" => {"let"=>{}};
+ "m" => {"module"=>{}};
+ "n" => {"not"=>{}; "new"=>{}; "namespace"=>{}};
+ "t" => {"this"=>{}};
+};
+expressionBoundary = {
+ {}=>{}; (")",?rest)=>{}; ("]",?rest)=>{}; ("}",?rest)=>{}; (",",?rest)=>{}; (";",?rest)=>{};
+ ("f",("r",("o",("m",?rest)))) => ({} : not continuationCharacter(rest(0)));
+};
+# Application can finish only at a delimiter or a lower-precedence operator.
+# Do not return every incomplete prefix of an otherwise continuing application.
+applicationBoundary = {
+ ...expressionBoundary;
+ (":",?rest)=>{};
+ ("=",(">",?rest))=>{};
+};
+arrowPrefix = { ("=",(">",?rest))=>{} };
+colonPrefix = { (":",?rest)=>{} };
 escapeCharacter = {"n"=>"\n"; "r"=>"\r"; "t"=>"\t"; "\""=>"\""; "\\"=>"\\"};
 hex = {
  "0"=>"0"; "1"=>"1"; "2"=>"2"; "3"=>"3"; "4"=>"4"; "5"=>"5"; "6"=>"6"; "7"=>"7"; "8"=>"8"; "9"=>"9";
@@ -56,26 +78,67 @@ form = ?punctuation => ?kind => ?stream =>
       bind(call("expression")(opening(1)))(?answer =>
         bind(symbol(")")(answer(1)))(?ending => ret(((kind, answer(0)), ending(1)))))));
 keywordAtom = {
+ ("c",?tail) => call("collect")(("c",tail));
  ("l",?tail) => call("local")(("l",tail));
  ("m",?tail) => call("module")(("m",tail));
  ("n",?tail) => bind(keyword("new")(("n",tail)))(?answer => ret((("new",), answer(1))));
  ("f",?tail) => bind(keyword("free")(("f",tail)))(?answer => ret((("free",), answer(1))));
 };
+# Fixed-prefix atoms dispatch before building recursive parser requests.
+atomParsers = {
+ "?" => ?stream => bind(rawSymbol("?")(stream))(?prefix =>
+     bind(call("identifier")(prefix(1)))(?answer => ret((("parameter", answer(0)), answer(1)))));
+ "-" => ?stream => bind(rawSymbol("-")(stream))(?prefix =>
+     bind(call("number")(prefix(1)))(?answer =>
+       ret((("number", Text.fromCharacters(("-", Text.characters(answer(0)(1))))), answer(1)))));
+ "$" => ?stream => form("$")("embed")(stream);
+ "~" => ?stream => form("~")("splice")(stream);
+ "\"" => ?stream => call("string")(stream);
+ "(" => ?stream => bind(symbol("(")(stream))(?opening => alternatives({
+     bind(call("annotation")(opening(1)))(?firstAnnotation =>
+       bind(call("annotations")(firstAnnotation(1)))(?moreAnnotations =>
+         bind(call("expression")(moreAnnotations(1)))(?value =>
+           bind(symbol(")")(value(1)))(?ending =>
+             ret((("annotatedExpression", (firstAnnotation(0), moreAnnotations(0)), value(0)), ending(1)))))));
+     bind(symbol(")")(opening(1)))(?ending => ret((("array", {}), ending(1))));
+     bind(call("expression")(opening(1)))(?first => alternatives({
+       bind(symbol(")")(first(1)))(?ending => ret((first(0), ending(1))));
+       bind(symbol(",")(first(1)))(?comma =>
+         bind(call("items")((")", ",", comma(1))))(?tail =>
+           ret((("array", (first(0), tail(0))), tail(1)))));
+     }));
+   }));
+ "{" => ?stream => bind(symbol("{")(stream))(?opening =>
+     bind(call("items")(("}", ";", opening(1))))(?answer => ret((("cloud", answer(0)), answer(1)))));
+ "[" => ?stream => bind(symbol("[")(stream))(?opening =>
+     bind(call("items")(("]", ",", opening(1))))(?answer => ret((("complete", answer(0)), answer(1)))));
+ "'" => ?stream => bind(symbol("'")(stream))(?prefix =>
+     bind(symbol("(")(prefix(1)))(?opening =>
+       bind(call("expression")(opening(1)))(?answer =>
+         bind(symbol(")")(answer(1)))(?ending => ret((("quote", answer(0)), ending(1)))))));
+ ?initial => ?stream => alternatives({
+   call("name")(stream);
+   call("number")(stream);
+   keywordAtom(stream);
+ });
+};
 machine = {
  "spaces" => {
    {} => ret({});
-   (?current, ?remaining) => alternatives({
-     call("spaces")(remaining) : white(current);
-     call("comment")(remaining) : {"#"=>{}}(current);
-     ret((current, remaining)) : not ...{white(current); {"#"=>{}}(current)};
-   });
+   # These four direct transitions must match the white character table.
+   (" ", ?remaining) => call("spaces")(remaining);
+   ("\t", ?remaining) => call("spaces")(remaining);
+   ("\n", ?remaining) => call("spaces")(remaining);
+   ("\r", ?remaining) => call("spaces")(remaining);
+   ("#", ?remaining) => call("comment")(remaining);
+   (?current, ?remaining) =>
+     (ret((current, remaining)) : not ...{white(current); {"#"=>{}}(current)});
  };
  "comment" => {
    {} => ret({});
-   (?current, ?remaining) => alternatives({
-     call("spaces")(remaining) : {"\n"=>{}}(current);
-     call("comment")(remaining) : not {"\n"=>{}}(current);
-   });
+   ("\n", ?remaining) => call("spaces")(remaining);
+   (?current, ?remaining) =>
+     (call("comment")(remaining) : not {"\n"=>{}}(current));
  };
  "literal" => {
    ({}, ?stream) => ret(({}, stream));
@@ -84,10 +147,10 @@ machine = {
  };
  "wordTail" => {
    {} => ret(({}, {}));
-   (?current, ?remaining) => alternatives({
-     bind(call("wordTail")(remaining))(?answer => ret(((current, answer(0)), answer(1)))) : continuationCharacter(current);
-     ret(({}, (current, remaining))) : not continuationCharacter(current);
-   });
+   (?current, ?remaining) =>
+     (bind(call("wordTail")(remaining))(?answer => ret(((current, answer(0)), answer(1)))) : continuationCharacter(current));
+   (?current, ?remaining) =>
+     (ret(({}, (current, remaining))) : not continuationCharacter(current));
  };
  "word" => {
    (?current, ?remaining) =>
@@ -95,13 +158,13 @@ machine = {
        ret((Text.fromCharacters((current, answer(0))), answer(1)))) : letters(current));
  };
  "identifier" => ?stream =>
-   bind(lexeme(call("word")(stream)))(?answer => (ret(answer) : not reserved(answer(0))));
+   bind(lexeme(call("word")(stream)))(?answer => (ret(answer) : not reserved(stream(0))(answer(0))));
  "digitTail" => {
    {} => ret(({}, {}));
-   (?current, ?remaining) => alternatives({
-     bind(call("digitTail")(remaining))(?answer => ret(((current, answer(0)), answer(1)))) : digits(current);
-     ret(({}, (current, remaining))) : not digits(current);
-   });
+   (?current, ?remaining) =>
+     (bind(call("digitTail")(remaining))(?answer => ret(((current, answer(0)), answer(1)))) : digits(current));
+   (?current, ?remaining) =>
+     (ret(({}, (current, remaining))) : not digits(current));
  };
  "number" => {
    (?current, ?remaining) =>
@@ -149,40 +212,21 @@ machine = {
    ("\"", ?remaining) => bind(lexeme(call("stringTail")(remaining)))(?answer =>
      ret((("string", Text.fromCharacters(answer(0))), answer(1))));
  };
- "atom" => ?stream => alternatives({
-   call("name")(stream);
-   bind(rawSymbol("?")(stream))(?prefix =>
-     bind(call("identifier")(prefix(1)))(?answer => ret((("parameter", answer(0)), answer(1)))));
-   call("number")(stream);
-   bind(rawSymbol("-")(stream))(?prefix =>
-     bind(call("number")(prefix(1)))(?answer =>
-       ret((("number", Text.fromCharacters(("-", Text.characters(answer(0)(1))))), answer(1)))));
-   keywordAtom(stream);
-   form("$")("embed")(stream);
-   form("~")("splice")(stream);
-   call("string")(stream);
-   bind(symbol("(")(stream))(?opening => alternatives({
-     bind(call("annotation")(opening(1)))(?firstAnnotation =>
-       bind(call("annotations")(firstAnnotation(1)))(?moreAnnotations =>
-         bind(call("expression")(moreAnnotations(1)))(?value =>
-           bind(symbol(")")(value(1)))(?ending =>
-             ret((("annotatedExpression", (firstAnnotation(0), moreAnnotations(0)), value(0)), ending(1)))))));
-     bind(symbol(")")(opening(1)))(?ending => ret((("array", {}), ending(1))));
-     bind(call("expression")(opening(1)))(?first => alternatives({
-       bind(symbol(")")(first(1)))(?ending => ret((first(0), ending(1))));
-       bind(symbol(",")(first(1)))(?comma =>
-         bind(call("items")((")", ",", comma(1))))(?tail =>
-           ret((("array", (first(0), tail(0))), tail(1)))));
-     }));
-   }));
-   bind(symbol("{")(stream))(?opening =>
-     bind(call("items")(("}", ";", opening(1))))(?answer => ret((("cloud", answer(0)), answer(1)))));
-   bind(symbol("[")(stream))(?opening =>
-     bind(call("items")(("]", ",", opening(1))))(?answer => ret((("complete", answer(0)), answer(1)))));
-   bind(symbol("'")(stream))(?prefix =>
-     bind(symbol("(")(prefix(1)))(?opening =>
-       bind(call("expression")(opening(1)))(?answer =>
-         bind(symbol(")")(answer(1)))(?ending => ret((("quote", answer(0)), ending(1)))))));
+ "atom" => ?stream => alternatives({atomParsers(stream(0))(stream)});
+ # Collection clauses conjoin; unlike cloud items their final semicolon is mandatory.
+ "collect" => ?stream =>
+   bind(keyword("collect")(stream))(?prefix =>
+     bind(call("expression")(prefix(1)))(?head =>
+       bind(keyword("from")(head(1)))(?separator =>
+         bind(symbol("{")(separator(1)))(?opening =>
+           bind(call("conditions")(opening(1)))(?body =>
+             ret((("collect", head(0), body(0)), body(1))))))));
+ "conditions" => ?stream => alternatives({
+   bind(symbol("}")(stream))(?ending => ret(({}, ending(1))));
+   bind(call("expression")(stream))(?first =>
+     bind(symbol(";")(first(1)))(?separator =>
+       bind(call("conditions")(separator(1)))(?tail =>
+         ret(((first(0), tail(0)), tail(1))))));
  });
  "items" => (?closing, ?separator, ?stream) => alternatives({
    bind(symbol(closing)(stream))(?ending => ret(({}, ending(1))));
@@ -201,7 +245,7 @@ machine = {
  "application" => ?stream => bind(call("selection")(stream))(?first =>
    call("applicationTail")((first(0), first(1))));
  "applicationTail" => (?left, ?stream) => alternatives({
-   ret((left, stream));
+   ret((left, stream)) : applicationBoundary(stream);
    bind(call("selection")(stream))(?right =>
      call("applicationTail")((("apply", left, right(0)), right(1))));
  });
@@ -212,7 +256,7 @@ machine = {
      bind(call("complement")(prefix(1)))(?answer => ret((("not", answer(0)), answer(1)))));
  });
  "association" => ?stream => bind(call("complement")(stream))(?left => alternatives({
-   ret(left);
+   ret(left) : not arrowPrefix(left(1));
    bind(symbol("=>")(left(1)))(?arrow =>
      bind(call("association")(arrow(1)))(?right => ret((("associate", left(0), right(0)), right(1)))));
  }));
@@ -220,7 +264,7 @@ machine = {
    call("expressionTail")((first(0), first(1))));
  # Each recursive tail consumes a colon and an association before accumulating.
  "expressionTail" => (?left, ?stream) => alternatives({
-   ret((left, stream));
+   ret((left, stream)) : not colonPrefix(stream);
    bind(symbol(":")(stream))(?colon =>
      bind(call("association")(colon(1)))(?right =>
        call("expressionTail")((("guard", left, right(0)), right(1)))));

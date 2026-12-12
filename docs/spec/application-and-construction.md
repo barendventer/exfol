@@ -79,6 +79,29 @@ and obligations for reverse solving, capture and reconstruction. Reconsider suga
 only when a concrete use case demonstrates that the existing forms are inadequate
 or consistently cumbersome; no new annotation or force primitive is planned.
 
+## Curried library argument order
+
+Prefer verb–object–subject (VOS) order for curried library APIs: supply the object
+or configuration first and the subject being operated on last. This is an API
+convention, not a change to application syntax or relational semantics. For example,
+`isSubCloudOf objectCloud subjectCloud` tests whether the subject is a subcloud of
+the object; `isSubCloudOf objectCloud` is then the useful partially applied selector.
+The island example's `subcloudOf permittedCloud island` follows this ordering.
+
+Subject-last APIs accommodate explicit piping if provided by a library or later
+syntax. Exfol has no Haskell-style infixization or sections to rearrange curried
+arguments at the use site. Do not invert this convention merely to follow the
+subject-first reading of an English predicate. Exceptions should have a concrete
+usability or semantic reason.
+
+There is currently no established reason that piping itself is unsuitable for
+Exfol. A pipeline would need to preserve ordinary application's alternatives,
+joint constraints, absence requirements and reusable stopped work; it cannot
+silently lift atoms into relations or change relation composition into value
+application. This convention neither adds a pipeline primitive nor claims general
+pipeline normalization or reverse-solving support. Revisit it if evidence shows
+a general tractability problem, rather than assuming one in advance.
+
 ## Array relation sugar
 
 Tuple/array syntax has the semantics of a sum of indexed associations. Using

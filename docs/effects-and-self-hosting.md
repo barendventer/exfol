@@ -75,3 +75,9 @@ behavioral tests; do not silently inherit host overflow, division or Unicode rul
 Self-hosting may proceed in stages while the original runtime still drives Exfol
 implementations of the parser, evaluator and language library. This does not
 require reimplementing GHC or removing all external runtime code.
+
+The [memory-management direction](memory-management.md) records automatic
+collection, immutable sharing, retention boundaries and explicit driver-owned
+resource cleanup. Root/capture, branch-lifetime and space-testing contracts are
+discussion prerequisites for unrestricted evaluation and code emission, rather
+than a requirement to replace GHC's collector first.

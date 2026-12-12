@@ -24,7 +24,7 @@ Adjacent tokens use maximal matching: `...` and `=>` are single tokens.
 
 The authoritative [reserved-word list](reserved-words.md) distinguishes active
 keywords from words held for future syntax. The active keywords are `namespace`,
-`module`, `import`, `fresh`, `new`, `free`, `not`, `let` and `in`; `this` is reserved without
+`module`, `import`, `fresh`, `new`, `free`, `not`, `let`, `in`, `collect` and `from`; `this` is reserved without
 a production in this grammar.
 
 The punctuation tokens are `(`, `)`, `[`, `]`, `{`, `}`, `,`, `;`, `.`, `...`, `=>`, `:`,
@@ -110,9 +110,13 @@ variable spelling additionally obeys the adjacency rule above.
          | <complete-product>
          | <module-expression>
          | <let-expression>
+         | <comprehension>
          | <quotation>
          | <interpolation>
          | <tree-splice>
+
+<comprehension> ::= "collect" <expression> "from" "{" <conditions> "}"
+<conditions> ::= ε | <expression> ";" <conditions>
 
 <quotation> ::= "'" "(" <expression> ")"
 <interpolation> ::= "$" "(" <expression> ")"
@@ -280,3 +284,15 @@ parentheses, so their extent is unambiguous.
 Terminology: `{...}` constructs a **cloud** (a set-valued choice); prefix `...`
 is **precipitation**. See [clouds and precipitation](core-and-syntax.md#clouds-and-precipitation).
 The grammar names do not prescribe enumeration order or evaluation strategy.
+
+## Comprehension constraint blocks
+
+`collect head from { condition; ... }` forms a scoped quantified collection.
+The braces after `from` delimit conjoined requirements, not ordinary cloud
+alternatives. An empty block is allowed; every nonempty clause requires its
+trailing semicolon. `from` terminates the head and is a reserved whole-word token.
+Introductions in the body belong to the comprehension, with nested scopes kept
+separate. The head is resolved in the completed body scope. See the accepted
+[comprehension contract](../proposals/cloud-comprehensions.md) for all-satisfying-
+assignment semantics, completeness and symbolic suspension obligations. Parser
+support does not imply complete quantified solving. `for` is not reserved.

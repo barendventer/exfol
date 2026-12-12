@@ -47,6 +47,7 @@ class Editor(Adw.ApplicationWindow):
         self.timer = None
         self.stop_reason = None
         self.output_bytes = 0
+        self.console_resize_source = None
         self.closing = False
         self.effects = False
         self.probe_summary = None
@@ -148,7 +149,15 @@ class Editor(Adw.ApplicationWindow):
         self.results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         result_panel.append(self.results)
         self.raw = Gtk.Expander(label="Raw JSON / I/O console", expanded=True)
-        self.raw.set_child(self.output)
+        # TextView needs a scroller for its incremental text layout. Bound the
+        # console's natural height so streaming output remains virtualized.
+        self.output_scroll = Gtk.ScrolledWindow(child=self.output, hexpand=True,
+            hscrollbar_policy=Gtk.PolicyType.NEVER, vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+            propagate_natural_height=True, min_content_height=28, max_content_height=320)
+        self.raw.set_child(self.output_scroll)
+        self.output.get_buffer().connect('changed', self.queue_console_resize)
+        self.output.connect('map', self.queue_console_resize)
+        self.output_scroll.get_vadjustment().connect('changed', self.queue_console_resize)
         result_panel.append(self.raw)
         self.panes.set_end_child(Gtk.ScrolledWindow(vexpand=True, child=result_panel))
         self.input_expander = Gtk.Expander(label="Program input", expanded=True,
@@ -302,6 +311,21 @@ class Editor(Adw.ApplicationWindow):
     def append_output(self, text):
         buffer = self.output.get_buffer()
         buffer.insert(buffer.get_end_iter(), text)
+
+    def queue_console_resize(self, *_):
+        if self.console_resize_source is None:
+            self.console_resize_source = GLib.idle_add(self.resize_console)
+
+    def resize_console(self):
+        self.console_resize_source = None
+        if self.output.get_width() > 0:
+            # Derive the actual wrapped extent, not adjustment.upper: the latter
+            # is at least the old viewport height and would prevent shrinking.
+            end = self.output.get_buffer().get_end_iter()
+            rectangle = self.output.get_iter_location(end)
+            height = rectangle.y + rectangle.height + self.output.get_top_margin() + self.output.get_bottom_margin()
+            self.output_scroll.set_min_content_height(max(28, min(320, height)))
+        return GLib.SOURCE_REMOVE
 
     def error(self, message):
         self.status.set_text(message)

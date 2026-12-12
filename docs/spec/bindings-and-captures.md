@@ -61,3 +61,20 @@ a cloud-wrapped lambda or synthetic module is not an equivalent encoding.
 The Next surface AST, parser and printer represent this form directly. Evaluator
 and stopped-source support require their own semantic and reconstruction checks;
 parser round trips alone establish neither.
+
+## Comprehension-local introductions
+
+`collect head from { conditions; }` owns parameter introductions directly in its
+condition expressions, including guards. A name is available in its introducing
+clause, subsequent clauses and the head; a prior clause cannot refer to a name
+introduced only later. Resolve the textually earlier head after the body scope
+is established. Existing no-shadowing and no-reintroduction rules apply.
+
+Nested associations, quotations, modules, local declaration scopes and nested
+comprehensions keep their own binder/staging rules. Do not promote their formal
+parameters into the enclosing comprehension. Outer logical variables remain
+captured parameters; they are not quantified by this collection. The collected
+image ranges over all joint satisfying local assignments, preserving correlations.
+Names do not escape lexically; exported logical values and suspensions retain
+their needed identities, restrictions and scopes. See the accepted
+[contract](../proposals/cloud-comprehensions.md) and its implementation status.

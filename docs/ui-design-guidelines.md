@@ -24,6 +24,7 @@ policy explanations, or automatic execution to solve layout problems.
 | Retained output could look current after edits. | Associate displayed output with its invocation inputs. Show a separate snapshot warning when those inputs differ; preserve the displayed data and do not run automatically. | `result_inputs` retains source plus applicable query and limit. `stale_notice` compares current inputs on changes, including changes while a process runs. Selection probes ignore unrelated query changes; program runs ignore probe controls. Check edit/revert, selection and run cases. |
 | Long operations had only static text, and malformed JSON could finish as a normal exit. | Show ongoing activity near status without invented progress; report protocol failures separately from evaluator outcomes. Keep raw output available. | A single spinner appears after three seconds and is removed on completion. Malformed or non-object probe JSON produces an explicit response-reading error. Check cancellation, fast completion, slow completion, malformed output and process cleanup. |
 | Expanded result sections lacked a clear content boundary and inset. | Use native styles and consistent spacing rather than custom colors. Preserve readable selectable source and existing expansion choices. | Result expanders use the native `card` style with inset text and copy controls. Check narrow widths, light/dark/high-contrast themes and long expressions. |
+| Expanded sections retained stale heights when a new result was a long wrapped line. | Test allocated height after content replacement and width changes, without toggling disclosures. Use height-for-width widgets for read-only cards and native scrolling for large streaming text. | Selectable, literal wrapping labels size result cards naturally. The console retains an incremental TextView inside a scroller, growing from its wrapped extent up to 320px before scrolling. A coalesced idle measurement permits shrinking too; adjustment upper bounds alone retain the old viewport height. Actual wide/narrow growth, shrinkage, rewrapping, collapsed preferences and a 2 MiB stream/cancel case are covered in `test/desktop/check.py`. |
 
 The changes above are implementation evidence, not a claim that a visual or
 assistive-technology audit has passed. The desktop integration suite is maintained
@@ -53,3 +54,29 @@ Sibling result, console and program-input disclosures share the same leading
 edge. Put content indentation inside each expander rather than applying different
 outer margins. Actual wide-layout allocation checks compare Program input with
 the raw-result disclosure; retain the narrow-layout checks when extending them.
+
+## GUI test isolation and rendering readiness
+
+Automated desktop checks use a private display/session by default and identify
+all temporary windows as tests. Use `./scripts/dev desktop-test --visible` for an
+explicit real-compositor check. Bound the entire test process tree, including
+native probe children. A passing isolated run does not establish compositor
+compatibility. Wait for actual allocation and responsive layout before asserting
+geometry; requesting a window size is not evidence it was applied. On timeout,
+report the test phase, mapping, dimensions and frame counter. A responsive timer
+with no rendering frames must not be reported as an established event-loop hang.
+
+Validated with short/6 KB result replacements, wide/narrow rewrapping and the
+full native probe/I/O test including 2 MiB streaming on private Xvfb. A remaining
+315 px request in a 310 px narrow content area is recorded for follow-up.
+
+## Language vocabulary in editors
+
+New syntax must update CodeMirror completion/highlighting and GtkSource keywords
+alongside the shared parser. Verify actual highlight tags, not only matching
+keyword lists. Where the VS Code grammar assists both prototype and Next source,
+do not mark implemented vocabulary from either slice as unsupported; lexical
+assistance is not a semantic rejection mechanism. Comprehension work validated
+`collect`/`from` in GTK and TextMate and corrected stale prototype keyword flags
+found by the full-example highlighter checks. The later shared Haskell grammar
+milestone should reduce these manually synchronized vocabulary lists.

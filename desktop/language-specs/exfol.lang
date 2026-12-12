@@ -33,6 +33,7 @@
           <keyword>namespace</keyword><keyword>module</keyword><keyword>import</keyword>
           <keyword>fresh</keyword><keyword>new</keyword><keyword>free</keyword>
           <keyword>not</keyword><keyword>this</keyword><keyword>let</keyword><keyword>in</keyword>
+          <keyword>collect</keyword><keyword>from</keyword>
         </context>
         <context id="operator" style-ref="operator"><match>\.\.\.|=&gt;|==|!=|[@:$~'^=]</match></context>
       </include>

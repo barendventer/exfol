@@ -23,6 +23,8 @@ is an identifier; `fresh` is not. No escaped-identifier syntax is specified yet.
 | `not` | Complement a constraint |
 | `let` | Introduce sequential nonrecursive local declarations |
 | `in` | Separate local declarations from their expression body |
+| `collect` | Introduce a quantified cloud comprehension |
+| `from` | Separate its head from the scoped constraint body |
 
 For example:
 

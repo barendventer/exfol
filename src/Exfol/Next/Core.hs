@@ -17,6 +17,7 @@ data Expression where
   Text :: String -> Expression
   Free :: Expression
   New :: Expression
+  Collect :: Expression -> [Expression] -> Expression
   Choice :: [Expression] -> Expression
   Apply :: Expression -> Expression -> Expression
   Associate :: Expression -> Expression -> Expression
@@ -70,6 +71,7 @@ lower source = State.evalState (expression False source) 0
             condition = Not (Select (Choice (map Not checks)))
         pure (foldr (\(identifier, value) body -> Share identifier value body)
           (Guard (indexed references) condition) shared)
+      Surface.Collect headExpression conditions -> Collect <$> expression False headExpression <*> mapM (expression False) conditions
       Surface.Choice members -> Choice <$> mapM (expression patternContext) members
       Surface.Apply f x -> Apply <$> expression patternContext f <*> expression patternContext x
       Surface.Associate p r -> Associate <$> expression True p <*> expression patternContext r
@@ -105,6 +107,7 @@ introductions node = case node of
 mentions :: [String] -> Expression -> Bool
 mentions names node = case node of
   Name [name] -> elem name names
+  Collect h cs -> any (mentions names) (h:cs)
   Choice xs -> any (mentions names) xs
   Associate p r -> mentions names p || mentions names r
   Apply f x -> mentions names f || mentions names x

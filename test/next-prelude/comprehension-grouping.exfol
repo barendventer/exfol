@@ -1,0 +1,12 @@
+eq = ?a => a => {};
+groupBy = ?keyOf => ?items =>
+  collect (key => (
+    collect member from {
+      ?member : eq member ...items;
+      eq (keyOf member) key;
+    }
+  )) from {
+    ?candidate : eq candidate ...items;
+    ?key : eq key (keyOf candidate);
+  };
+departmentOf = {"Alice" => "engineering"; "Bob" => "engineering"; "Carol" => "sales"};

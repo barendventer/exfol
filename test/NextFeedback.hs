@@ -4,6 +4,7 @@ module Main (main) where
 
 import qualified Exfol.Next.Parser as Parser
 import qualified Exfol.Next.Probe as Probe
+import qualified Exfol.Next.Syntax as Syntax
 import qualified Control.Monad.Trans.State.Strict as State
 import qualified Data.List as List
 import qualified Data.UUID.Types as UUID
@@ -125,9 +126,71 @@ main = hspec $ do
       [("reconstructs progressed checkpoints with a completed operand", "", "(?x=>x)(3)"),
        ("reconstructs nested application checkpoints without losing the outer call", "", "(?f=>f(3))(?x=>x)"),
        ("preserves absence for invalid scalar callees across checkpoints", "", "3(5)"),
+       ("reconstructs empty-cloud checkpoints as a returned value", "", "{}"),
+       ("reconstructs cloud members after completed siblings", "", "{(?x=>x)(3);(?y=>y)(5)}"),
+       ("reconstructs association keys and outputs without losing siblings", "", "((?x=>x)(3))=>((?y=>y)(5))"),
+       ("reconstructs precipitation over a cloud across checkpoints", "", "...{(?x=>x)(3);(?y=>y)(5)}"),
+       ("reconstructs partial indexed products across checkpoints", "", "((?x=>x)(3),...{},5)"),
+       ("preserves failed complete products across checkpoints", "", "[3,...{},5]"),
+       ("preserves repeated query variables inside indexed products", "", "((?x,x)=>x)(?value,value):({3=>{}})(value)"),
+       ("reconstructs successful guards across checkpoints", "", "((?x=>x)(7)):({3=>{}})(3)"),
+       ("reconstructs failed guards across checkpoints", "", "7:({3=>{}})(5)"),
+       ("reconstructs proved negation across checkpoints", "", "not ({}(3))"),
+       ("reconstructs refuted negation across checkpoints", "", "not ((?x=>x)(3))"),
+       ("retains callable alternatives when a beta body pauses", "", "{?x=>7;?x=>8}(3)"),
+       ("retains argument alternatives when a beta body pauses", "", "(?x=>x)(...{3;5})"),
+       ("preserves correlated guard alternatives across checkpoints", "", "(?v,v):...{({3=>{}})(v);({5=>{}})(v)}"),
+       ("retains stopped siblings in cloud checkpoints", "", "(?f=>{1=>7;2=>f(3)})(?callee)"),
+       ("retains demand lookup while ignoring an unrelated stopped row", "", "({1=>7;2=>(?f)(3)})(1)"),
+       ("retains completed answers beside a stopped alternative across checkpoints", "", "(?f=>...{7;f(3)})(?callee)"),
+       ("retains nested cloud guard and negation frames after a completed sibling", "", "{3;(7:not ({}(5)))}"),
+       ("preserves inner binder shadowing through query checkpoint frames", "", "(?value,((?value=>value)(5))):({3=>{}})(value)"),
        ("retains query-local introduction sharing in progressed checkpoint source", "", "((?x,x)=>7)(?value,value)"),
        ("retains guard and negation semantics in progressed checkpoint source", "", "7:not ((?x,x)=>{})(3,5)"),
        ("retains module and qualified lookup semantics in progressed checkpoint source", "M=module M{f=?x=>x;};", "M.f(3)")]
+    it "preserves an escaping shared variable across all checkpoint sources and later calls" $
+      steppedSourcesWith (\saved -> do
+        let constrain = "(?pair=>pair(1)(0):({3=>{}})(pair(0)))(" ++ saved ++ ")"
+        Probe.reportResult (inspect Probe.defaultOptions "" constrain)
+          `shouldBe` Probe.Success [Probe.Reusable "3"])
+        "" "(?outside,(?ignored=>outside))"
+    it "preserves admitted negative constraints through nested calls and checkpoints" $
+      steppedSourcesWith (\saved -> do
+        Probe.reportResult (inspect Probe.defaultOptions "" ("({3=>{}})(" ++ saved ++ ")"))
+          `shouldBe` Probe.NoOutputs
+        Probe.reportResult (inspect Probe.defaultOptions "" ("({5=>{}})(" ++ saved ++ ")"))
+          `shouldBe` Probe.Success [Probe.Reusable "{}"]) ""
+        "(?a=>a)(?x:not ({3=>{}})(x))"
+    it "preserves shared pending obligations under later concrete callable refinements" $ do
+      let query = "[?f(3),(f:({{3=>5}=>{}})(f))]"
+          pauses = [inspect (Probe.defaultOptions { Probe.reductionLimit = limit }) "" query | limit <- [0..100]]
+      expected <- stoppedSource (inspect Probe.defaultOptions "" query)
+      pauses `shouldSatisfy` any (maybe False (const True) . Probe.reportCheckpoint)
+      mapM_ (\paused -> do
+        case Probe.reportCheckpoint paused of
+          Nothing -> pure ()
+          Just _ -> do
+            saved <- stoppedSource paused
+            restored <- stoppedSource (inspect Probe.defaultOptions "" saved)
+            stable <- stoppedSource (inspect Probe.defaultOptions "" restored)
+            stable `shouldBe` restored
+            mapM_ (\candidate -> do
+              actual <- instantiateSource restored candidate
+              wanted <- instantiateSource expected candidate
+              wanted `shouldBe` (if candidate == "{3=>5}"
+                then Probe.Success [Probe.Reusable "{(0 => 5); (1 => {(3 => 5)})}"]
+                else Probe.NoOutputs)
+              actual `shouldBe` wanted)
+              ["{}","{3=>5}","{3=>7}","{3=>5;4=>9}"]) pauses
+    it "keeps concrete query-frame expectations independent of checkpoint reconstruction" $ do
+      mapM_ (\(query,expected) -> Probe.reportResult (inspect Probe.defaultOptions "" query)
+        `shouldBe` expected)
+        [("{}",Probe.Success [Probe.Reusable "{}"]),
+         ("[3,...{},5]",Probe.NoOutputs),
+         ("7:({3=>{}})(5)",Probe.NoOutputs),
+         ("not ({}(3))",Probe.Success [Probe.Reusable "{}"]),
+         ("not ((?x=>x)(3))",Probe.NoOutputs),
+         ("((?x,x)=>x)(?value,value):({3=>{}})(value)",Probe.Success [Probe.Reusable "3"])]
     it "reconstructs progressed named-allocation checkpoints without embedding another new" $ do
       let source = "tag=new;alias=tag;answer=(tag,alias);"
           identifiers = [UUID.fromWords 0 0 0 number | number <- [1..10]]
@@ -356,26 +419,79 @@ checkpoint report = case Probe.reportCheckpoint report of
   Nothing -> fail ("expected a resumable checkpoint, got " ++ show (Probe.reportResult report))
 
 steppedSources :: String -> String -> IO ()
-steppedSources source query = do
+steppedSources = steppedSourcesWith (const (pure ()))
+
+-- Narrow the one saved unknown in this fixture. This is syntax substitution,
+-- not a host implementation of solving: the shared evaluator checks each case.
+instantiateSource :: String -> String -> IO Probe.Result
+instantiateSource source candidate = do
+  expression <- either (fail . show) pure (Parser.parseExpression "saved" source)
+  replacement <- either (fail . show) pure (Parser.parseExpression "candidate" candidate)
+  freeCount expression `shouldBe` 1
+  let replace node = case node of
+        Syntax.Free -> replacement
+        Syntax.Apply f a -> Syntax.Apply (replace f) (replace a)
+        Syntax.Associate p r -> Syntax.Associate (replace p) (replace r)
+        Syntax.Choice xs -> Syntax.Choice (map replace xs)
+        Syntax.Guard x c -> Syntax.Guard (replace x) (replace c)
+        Syntax.Not x -> Syntax.Not (replace x)
+        Syntax.Select x -> Syntax.Select (replace x)
+        Syntax.Let declarations body -> Syntax.Let (map declaration declarations) (replace body)
+        Syntax.Module name declarations -> Syntax.Module name (map declaration declarations)
+        _ -> node
+      declaration node = case node of
+        Syntax.Bind name value -> Syntax.Bind name (replace value)
+        Syntax.Namespace name children -> Syntax.Namespace name (map declaration children)
+        Syntax.Spread value -> Syntax.Spread (replace value)
+        Syntax.AnnotatedDeclaration annotations value -> Syntax.AnnotatedDeclaration annotations (declaration value)
+  pure (Probe.reportResult (inspect Probe.defaultOptions "" (Syntax.renderExpression (replace expression))))
+  where
+    freeCount expression = case expression of
+      Syntax.Free -> 1 :: Int
+      Syntax.Apply f a -> freeCount f + freeCount a
+      Syntax.Associate p r -> freeCount p + freeCount r
+      Syntax.Choice xs -> sum (map freeCount xs)
+      Syntax.Guard x c -> freeCount x + freeCount c
+      Syntax.Not x -> freeCount x
+      Syntax.Select x -> freeCount x
+      Syntax.Let declarations body -> sum (map declarationCount declarations) + freeCount body
+      Syntax.Module _ declarations -> sum (map declarationCount declarations)
+      _ -> 0
+    declarationCount declaration = case declaration of
+      Syntax.Bind _ value -> freeCount value
+      Syntax.Namespace _ children -> sum (map declarationCount children)
+      Syntax.Spread value -> freeCount value
+      Syntax.AnnotatedDeclaration _ target -> declarationCount target
+
+steppedSourcesWith :: (String -> IO ()) -> String -> String -> IO ()
+steppedSourcesWith check source query = do
   let original = inspect Probe.defaultOptions source query
       pauses = [inspect (Probe.defaultOptions { Probe.reductionLimit = limit }) source query | limit <- [0..100]]
   pauses `shouldSatisfy` any (maybe False (const True) . Probe.reportCheckpoint)
-  mapM_ (\paused -> case Probe.reportCheckpoint paused of
+  mapM_ (\(limit,paused) -> case Probe.reportCheckpoint paused of
     Nothing -> pure ()
     Just _ -> do
       saved <- stoppedSource paused
+      check saved
       let restored = inspect Probe.defaultOptions source saved
-      Probe.reportResult restored `shouldBe` Probe.reportResult original
+      if Probe.reportResult restored == Probe.reportResult original then pure ()
+        else fail ("checkpoint mismatch at budget " ++ show limit ++ " for " ++ query
+          ++ "\nsource: " ++ saved ++ "\nexpected: " ++ show (Probe.reportResult original)
+          ++ "\nactual: " ++ show (Probe.reportResult restored))
       continuation <- checkpoint paused
       resumed <- Probe.resumeReportWith (pure (Right (UUID.fromWords 0 0 0 1))) Probe.defaultOptions continuation
       Probe.reportResult resumed `shouldBe` Probe.reportResult original
       case Probe.reportResult restored of
-        Probe.Success values -> mapM_ (\value -> case value of
+        Probe.Success values -> stableValues values
+        Probe.Constrained values -> stableValues values
+        _ -> pure ()) (zip [0 :: Int ..] pauses)
+  where
+    stableValues values = mapM_ (\value -> case value of
           Probe.Reusable reconstructed ->
             Probe.reportResult (inspect Probe.defaultOptions source reconstructed)
-              `shouldBe` Probe.Success [Probe.Reusable reconstructed]
+              `shouldSatisfy` (\result -> result == Probe.Success [Probe.Reusable reconstructed]
+                || result == Probe.Constrained [Probe.Reusable reconstructed])
           Probe.Unavailable explanation -> fail ("checkpoint result could not reconstruct: " ++ explanation)) values
-        _ -> pure ()) pauses
 
 expectAbsenceCode :: String -> String -> String -> IO ()
 expectAbsenceCode source query code = do

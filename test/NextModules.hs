@@ -479,6 +479,7 @@ finiteFree :: Syntax.Expression -> Syntax.Expression
 finiteFree expression = case expression of
   Syntax.Free -> Syntax.Select (Syntax.Choice [Syntax.Number 3, Syntax.Number 4, Syntax.Choice []])
   Syntax.Choice xs -> Syntax.Choice (map finiteFree xs)
+  Syntax.Collect headExpression conditions -> Syntax.Collect (finiteFree headExpression) (map finiteFree conditions)
   Syntax.Array xs -> Syntax.Array (map finiteFree xs)
   Syntax.Complete xs -> Syntax.Complete (map finiteFree xs)
   Syntax.Apply f x -> Syntax.Apply (finiteFree f) (finiteFree x)

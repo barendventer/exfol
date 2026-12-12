@@ -1,5 +1,69 @@
 # Native desktop prototype
 
+## Desktop stall investigation
+
+The reported GNOME hang/sudden closure has not been reproduced or conclusively
+attributed to a particular window. Do not identify the automated test window as
+the user's hung window without evidence.
+
+- In a bounded 6 KB result replacement reproduction on the desktop session, a
+  100 ms heartbeat continued normally and the console resize callback ran only
+  six times in eight seconds. The frame counter remained zero, new result labels
+  remained unallocated, and a requested narrow window size was not applied.
+  Disabling the console resize callback did not change this. This demonstrates
+  missing rendering/allocation in that test, not an event-loop freeze or its cause.
+- The same reproduction on private Xvfb had advancing frames, responsive
+  heartbeats, correct growth/shrink and wide/narrow rewrapping. The failed visible
+  check had not reached the separate 2 MiB streaming test.
+- `./scripts/dev desktop-test` now defaults to pinned Xvfb and a private D-Bus
+  session without service activation directories. This avoids desktop-session
+  frame delivery and host portal activation. `--visible` explicitly exercises
+  the user's compositor. The normal desktop launcher is unchanged.
+- Both test modes use `scripts/test-bounded` (120 s wall, 768 MiB aggregate cgroup,
+  256 MiB GHC heap by default). Test windows identify themselves in the title;
+  timeout diagnostics include phase, dimensions, mapping and frame counter.
+  Narrow layout checks wait for actual allocation/orientation, not just a size
+  request.
+- Full isolated GTK/native probe/I/O suite passes, including disclosure growth,
+  shrink, width changes, preferences, cancellation and 2 MiB streaming
+  (`/tmp/exfol-desktop-isolated.log`). This is not GNOME/Wayland validation.
+  Independent conformance/maintenance review found no required changes.
+  GTK reports a remaining narrow-width warning: a box requests 315 px with 310 px
+  available. The warning is a follow-up layout issue, not evidence of a freeze.
+
+## Expanded-content resizing fix
+
+- Scope: tooling only, `desktop/results.py`, `desktop/main.py` and
+  `test/desktop/check.py`; no evaluator or protocol changes. Earlier dirty
+  documentation/tests are preserved. Independent conformance/maintenance review
+  passes with no required findings.
+- Reproduced stale allocation for a long wrapped result in the original read-only
+  TextView: measured height grew while its expanded parent retained the old size.
+  Read-only result cards now use selectable, plain, monospace wrapping labels with
+  native height-for-width measurement. Copy-expression actions are unchanged.
+- The streaming console keeps incremental TextView insertion inside a native
+  scroller. A coalesced idle callback derives its wrapped end-iterator extent,
+  growing/shrinking within 28–320px and scrolling beyond that. Using adjustment
+  upper alone would prevent shrinking to less than the old viewport. No duplicate
+  console text store or full-string replacement per chunk is introduced.
+- Regression before the fix fails (`/tmp/exfol-desktop-resize-before.log`). Final
+  actual GTK/native evaluator checks pass (`/tmp/exfol-desktop-resize-final.log`):
+  expanded short/long replacement, growth/shrink at wide and narrow widths,
+  rewrapping after width/divider changes, retained collapsed preferences, literal
+  selectable markup-like text, and a 2 MiB stream with cancellation. Existing
+  selection, highlighting, probe, I/O and preference tests remain included.
+- A measured full-label console implementation was too slow at the output cap;
+  the final native scroller avoids it. Independent stream measurement receives
+  2 MiB in about 0.105s with the 100ms UI heartbeat remaining responsive
+  (`/tmp/exfol-layout-stream-scrolled.log`). This is one local measurement, not a
+  performance guarantee. Hands-on accessibility/theme checks remain unverified.
+- Local Flatpak update and packaged probe/I/O checks pass
+  (`/tmp/exfol-flatpak-resize-update.log`); installed GTK/probe smoke passes
+  (`/tmp/exfol-flatpak-resize-smoke.log`). Reopen existing editor windows to load
+  the update. No commit, Git push or public sandbox update was requested for this
+  fix. The design guideline records the sizing lesson and validation.
+
+
 - Role: tooling, `docs/agents/roles/tooling.md`; root integrates Nix and launchers.
 - Objective: local GNOME source editor and pure expression probe, with a distinct
   explicit native I/O action. No new language semantics or host application logic.
@@ -9,14 +73,14 @@
   open/save, pure versioned JSON inspection, separate I/O execution/cancellation.
 - Validation owner: root; build runtime, import/construct GUI, exercise subprocess
   boundary with actual engine, independent review. No full IDE/LSP claim.
-- Status: implemented as a small plain-text editor/probe. Native engine build,
+- Status: implemented as a source-highlighted editor/probe with structured results. Native engine build,
   pinned GTK imports, real-display window startup, actual pure probe, standard
   I/O echo/EOF and blocked-input cancellation all pass. The latter checks verify
   child completion and snapshot cleanup. Temporary check scripts are
   `/tmp/exfol-desktop-check.py` and `/tmp/exfol-desktop-cancel.py`.
 - Independent source review found and resolved launcher naming, atomic saving,
   close/reaping, output accumulation and invocation-limit issues. Scope remains
-  one file, raw JSON, no syntax highlighting/LSP/project model. Heap containment
+  one file with structured results/raw JSON; no LSP or project model. Heap containment
   is an RTS heap cap, not a total-process memory cap. No visual usability audit
   or claim of full HIG compliance. No commit or publication requested.
 

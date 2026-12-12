@@ -1,0 +1,10 @@
+# Finite-domain acceptance: retain the original relational definition rather than
+# supplying its eight-row expansion. subcloudOf X Y checks Y is a subset of X.
+isInCloud = ?value => ?cloud => value: ((?x => x => x) value ...cloud);
+onIsland = isInCloud;
+subcloudOf = ?cloudX => ?cloudY => {} : not ((?item => item: not (isInCloud item cloudX)) ...cloudY);
+outcomes = ?island => {
+ "goat" : onIsland "goat" island : not (onIsland "wolf" island);
+ "cabbage" : onIsland "cabbage" island : not (onIsland "goat" island);
+ "wolf" : onIsland "wolf" island;
+}: subcloudOf {"wolf"; "goat"; "cabbage"} island;

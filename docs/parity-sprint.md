@@ -89,6 +89,24 @@ through a separate probe outcome; see [the support boundary](next-stopped-lookup
 retained. The nominal driver uses `next-run --standard-io`; compatibility named
 operations are rejected by that driver and remain isolated to the legacy path.
 
+## Query-stage checkpoint milestone
+
+Allocation-free queries in an empty program now reconstruct cooperative budget
+stops through cloud/row construction, indexed products, guards, negation,
+precipitation, callable alternatives and shared query variables. Resumed work
+retains surrounding constructors, completed siblings and admitted constraints.
+Proof/key probes retain their specialized lookup. No new syntax or primitive is
+introduced. Declaration/module/nominal source checkpoints remain the next slice.
+
+The feedback suite has 74 cases with only four existing declaration-stage source
+failures; two old query-frame failures and all 23 new cases pass. Native regression
+validation passes 1,005 cases, and all 445 actual Haskell WebAssembly engine cases
+pass, including the prior empty-cloud budget-source failure and a 12-query
+structural budget matrix. Independent correctness and maintenance review passes.
+The [work record](agents/work/solver-feedback.md) contains commands/evidence and
+the separate canonical local-Let reifier follow-up. Local browser build validation
+does not constitute publication to the hosted Site.
+
 ## Finite prelude construction
 
 `then`, `else` and `converse` remain ordinary relations in
@@ -177,3 +195,93 @@ Validation: the focused pinned-Nix test compiles and fails on the retained
 immediate application, as intended for the missing capability (one case, one
 failure; `/tmp/exfol-beta-acceptance.log`). It is not marked pending or treated
 as successful refusal.
+
+## Finite cloud-domain inference acceptance
+
+`test/next-prelude/island-outcomes.exfol` preserves the user-defined membership,
+subset guard and wolf/goat/cabbage outcome relation. `test/NextPrelude.hs` adds
+the acceptance group `island finite-domain inference and materialization`:
+
+- Check each of the eight subset inputs, including the successful empty-cloud
+  input/output, against explicit reference data.
+- Reject clouds containing an outside-domain member, including nested `{}`.
+- Inspect through the CLI's real execution/printing pipeline and require the
+  exhaustive eight-association table, comparing canonical literal cloud structure
+  without depending on association order. The harness does not specialize rules.
+- Reconstruct inspected source in an empty environment, repeat all eight lookups
+  and all three exclusions, then require stable second reconstruction.
+
+Materialization must prove that its inferred domain is exhaustive; observing eight
+successful inputs is not permission to drop other possible inputs or unresolved
+remainders. Simplifying captures/applications beneath binders and deriving a finite
+domain from the subset guard are distinct capabilities. Literal equality must not
+execute the rule to conceal the missing construction step.
+
+Focused validation: `./scripts/dev next-prelude-test --test-options='--match island'`
+has 13 cases, 12 pass and one fails on the still-symbolic representation instead
+of the finite table (`/tmp/exfol-island-acceptance.log`). The required materialization
+case remains actively failing, not pending or an expected refusal. No evaluator
+or solver implementation was changed.
+
+## Church-encoded list extension regression
+
+`test/next-prelude/church-lists.exfol` defines `cons`, `empty` and `all` using
+ordinary higher-order associations, with the supplied string-valued curried `and`.
+The list disappears from the fully evaluated result: `all trueFalseTrue` returns
+only `"false"`, while the all-true list and empty list return `"true"`. The mixed
+list's conjunction is false, rather than the initially reported true.
+
+The `Church-encoded list reduction` group in `test/NextPrelude.hs` covers these
+cases and both singleton values, CLI execution/printing of only the reduced scalar,
+and reconstruction of the higher-order list with preserved fold behavior and
+stable second source. All seven focused cases pass under the pinned bounded
+harness (`/tmp/exfol-church-list-tests.log`). No list primitive, host fold or solver
+extension was introduced. This is finite higher-order reduction, not evidence of
+general recursive or inductive-domain solving.
+
+## Converse self-application: literal identity and reconstruction
+
+For `converse=?f=>f(?x)=>x`, the query
+`(?x=>x=>x) (converse converse) converse` compares two constructed closed relation
+representations. Their structures differ, so the original query correctly has no
+outputs under literal equality. This does not decide extensional equivalence.
+The parameters stored in these rules are scoped formals, not unresolved caller
+variables. Alpha-renaming the same converse definition still matches.
+
+`test/NextPrelude.hs` includes four focused cases. Original mismatch and
+alpha-equivalence pass; independent reconstruction currently fails its comparison
+acceptance, and reconstructed self-comparison also refuses, because an inlined
+nested callable in the input application hits the
+scoped-comparison refusal boundary. Preserve the required mismatch and self-match
+checks after reconstruction; do not replace them with an expected refusal.
+Validation: four cases, two failures (`/tmp/exfol-converse-literal-tests.log`),
+using the pinned bounded harness with `--test-options='--match self-application'`.
+No runtime semantics changed.
+
+Follow-up application probes also distinguish the values: C reverses the finite
+cloud `{3=>5;4=>6}`, while C(C) applied to that cloud currently has no outputs.
+This is observable behavior, not merely a literal-equality distinction. Do not
+yet classify it as an intended domain restriction: singleton clouds also fail,
+bare associations reach an unresolved-expression error, and forward
+materialization and inverse matching inspect different representation stages.
+Completed inline application results now materialize at the same boundary as
+ordinary evaluation and named declarations. Consequently the forward converse
+result compares equal to `{3=>5;4=>6}` before printing, as required. Literal
+comparison itself remains structural. Nine focused regressions pass, including
+inline/named agreement, scalar/callable captures, correlated hidden variables,
+retained exclusions, mixed stopped alternatives and stable reconstruction
+(`/tmp/exfol-computed-final.log`). This does not fix the separate C(C)
+reverse-matching or reconstructed symbolic-rule comparison gaps. See
+[the research example](relation-value-equality.md#higher-order-converse-as-a-research-example).
+
+Regression validation: 936 cases pass across `next-tests`, `next-probe-tests`,
+`next-constraints-tests`, `next-residual-tests`, `next-io-tests`,
+`next-nominal-io-tests` and first-order `round-trip-tests`
+(`/tmp/exfol-computed-broad.log`). The library run before the final two focused
+cases contained 631 cases and the same four existing acceptance failures:
+island-domain materialization, two reconstructed self-converse comparisons and
+beta reduction under an input binder (`/tmp/exfol-computed-regressions.log`).
+Independent conformance review passed, including mixed stopped results, capture
+sharing, constraints and maintenance. Materialization uses the existing finite
+domain/stability checks and shared reduction budget; this introduces no new
+search or effect execution. Pending work is retained, not materialized as success.

@@ -90,6 +90,26 @@
           browser-toolchain = ghc-wasm-meta.packages.${system}.all_9_10;
         } // env.pkgs.lib.optionalAttrs env.pkgs.stdenv.isLinux {
           desktop-runtime = env.desktopRuntime;
+          desktop-test-tools = env.pkgs.buildEnv {
+            name = "exfol-desktop-test-tools";
+            paths = [ env.desktopRuntime env.pkgs.xvfb-run env.pkgs.dbus
+              (env.pkgs.writeShellScriptBin "exfol-desktop-test" ''
+                exec ${env.pkgs.dbus}/bin/dbus-run-session \
+                  --config-file=${env.pkgs.writeText "exfol-test-session.conf" ''
+                    <busconfig>
+                      <type>session</type><listen>unix:tmpdir=/tmp</listen><auth>EXTERNAL</auth>
+                      <policy context="default">
+                        <allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/>
+                      </policy>
+                    </busconfig>
+                  ''} -- \
+                  ${env.pkgs.xvfb-run}/bin/xvfb-run -a -s '-screen 0 1280x1024x24' \
+                  env GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory \
+                    GIO_USE_VFS=local GIO_USE_PROXY_RESOLVER=dummy GTK_USE_PORTAL=0 \
+                  ${env.desktopRuntime}/bin/exfol-desktop-python "$@"
+              '')
+            ];
+          };
           flatpak-tools = env.pkgs.buildEnv {
             name = "exfol-flatpak-tools";
             paths = [ env.pkgs.python3 env.pkgs.patchelf env.pkgs.glibc.bin env.pkgs.librsvg ];

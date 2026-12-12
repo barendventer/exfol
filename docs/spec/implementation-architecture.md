@@ -148,3 +148,20 @@ candidate rather than an implemented feature. It provides no completeness or
 fairness guarantee. External service use, privacy, effects and execution permissions
 belong to the host configuration; merely enabling a logical problem does not
 implicitly authorize sending its source to a service.
+
+Use practical symbolic synthesis first. An explicitly selected driver may offer
+agent proposal search only for unresolved work retained after evaluator refusal;
+refusal alone never triggers a model call. Neither compilation nor ordinary
+evaluation depends on an LLM. The handoff is a reusable symbolic problem with
+joint constraints and dependencies, rather than private solver state. Candidate
+checking can itself stop with remaining obligations. Agent budget exhaustion may
+likewise return reusable suspended work, preserving the problem and checked
+progress while keeping speculative proposals and search diagnostics separate.
+These obligations are stated in the
+[solver contract](solver-and-evaluator-contract.md#replaceable-solvers-and-heuristic-proposals).
+
+The [agent-assisted synthesis plan](../proposals/agent-assisted-synthesis.md)
+specifies context-qualified symbolic tools, logical rollback with persistent agent
+history, source materialization and opt-in live provider testing. This bounded
+experiment follows reliable suspension handoffs and precedes unrestricted
+evaluation; it is not a dependency of ordinary compilation or execution.

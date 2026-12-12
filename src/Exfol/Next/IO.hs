@@ -53,6 +53,7 @@ unexecutedAnnotations (Plan (Syntax.Program declarations) _ _) = map describe (c
     inExpression expression = case expression of
       Syntax.Annotated metadata target -> metadata ++ inExpression target
       Syntax.Choice members -> concatMap inExpression members
+      Syntax.Collect headExpression conditions -> inExpression headExpression ++ concatMap inExpression conditions
       Syntax.Array members -> concatMap inExpression members
       Syntax.Complete members -> concatMap inExpression members
       Syntax.Apply f a -> inExpression f ++ inExpression a

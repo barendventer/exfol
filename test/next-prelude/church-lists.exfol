@@ -1,0 +1,13 @@
+# Church-encoded finite lists: the list and fold are ordinary associations.
+and = {
+  "true" => "true" => "true";
+  "false" => ...{"true"; "false"} => "false";
+  ...{"true"; "false"} => "false" => "false";
+};
+cons = ?x => ?xs => ?f => ?seed => xs f (f seed x);
+empty = ?f => ?seed => seed;
+trueFalseTrue = cons "true" (cons "false" (cons "true" empty));
+all = ?xs => xs and "true";
+allTrue = cons "true" (cons "true" (cons "true" empty));
+allMixed = all trueFalseTrue;
+main = IO.write(Data.source(allMixed))(IO.done);

@@ -1,5 +1,5 @@
 """Presentation of the versioned probe response; no evaluator semantics live here."""
-from gi.repository import Gtk
+from gi.repository import Gtk, Pango
 
 LABELS = {
     'success': 'Successful outputs', 'constrained': 'Constrained solution space',
@@ -22,6 +22,21 @@ def clear(box):
         box.remove(box.get_first_child())
 
 
+def read_only_text(text='', **properties):
+    """Selectable text with native height-for-width measurement.
+
+    TextView is a scrollable editor; its wrapped layout can change after its
+    parent has measured it. Labels advertise height-for-width to the surrounding
+    result scroller, so replacing text and resizing remeasure expanded sections.
+    Text remains literal: evaluator output must never be interpreted as markup.
+    """
+    view = Gtk.Label(label=text or '', selectable=True, wrap=True,
+                     wrap_mode=Pango.WrapMode.WORD_CHAR, xalign=0, yalign=0,
+                     hexpand=True, use_markup=False, **properties)
+    view.add_css_class('monospace')
+    return view
+
+
 def section(box, title, text, copy_source=None, expanded=True, expansion=None, key=None):
     details = Gtk.Expander(label=title, expanded=(expansion.get(key, expanded)
                                                if expansion is not None else expanded))
@@ -32,9 +47,7 @@ def section(box, title, text, copy_source=None, expanded=True, expansion=None, k
     details.add_css_class("card")
     content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
                       margin_start=12, margin_end=12, margin_top=8, margin_bottom=12)
-    view = Gtk.TextView(editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
-                        top_margin=6, bottom_margin=6, left_margin=6, right_margin=6)
-    view.get_buffer().set_text(text or '')
+    view = read_only_text(text, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
     content.append(view)
     if copy_source is not None:
         copy = Gtk.Button(icon_name='edit-copy-symbolic', tooltip_text='Copy expression', halign=Gtk.Align.START)

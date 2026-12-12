@@ -28,14 +28,15 @@ Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
 
-## Parser/editor grammar decision trigger
+## Planned shared parser/editor grammar
 
-Before starting tree-sitter structural editing or the next substantial syntax
-revision, remind the user to choose and plan one of two approaches: use a single
-Tree-sitter grammar from both the Haskell frontend and editors, or reify a shared
-Haskell grammar that generates both parser implementations (including Tree-sitter
-JSON). This decision is deferred while syntax is stable; do not begin either
-migration implicitly. Existing parser parity tests remain necessary meanwhile.
+The user selected a Haskell-defined shared grammar on 2026-12-11 when
+comprehension syntax triggered the earlier reminder. Plan a representation that
+generates the Haskell frontend and editor parser definitions (including
+Tree-sitter JSON if appropriate), with precedence, staging, semantic parser
+parity and generation reproducibility tests. Migration is deferred to a dedicated
+milestone; do not couple it to comprehension implementation. Keep current
+parser/highlighters aligned and retain parity tests meanwhile.
 
 ## Shared variable parity progress
 
@@ -888,6 +889,20 @@ General semantic equality and diagnostic assertion syntax remain separate work.
 
 ## 3b. Add unbiased union and relational comprehensions
 
+The [cloud-comprehension draft](proposals/cloud-comprehensions.md) unifies
+scoped collection of multiple returns with relation generation. Its proposed
+`collect head from { condition; ... }` form uses existing constraint-context
+requirements and comprehension-local introductions; there is no `for` form.
+`collect` and `from` are reserved. The initial Next parser, finite solver and
+reusable quantified suspensions are implemented; see the
+[capability record](agents/work/cloud-comprehensions.md) for tests and remaining
+computed-key grouping, inverse and allocation support gaps. The user brought
+this feature forward before further solver/evaluator expansions. All-satisfying-assignment semantics was selected by the user:
+collect the head's image over all satisfying local assignments, not one witness
+or merely the answers enumerated so far. Unrestricted/incomplete collections
+remain symbolic; lack of an operational rule is not failure. Preserve completeness,
+correlations, reverse-solving obligations and usable source reconstruction.
+
 - Add set union of associations, without `else`'s input-domain precedence.
   Overlapping inputs retain all distinct outputs, so union need not preserve
   functionality. Deduplicate associations according to the supported equality
@@ -899,7 +914,8 @@ General semantic equality and diagnostic assertion syntax remain separate work.
   variable occurrences. Preserve correlated assignments across source matches;
   avoid independent per-variable candidate sets.
 - Demonstrate `then`, intersection, projection/rearrangement, and parallel
-  composition as comprehensions. For example, the following schematic query
+  composition as comprehensions. The historical SQL-style sketch below is an
+  alternative to the linked proposal, not selected syntax. This schematic query
   denotes `f then g`:
 
   ```text
@@ -916,8 +932,9 @@ General semantic equality and diagnostic assertion syntax remain separate work.
   difference tests absence of an entire pair, unlike `unless`, which tests domain
   absence. Do not assume unrestricted correlated negation is already supported.
 - Add source examples, parser tests, highlighting, and semantic tests alongside
-  each implemented syntax form. Keep SQL-style NULL, bags, ordering, aggregation,
-  and recursive queries outside this milestone.
+  each implemented syntax form. Keep SQL-style NULL, bags, ordering, numeric aggregates,
+  and recursive queries outside this milestone. Scoped set collection is included;
+  numeric aggregates remain outside it.
 
 Completion criterion: examples distinguish union from overlay and construct the
 listed derived operations through comprehensions, preserving correlations and
@@ -1196,6 +1213,64 @@ visible acceptance gaps until their recognition class is implemented.
 Completion criterion: extensions document their semantic and analysis boundaries
 without weakening the boolean core's established guarantees implicitly.
 
+## Bounded agent integration before unrestricted execution
+
+After faithful reusable suspensions and joint constraint handoffs are reliable,
+begin a small optional agent-assisted synthesis experiment before implementing
+the unrestricted evaluator. Prefer practical symbolic synthesis; delegate only
+unresolved work through explicit selection. Compilation and ordinary evaluation
+must remain independent of an LLM. See the
+[accepted workflow and testing plan](proposals/agent-assisted-synthesis.md).
+
+- Define a closed symbolic problem handoff and bounded proposal/checking tools.
+  Start with finite relation synthesis or a small expression hole. Keep unchecked
+  candidates, verified solutions and remaining obligations distinct.
+- Expose savepoints with context-qualified evidence. Preserve the agent's useful
+  exploration history through rollback without leaking discarded assumptions into
+  the restored logical context. Budget exhaustion returns unresolved work.
+- Add reviewable source edits for equivalent evaluated replacements and, separately,
+  explicit selection/insertion of one verified solution. Preserve capture,
+  constraints, specialist contracts and canonical reconstruction.
+- Consider an editor agent panel that can author initial source and invoke the
+  same tools. Leave reuse/fork/fresh-context delegation strategy open, potentially
+  agent-selected within authorized budgets. Context inheritance grants no logical
+  assumptions or verification authority; explicit authoring is separate from
+  automatic evaluation and its refusal-triggered delegation boundary.
+- Use deterministic proposal backends in routine tests. Initial DeepSeek testing
+  will use a user-supplied key when ready, through a separately invoked, budgeted
+  live adapter. No routine test, CI job or normal build may require paid API calls
+  or credentials. No live integration is implemented by this documentation task.
+
+## Memory management research before unrestricted execution
+
+Discuss and settle the following contracts before proceeding to the unrestricted
+evaluator and its code emitter. These are research/design prerequisites, not a
+selected collector implementation or a promise of bounded memory. See the
+[recorded memory-management direction](memory-management.md).
+
+1. **Roots, captures and backend references.** Define what running computations,
+   suspensions, exports, alternatives and driver state retain. Specify complete
+   dependency capture/projection across sealing and resumption. Determine the
+   reference/root convention needed by the chosen generated-code target and its
+   foreign-call boundary; using a managed target remains an option.
+2. **Branch and transaction lifecycles.** Define when contexts, continuations,
+   alternatives, caches and savepoints can be released. Preserve rollback floors,
+   joint constraints, live effect occurrence identity and no-replay guarantees.
+   Keep deterministic external-resource cleanup separate from heap collection.
+3. **Space acceptance and measurements.** Establish workload-based retention
+   tests for long tail-running computations, repeated failed branches, repeated
+   suspend/resume and extracting small outputs from large modules. Include
+   abandoned/cancelled transactions and retained shared captures. Measure live
+   storage separately from total allocation and reserved process memory; do not
+   treat intentionally retained alternatives as garbage or promise constant space
+   for arbitrary unrestricted execution. Determine budgets and regression
+   thresholds from measurements, rather than fixing a collector prematurely.
+
+Automatic collection and immutable sharing are the initial direction. Assess
+systems applications against end-to-end latency and resource needs; a
+low-latency collector alone does not establish hard real-time suitability.
+Programmer-visible ownership/substructural features remain outside the roadmap.
+
 ## Compact representation is now a semantic design dependency
 
 The [relational-foundation investigation](relational-foundations.md) makes compact,
@@ -1345,6 +1420,14 @@ prototype experiments. [Higher-order composition and guarded overlay](library-op
 have active exhaustive comparison tests. Keep both primitives until parity is
 established; this milestone does not change literal equality or permit unbounded
 normalization.
+
+Finite cloud-domain inference also has an active acceptance example: the
+wolf/goat/cabbage `outcomes` relation must infer its eight subset inputs from the
+guard and materialize the full table. Concrete lookup and reconstruction already
+pass; exhaustive materialization remains failing. See the
+[acceptance details](parity-sprint.md#finite-cloud-domain-inference-acceptance).
+Do not implement this through special treatment of the example's names or replace
+an unresolved domain with the finite witnesses discovered so far.
 
 ### 8a. Explicit-table composition
 

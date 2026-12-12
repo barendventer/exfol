@@ -113,6 +113,28 @@ main = hspec $ do
       Probe.reportFailure (Probe.probeReport Probe.defaultOptions
         "data-row-duplicate" "" "{1=>?value;2=>?value}")
         `shouldBe` Just Probe.InvalidInput
+  describe "comprehension CLI integration" $ do
+    it "collects a complete finite image from an Exfol fixture" $ do
+      (code,out,err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe","examples/next/comprehensions.exfol","intersection"] ""
+      code `shouldBe` Exit.ExitSuccess
+      out `shouldSatisfy` List.isInfixOf "\"status\":\"success\""
+      out `shouldSatisfy` List.isInfixOf "\"source\":\"{1; 3}\""
+      err `shouldBe` ""
+    it "exposes universal collection as reusable stopped work" $ do
+      (code,out,err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe","examples/next/comprehensions.exfol","collect x from { ?x; }"] ""
+      code `shouldBe` Exit.ExitSuccess
+      out `shouldSatisfy` List.isInfixOf "\"status\":\"stopped\""
+      out `shouldSatisfy` List.isInfixOf "\"reconstruction\":\"available\""
+      out `shouldSatisfy` List.isInfixOf "collect"
+      err `shouldBe` ""
+    it "rejects malformed collection clauses through the process boundary" $ do
+      (code,out,err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe","examples/next/comprehensions.exfol","collect 3 from { {} }"] ""
+      code `shouldBe` Exit.ExitFailure 1
+      out `shouldSatisfy` List.isInfixOf "\"status\":\"parse_error\""
+      err `shouldBe` ""
   describe "structured observation" $ do
     it "does not change saved meaning when diagnostics are disabled" $ do
       let enabled = Probe.probeReport Probe.defaultOptions "diag" "f=free;" "f(3)"

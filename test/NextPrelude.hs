@@ -24,6 +24,11 @@ main = hspec $ do
     mapM_ (check True) cases
   finiteReferenceCases
   symbolicPreimageBoundaries
+  islandFiniteDomainCases
+  churchListCases
+  converseLiteralCases
+  computedLiteralCases
+  comprehensionGroupingCases
   describe "scope-preserving construction normalization" $
     it "beta-reduces an immediate association call in an enclosing input" $ do
       let query = "(((?q1 => ((q1 ?q2) => q2)) ?q0) => q0)"
@@ -40,6 +45,189 @@ main = hspec $ do
           fail ("immediate association application remains unreduced: " ++ saved)
         _ -> pure ()
       Probe.probe "beta-reconstructed" "" saved `shouldBe` report
+
+-- Required library use beyond the currently solved inline nested collection.
+-- Keep this a real acceptance assertion while computed-key matching is incomplete.
+comprehensionGroupingCases :: Spec
+comprehensionGroupingCases = describe "comprehension library grouping" $
+  it "groups all members using a computed key in an ordinary reusable relation" $ do
+    source <- readFile "test/next-prelude/comprehension-grouping.exfol"
+    let expected = Probe.probe "expected-groups" ""
+          "{\"engineering\" => {\"Alice\";\"Bob\"}; \"sales\" => {\"Carol\"}}"
+    Probe.probe "grouping" source
+      "groupBy departmentOf {\"Alice\";\"Bob\";\"Carol\"}" `shouldBe` expected
+
+-- Computed finite tables must be compared at the same representation boundary
+-- as explicit tables, including values captured by returned associations.
+computedLiteralCases :: Spec
+computedLiteralCases = describe "computed relation literal comparison" $ do
+  let source = "converse=?f=>f(?x)=>x;eq=?x=>x=>x;"
+      cases' =
+        [("finite converse", "converse({5=>3;6=>4})", "{3=>5;4=>6}"),
+         ("singleton converse", "converse({5=>3})", "{3=>5}"),
+         ("captured scalar", "(?v=>converse({5=>v}))(3)", "{3=>5}"),
+         ("captured callable", "(?v=>converse({5=>v}))(?a=>a)", "{(?b=>b)=>5}"),
+         ("captured outer parameter", "(?v=>?a=>v)(3)", "?b=>3")]
+  mapM_ (\(label,computed,explicit) -> it label $ do
+    let get query = case Probe.probe label source query of
+          Probe.Success [Probe.Reusable saved] -> pure saved
+          other -> fail ("expected reusable result for " ++ query ++ ": " ++ show other)
+    expected <- get explicit
+    saved <- get computed
+    get ("eq (" ++ computed ++ ") (" ++ explicit ++ ")") `shouldReturnSource` expected
+    get ("eq (" ++ computed ++ ") (" ++ saved ++ ")") `shouldReturnSource` expected
+    Probe.probe label (source ++ "computed=" ++ computed ++ ";")
+      ("eq computed (" ++ explicit ++ ")") `shouldBe` Probe.Success [Probe.Reusable expected]
+    get saved `shouldReturnSource` saved) cases'
+  mapM_ (\(label,argument,allowed,excluded) -> it label $ do
+    let query = "(?v=>{0=>(?ignored=>v);1=>(?ignored=>v)})(" ++ argument ++ ")"
+        get program expression = case Probe.probe "computed-shared-capture" program expression of
+          Probe.Success [Probe.Reusable saved] -> pure saved
+          Probe.Constrained [Probe.Reusable saved] -> pure saved
+          other -> fail ("expected reusable shared capture, got " ++ show other)
+    saved <- get "" query
+    again <- get "" saved
+    again `shouldBe` saved
+    let restored = "r=" ++ saved ++ ";x=r(0)(0);same=?a=>a=>a;required=same x " ++ allowed ++ ";"
+    Probe.probe "computed-shared-capture" restored "r(1)(0)"
+      `shouldBe` Probe.Success [Probe.Reusable allowed]
+    Probe.probe "computed-shared-capture" restored ("same (r(1)(0)) " ++ excluded)
+      `shouldBe` Probe.NoOutputs
+    Probe.probe "computed-capture-exclusion" ("r=" ++ saved ++ ";same=?a=>a=>a;")
+      ("same (r(1)(0)) " ++ excluded) `shouldBe`
+        (if argument == "?shared" then Probe.Success [Probe.Reusable excluded] else Probe.NoOutputs))
+    [("preserves a shared hidden capture across reconstruction and later calls", "?shared", "3", "5"),
+     ("preserves restrictions on a shared hidden capture", "?shared:not ({3=>{}})(shared)", "5", "3")]
+  it "materializes completed alternatives alongside stopped work" $ do
+    let query = "eq ((?ignored=>...{converse({5=>3;6=>4});free(1)})(0)) {3=>5;4=>6}"
+        partial expression = case Probe.probe "computed-mixed" source expression of
+          Probe.Partial outputs (Probe.Reusable saved) _ -> do
+            outputs `shouldBe` [Probe.Reusable "{(3 => 5); (4 => 6)}"]
+            pure saved
+          other -> fail ("expected matched table and stopped sibling, got " ++ show other)
+    saved <- partial query
+    again <- partial saved
+    again `shouldBe` saved
+  it "does not equate a computed table with different contents" $
+    Probe.probe "computed-mismatch" source
+      "eq (converse({5=>3;6=>4})) {3=>5;4=>7}" `shouldBe` Probe.NoOutputs
+  where
+    shouldReturnSource action expected = action >>= (`shouldBe` expected)
+
+-- Closed callable values compare as represented data. Their local formals do
+-- not make the surrounding literal comparison an unresolved inverse problem.
+converseLiteralCases :: Spec
+converseLiteralCases = describe "converse self-application and literal matching" $ do
+  let source = "converse=?f=>f(?x)=>x;"
+      equality left right = "(?x=>x=>x) (" ++ left ++ ") (" ++ right ++ ")"
+      reusable query = case Probe.probe "converse-literal" source query of
+        Probe.Success [Probe.Reusable expression] -> pure expression
+        other -> fail ("expected a constructed relation for " ++ query ++ ", got " ++ show other)
+  it "constructs both values but rejects their different literal representations" $ do
+    _ <- reusable "converse"
+    _ <- reusable "converse converse"
+    Probe.probe "converse-literal-mismatch" source
+      (equality "converse converse" "converse") `shouldBe` Probe.NoOutputs
+  it "accepts alpha-renamed versions of the same converse definition" $ do
+    expected <- reusable "converse"
+    Probe.probe "converse-alpha" source
+      (equality "converse" "(?relation=>relation(?argument)=>argument)")
+      `shouldBe` Probe.Success [Probe.Reusable expected]
+  it "preserves the literal distinction after independent source reconstruction" $ do
+    first <- reusable "converse"
+    second <- reusable "converse converse"
+    let restored = "first=" ++ first ++ ";second=" ++ second ++ ";"
+    Probe.probe "converse-restored-mismatch" restored
+      (equality "second" "first") `shouldBe` Probe.NoOutputs
+  it "matches the independently reconstructed self-application against itself" $ do
+    second <- reusable "converse converse"
+    let restored = "second=" ++ second ++ ";"
+    Probe.probe "converse-restored-self" restored (equality "second" "second")
+      `shouldBe` Probe.Success [Probe.Reusable second]
+
+-- These are ordinary higher-order associations, not a host list primitive.
+-- Exact scalar results require the whole Church representation to disappear.
+churchListCases :: Spec
+churchListCases = describe "Church-encoded list reduction" $ do
+  let fixture = "test/next-prelude/church-lists.exfol"
+  mapM_ (\(query, expected) -> it ("fully reduces " ++ query) $ do
+    source <- readFile fixture
+    Probe.probe "church-list" source query `shouldBe`
+      Probe.Success [Probe.Reusable expected])
+    [("all trueFalseTrue", "\"false\""),
+     ("all allTrue", "\"true\""),
+     ("all empty", "\"true\""),
+     ("all (cons \"false\" empty)", "\"false\""),
+     ("all (cons \"true\" empty)", "\"true\"")]
+  it "executes the source fixture and prints only the reduced scalar" $ do
+    program <- parseFile fixture
+    output <- execute program
+    output `shouldBe` "\"false\""
+  it "reconstructs the higher-order list and preserves its fold" $ do
+    source <- readFile fixture
+    saved <- case Probe.probe "church-list-inspection" source "trueFalseTrue" of
+      Probe.Success [Probe.Reusable expression] -> pure expression
+      other -> fail ("expected reusable Church list, got " ++ show other)
+    let restored = "restored=" ++ saved ++ ";"
+    Probe.probe "church-list-restored" (source ++ restored) "all restored"
+      `shouldBe` Probe.Success [Probe.Reusable "\"false\""]
+    Probe.probe "church-list-canonical" restored "restored"
+      `shouldBe` Probe.Success [Probe.Reusable saved]
+
+-- The eight subsets include the empty cloud. Expected outputs are reference
+-- data, never a host implementation of membership or domain discovery.
+islandFiniteDomainCases :: Spec
+islandFiniteDomainCases = describe "island finite-domain inference and materialization" $ do
+  let examples =
+        [("{}", "{}"),
+         ("{\"wolf\"}", "{\"wolf\"}"),
+         ("{\"goat\"}", "{\"goat\"}"),
+         ("{\"cabbage\"}", "{\"cabbage\"}"),
+         ("{\"wolf\";\"goat\"}", "{\"wolf\"}"),
+         ("{\"wolf\";\"cabbage\"}", "{\"wolf\";\"cabbage\"}"),
+         ("{\"goat\";\"cabbage\"}", "{\"goat\"}"),
+         ("{\"wolf\";\"goat\";\"cabbage\"}", "{\"wolf\"}")]
+      fixture = "test/next-prelude/island-outcomes.exfol"
+      outsideInputs = ["{\"fox\"}", "{\"wolf\";\"fox\"}", "{{}}"]
+      expectValue source target input expected = do
+        case Probe.probe "island-outcomes" source (target ++ "(" ++ input ++ ")") of
+          Probe.Success [Probe.Reusable actual] -> do
+            actualTree <- either (fail . show) pure (Parser.parseExpression "actual-island" actual)
+            expectedTree <- either (fail . show) pure (Parser.parseExpression "expected-island" expected)
+            canonical actualTree `shouldBe` canonical expectedTree
+          other -> fail ("expected one cloud value for " ++ input ++ ", got " ++ show other)
+  mapM_ (\(input, expected) -> it ("computes outcomes for " ++ input) $ do
+    source <- readFile fixture
+    expectValue source "outcomes" input expected) examples
+  mapM_ (\input -> it ("rejects an outside-domain cloud " ++ input) $ do
+    source <- readFile fixture
+    Probe.probe "island-outside-domain" source ("outcomes(" ++ input ++ ")")
+      `shouldBe` Probe.NoOutputs)
+    outsideInputs
+  it "infers the exhaustive domain and materializes all eight associations" $ do
+    source <- readFile fixture
+    program <- either (fail . show) pure (Parser.parseProgram fixture source)
+    let expected = "{" ++ List.intercalate ";"
+          ["(" ++ input ++ "=>" ++ output ++ ")" | (input, output) <- examples] ++ "}"
+    expectedTree <- either (fail . show) pure (Parser.parseExpression "expected-island-table" expected)
+    -- Process-boundary integration: the Exfol fixture itself constructs and
+    -- prints the inspected relation. No test-side specialization is performed.
+    output <- execute (appendProgram program (S.Program [S.Bind "main"
+      (S.Apply (S.Apply (S.Name ["IO", "write"])
+        (S.Apply (S.Name ["Data", "source"]) (S.Name ["outcomes"]))) (S.Name ["IO", "done"]))]))
+    actual <- either (fail . show) pure (Parser.parseExpression "actual-island-table" output)
+    canonical actual `shouldBe` canonical expectedTree
+  it "preserves every input and exclusion after inspection and stable reconstruction" $ do
+    source <- readFile fixture
+    saved <- case Probe.probe "island-inspection" source "outcomes" of
+      Probe.Success [Probe.Reusable expression] -> pure expression
+      other -> fail ("expected reusable outcomes relation, got " ++ show other)
+    let restored = "restored=" ++ saved ++ ";"
+    mapM_ (\(input, expected) -> expectValue restored "restored" input expected) examples
+    mapM_ (\input -> Probe.probe "island-restored-exclusion" restored ("restored(" ++ input ++ ")")
+      `shouldBe` Probe.NoOutputs) outsideInputs
+    Probe.probe "island-second-reconstruction" restored "restored"
+      `shouldBe` Probe.Success [Probe.Reusable saved]
 
 cases :: [(String, String)]
 cases =

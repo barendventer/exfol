@@ -28,9 +28,33 @@ this language-design queue. Maintenance/work-cost observations are tracked in
 
 ## D4 — Shared parser grammar (deferred)
 
-- **Choice:** one Tree-sitter grammar consumed by Haskell and editor tooling, or
-  a shared grammar represented in Haskell generating both parser implementations.
-- **Trigger:** tree-sitter structural editing or the next substantial syntax work.
-  Remind the user then, choose an approach together, and plan that migration.
-- **State:** deliberately deferred by the user while syntax is stable. This is a
-  roadmap trigger, not a scheduled notification or permission to start migration.
+- **Decision:** on 2026-12-11 the user selected a Haskell-defined shared grammar
+  that generates both parser implementations, for a later milestone.
+- **Trigger/evidence:** comprehension syntax triggered the requested reminder.
+  Keep existing parser/highlighters aligned now; do not couple grammar migration
+  to comprehension implementation.
+- **State:** direction selected, implementation deferred. Plan the shared grammar
+  representation, generation interfaces, precedence/staging tests and editor
+  consumer before migration. Tree-sitter integration can consume generated output
+  if appropriate; no hand-maintained second semantic parser is authorized.
+
+## D5 — Quantified cloud comprehensions
+
+- **Decision:** the user selected all-satisfying-assignment semantics on
+  2026-12-11. `collect head from { constraints; }` denotes the head's image over
+  all satisfying comprehension-local assignments, relative to outer captures.
+  The constraint body reuses conjunction/negation semantics; no `for` form is
+  required. See the [implementation draft](../proposals/cloud-comprehensions.md).
+- **Rationale/impact:** exposes quantified collections for relational reasoning,
+  including potentially universal collections. A universal collection is not a
+  singleton unknown, an empty cloud or a completed finite enumeration. Exfol may
+  expose these expressions without an operational rule; unsupported evaluation
+  and completeness proofs remain reusable suspensions. Consumers must not treat
+  unresolved membership as absent.
+- **State:** syntax, finite projection and reusable quantified suspensions are
+  implemented and independently reviewed. Native validation: 1,071 examples,
+  including 32 comprehension cases and 301 budget cuts; focused collection suite subsequently 33/33. Wasm: 457 passing tests, including its own 301-cut collection matrix and Exfol parser AST cases. Pure Exfol self-parsing currently exceeds its unchanged reduction budget; controlled profiling is requested after grammar optimizations.
+  Computed-key reusable grouping, general inverse/universal-membership proofs,
+  allocating collections and broader checkpoints remain capability gaps. See
+  [current evidence](work/cloud-comprehensions.md). The shared-parser reminder in D4 is triggered by
+  this upcoming syntax work; no migration is implicitly authorized.

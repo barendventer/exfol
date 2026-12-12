@@ -13,6 +13,21 @@
     ]
   },
   {
+    "id": "next-comprehensions",
+    "title": "Quantified cloud comprehensions",
+    "description": "Collect a finite image over all satisfying local assignments. Constraints intersect domains and preserve correlations; unrestricted collections remain symbolic.",
+    "source": "# Comprehensions quantify over all satisfying assignments of their local names.\n# eq is ordinary Exfol, not a special comprehension operation.\neq = ?a => a => {};\n\nintersection = collect x from {\n  ?x : eq x ...{1;3;5};\n   x : eq x ...{1;2;3};\n};\n\nwithoutThree = collect x from {\n  ?x : eq x ...{3;5};\n  not (eq x 3);\n};\n\nidentityOn = collect (x => x) from {\n  ?x : eq x ...{3;5};\n};\n\n# A closed constant image can be finite even with an unrestricted local.\nconstantImage = collect 3 from { ?irrelevant; };\n\n# This collection is not a singleton unknown and not a completed empty cloud.\n# Probe the expression directly: collect x from { ?x; }\n",
+    "queries": [
+      "intersection",
+      "withoutThree",
+      "identityOn",
+      "constantImage",
+      "collect 3 from {}",
+      "collect x from { ?x; }",
+      "collect x from { ?x : eq x ...{}; }"
+    ]
+  },
+  {
     "id": "next-products",
     "title": "Products and definedness",
     "description": "Parentheses construct indexed relations. Square brackets additionally require every field to produce an output; an empty cloud remains a successful field value.",

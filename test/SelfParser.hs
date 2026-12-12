@@ -73,6 +73,24 @@ main = hspec $ do
       shouldBe errors ""
       shouldBe (Bootstrap.parseExpression "result-data" output) (Right expected))
       [("f x y", node [text "apply", node [text "apply", name "f", name "x"], name "y"]),
+       ("f...x", node [text "apply", name "f", node [text "precipitate", name "x"]]),
+       ("f x : c", node [text "guard", node [text "apply", name "f", name "x"], name "c"]),
+       ("collect x from {}", node [text "collect", name "x", list []]),
+       ("collect x from { ?x; {}; }", node [text "collect", name "x",
+         list [node [text "parameter", text "x"], node [text "cloud", list []]]]),
+       ("collect collect x from {} from {}", node [text "collect",
+         node [text "collect", name "x", list []], list []]),
+       ("collect f x => y : c from {}", node [text "collect",
+         node [text "guard", node [text "associate", node [text "apply", name "f", name "x"], name "y"], name "c"], list []]),
+       ("collect let {} in x from {}", node [text "collect",
+         node [text "let", list [], name "x"], list []]),
+       ("let {} in fromage", node [text "let", list [], name "fromage"]),
+       ("for where", node [text "apply", name "for", name "where"]),
+       ("collection", name "collection"),
+       ("freshly", name "freshly"),
+       ("inside", name "inside"),
+       ("namespaceSuffix", name "namespaceSuffix"),
+       ("alpha", name "alpha"),
        ("let {} in x", node [text "let", list [], name "x"]),
        ("let { x = 3; } in x : required", node [text "let",
          list [node [text "annotated", list [], node [text "binding", text "x", node [text "number", text "3"]]]],
@@ -115,6 +133,10 @@ main = hspec $ do
       shouldBe errors "I/O computation produced no request or result\n")
       ["let {}", "let {} in", "let { x = 3 } in x", "let x = 3; in x", "let { 3; } in x",
        "?let", "?in", "N.in", "let { in = 3; } in x",
+       "collect x from { ?x }", "collect x from { ?x; {}; {} }",
+       "collect x from { ; }", "collect x {}", "collect from {}",
+       "?from", "?collect", "N.from", "collect", "from",
+       "?new", "?free", "?fresh", "?not", "?module", "?namespace", "?import", "?this",
        "? x", "... x", "(x", "{x,y}", "a =>", "this", "\"\\q\"", "\"\\u{}\"",
        "\"\\u{d800}\"", "\"\\u{00DFFF}\"", "\"\\u{110000}\"", "\"\\u{0000000}\"", "\"\n\""]
   describe "general evaluator machinery (no grammar-specific host operations)" $ do

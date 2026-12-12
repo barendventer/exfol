@@ -353,6 +353,49 @@ by the implementation's soundness boundary; a candidate proposed by an untrusted
 backend is not automatically a solution. Bounded heuristic search may return
 candidates or unresolved work but may not certify exhaustion from a failed search.
 
+Prefer predictable, verifiable symbolic solving and synthesis wherever practical.
+Agent/LLM proposal search is an optional fallback for work the evaluator has
+refused to resolve, not a prerequisite for compilation or ordinary evaluation.
+Refusal here means retained unresolved work, not proved failure or absence of
+solutions. Refusal makes that work eligible for delegation; it does not itself
+invoke an agent, authorize an external request or change the work's meaning.
+Delegation requires an explicitly selected driver policy and applicable external
+service authorization. Ordinary compilation and evaluation must remain usable
+without an agent backend.
+
+A delegated problem must reify the remaining obligation, its joint constraints,
+scope, sharing and necessary dependencies as reusable symbolic data. Private
+solver/evaluator state does not cross the boundary. The agent receives a closed
+problem description and may propose candidates or checked refinements, but it
+cannot reopen the producer's sealed context. Candidate validity and claimed
+refinements require independent checking at the selected soundness boundary;
+the agent's assertion of correctness is not evidence. Unverified proposals must
+remain distinguishable from established restrictions and accepted solutions.
+
+An agent may refuse a problem or exhaust its budget and return suspended symbolic
+work. Such a result must preserve the original obligation together with any
+justified refinements and remaining subproblems; it must not discard unchecked
+possibilities or silently assert success, failure or search exhaustion. Search
+history, budget reports and explanations are diagnostic metadata, outside the
+semantic representation. Explicit witness selection remains distinct from
+refining a solution space: one verified candidate does not eliminate its other
+possible solutions.
+
+Agents may call symbolic tools to explore branch-local candidates. Logical
+savepoint rollback does not require erasing the agent's exploration history, but
+remembered branch-local conclusions do not become assumptions of the restored
+context. Tool results must identify their supporting context/assumptions; reuse
+requires checking applicability or justified transport. Savepoint controls are
+session-local machinery, not exported semantic state.
+
+Tooling may materialize results into source through an explicitly selected edit.
+An equivalent replacement must preserve meaning, constraints, captures and
+remaining work under the selected interpretation, with reusable reconstruction.
+Inserting one verified candidate is a distinct, explicit selection that may narrow
+possibilities; candidate validity alone does not establish replacement equivalence.
+Neither operation authorizes execution of described I/O effects. See the
+[agent-assisted synthesis proposal](../proposals/agent-assisted-synthesis.md).
+
 Explicit witness enumeration may maintain a separate, monotonically narrowed
 search context that excludes prior joint answers. It must not replace or mutate
 the original symbolic solution space. The [candidate-search architecture](implementation-architecture.md#replaceable-solver-backends-and-candidate-search)

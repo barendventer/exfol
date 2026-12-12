@@ -6,17 +6,20 @@ replays are used. Sites serves static assets; execution and draft storage stay i
 the visitor's browser. The Site is owner-private by default.
 
 The default **Next** mode uses Exfol.Next.Probe with cryptographic fresh-symbol
-allocation and no external I/O handler. It has eighteen examples, including actual
+allocation and no external I/O handler. It has 9 examples, including actual
 prelude imports, converse, nominal request construction and the Exfol-written
 parser. **Original prototype** remains selectable. Saved drafts are separated by
 mode, and the existing original draft is retained. The actual-Wasm suite checks
 every ported demo query, query-local variables, dependency-scoped contradiction
 elimination, structural continuations and importer refinement. Current validation
-has 444 cases: 443 pass and one required empty-cloud budget-source checkpoint case
-remains failing. Local declarations, scalar/application checkpoint reconstruction
-and proof-only diagnostics have passing browser regressions. Broader budget-source
-checkpoint support remains unfinished; see `docs/agents/work/solver-feedback.md`
-in the canonical repository.
+has **457 passing actual-engine tests**, including quantified comprehensions,
+query-local variables and a 301-cut collection reconstruction matrix. The
+allocation-free query checkpoint slice covers clouds/products, guards, negation,
+shared variables and alternatives. Declaration/module/nominal source checkpoints
+remain unfinished; see `docs/agents/work/solver-feedback.md` in the canonical
+repository. The Exfol-written parser's new syntax cases pass, but native
+own-source parsing currently exceeds its unchanged reduction budget; this remains
+an open acceptance gap, not proved failure of the parsed program.
 Visual interaction QA was unavailable in this environment. The stopped-lookup
 preview displays saved computation source separately from successful values.
 Pending calls, products, clouds and guards retain their surrounding computation.

@@ -41,7 +41,7 @@ keyword word = lexeme (Parse.try (Parse.string word *> Parse.notFollowedBy conti
 identifier :: Parser String
 identifier = lexeme $ Parse.try $ do
   name <- (:) <$> initial <*> Parse.many continuation
-  if name `elem` ["namespace", "module", "import", "fresh", "new", "free", "not", "let", "in", "this"]
+  if name `elem` ["namespace", "module", "import", "fresh", "new", "free", "not", "let", "in", "this", "collect", "from"]
     then Parse.unexpected ("reserved word " ++ name)
     else pure name
 
@@ -76,6 +76,7 @@ atom = (keyword "new" *> pure Syntax.New)
   <|> choice <|> parenthesized <|> completeProduct
   <|> moduleExpression
   <|> letExpression
+  <|> collectExpression
   <|> quoted "'" Syntax.Quote
   <|> quoted "$" Syntax.Embed
   <|> quoted "~" Syntax.Splice
@@ -88,6 +89,16 @@ between left right = Parse.between (symbol left) (symbol right)
 
 choice :: Parser Syntax.Expression
 choice = Syntax.Choice <$> between "{" "}" (Parse.sepEndBy expression (symbol ";"))
+
+-- | The reserved delimiter ends the arbitrary head expression. Unlike ordinary
+-- cloud members, every constraint clause requires its terminating semicolon.
+collectExpression :: Parser Syntax.Expression
+collectExpression = do
+  keyword "collect"
+  headExpression <- expression
+  keyword "from"
+  conditions <- between "{" "}" (Parse.many (expression <* symbol ";"))
+  pure (Syntax.Collect headExpression conditions)
 
 completeProduct :: Parser Syntax.Expression
 completeProduct = Syntax.Complete <$> between "[" "]" (Parse.sepEndBy expression (symbol ","))

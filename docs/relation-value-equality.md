@@ -64,6 +64,131 @@ Relation-local parameters inside that key remain scoped data; lookup does not
 instantiate them as caller variables. Equations and disequalities in ordinary
 matching use the same literal comparison once their operands are closed.
 
+For example, with `converse = ?f => f(?x) => x`, both `converse` and
+`converse converse` are successfully constructed symbolic relation values. The
+literal matcher `(?x => x => x) (converse converse) converse` nevertheless has no
+outputs: the original relation takes a parameter directly, while the reversed
+operator has an application expression in its input. Their closed canonical
+structures differ. Rule-local formals do not turn this into an unresolved caller
+variable comparison, and literal matching does not execute the retained input
+application or prove extensional equivalence. Alpha-renaming the original
+definition still matches. This case is covered in `test/NextPrelude.hs` by
+`converse self-application and literal matching`.
+
+Current acceptance gap: independently reconstructing `converse converse` inlines
+the captured callable into the input application. The scoped literal comparer
+currently refuses that inline form instead of reproducing the original comparison
+result. The same regression group retains this as an active failing round-trip
+case. This limitation does not turn the original closed literal mismatch into
+an unsupported extensional proof obligation.
+
+## Higher-order converse as a research example
+
+Using the curried literal matcher below (its result is the matched value, not a
+Boolean), the following observations illustrate three different outcomes:
+
+```exfol
+converse = ?f => f(?x) => x;
+eq = ?x => x => x;
+
+eq (converse converse) converse
+# No outputs: the constructed literal representations differ.
+
+eq (converse converse) (converse converse)
+# Returns the represented converse-of-converse value.
+
+eq (converse converse converse) converse
+# Currently refuses: matching symbolic association structure remains unresolved.
+```
+
+Application is left-associative. The third query first applies the constructed
+`converse converse` to `converse`; this is a reverse-matching problem before the
+outer equality can compare its operands. It is not just another comparison of two
+already completed literal values. Refusal is uncertainty, not proved absence, and
+is a valid current support boundary. More capable solving may eventually resolve
+it; perpetual refusal is not a semantic requirement. The first mismatch and the
+second self-match follow the chosen literal semantics, rather than indicating an
+evaluator defect. The independently reconstructed-value refusal described above
+is a separate acceptance gap and is not justified by these observations.
+
+For intuition only, write the scoped associations schematically as
+`C = r => (r(x) => x)`. Applying C to itself yields `C(r) => r`; expanding that
+inner application yields `(r(x) => x) => r`. This is a reversed association shape,
+not an alpha-renaming of C. These equations suppress explicit binders for
+explanation; they are not capture-unsafe source rewrite rules.
+
+There is also an observable application difference in the current evaluator,
+independent of asking `eq` to compare C and C(C):
+
+```exfol
+converse({3 => 5; 4 => 6})
+# Produces {(5 => 3); (6 => 4)}.
+
+(converse converse)({3 => 5; 4 => 6})
+# Currently produces no outputs.
+```
+
+This strengthens the experimental observation: the two values currently behave
+differently on a concrete input, rather than merely having different literal
+representations. However, it does not yet establish an intended semantic law that
+C(C) accepts only single associations. A singleton cloud `{3 => 5}` also gives no
+outputs, while the bare association `3 => 5` reaches an unresolved-expression
+error. These are distinct representations and support paths.
+
+Source review identifies a possible materialization mismatch: forward application
+materializes finite rule outputs into clouds of associations, while reverse
+matching examines the unmaterialized association constructor and rejects a cloud
+at that point. Resolve this reverse-matching issue before classifying the
+application difference as inherent to the language.
+
+Completed application outputs are materialized consistently before subsequent
+inspection calls consume them. In particular,
+`eq (converse({5 => 3; 6 => 4})) {3 => 5; 4 => 6}` succeeds and returns
+`{(3 => 5); (4 => 6)}`. The grouping parentheses do not change the value.
+Materialization belongs to construction, not literal comparison: comparison must
+not execute retained symbolic applications to obtain equality. Rendering is also
+too late to establish this boundary, since callers may compare a computed value
+before printing it.
+
+The `computed relation literal comparison` regressions cover inline and named
+calls, singleton and multirow results, inlined scalar/callable captures, shared
+hidden variables, retained exclusions and mixed completed/stopped alternatives.
+Reconstructed captures retain correlation across later calls, and a second
+reconstruction preserves the canonical source. No printer change is needed for
+these cases.
+
+The distinction is between relational reasoning over represented values and
+identifying every callable with its complete behavioral graph. Exfol makes
+symbolic relation definitions first-class, inspectable data. Their literal
+identity is observable, so equivalence under some interpretation does not by
+itself make them interchangeable as relation keys. This qualifies the extensional
+ambition: inspection does not promise a complete behavioral normal form for every
+symbolic rule. It does not mean Exfol has stopped being relational.
+
+The comparison with Prolog needs care. SWI-Prolog supports higher-order calling
+through [meta-call predicates](https://www.swi-prolog.org/pldoc/man?section=metacall)
+and distinguishes [term unification, identity and variant comparison](https://www.swi-prolog.org/pldoc/man?section=compare).
+Those operations do not constitute extensional equality of arbitrary predicate
+definitions. The relevant contrast is Exfol's ordinary data interface for
+association values, including higher-order construction, reversal and literal
+matching, not a claim that Prolog has no higher-order facilities or term equality.
+Prolog can also express relational arguments with different modes directly; an
+Exfol-style callable-returning converse constructor is not a prerequisite for
+that use. These observations alone establish no novelty claim against the wider
+family of higher-order logic languages or meta-interpreters.
+
+Research judgement remains open. The benefit is a terminating, inspectable identity
+contract for represented programs, separate from optional interpretation and proof.
+The cost is that familiar extensional identities need not be literal identities,
+and representation-changing normalization can affect higher-order lookup. Evaluate
+whether explicit semantic comparisons and useful construction normalization make
+this distinction productive or burdensome in actual libraries. This example is
+neither a declared positive result nor a failure of the experiment.
+
+Native observations were reproduced with the shared detailed probe
+(`/tmp/exfol-converse-observations.log`, `/tmp/exfol-converse-behavior.log` and
+`/tmp/exfol-converse-preimage-witness.log`); no evaluator semantics were changed.
+
 ## Termination and reconstruction
 
 Lookup traverses finite table entries or rule sets, finite pattern structure, and

@@ -1,0 +1,23 @@
+# Comprehensions quantify over all satisfying assignments of their local names.
+# eq is ordinary Exfol, not a special comprehension operation.
+eq = ?a => a => {};
+
+intersection = collect x from {
+  ?x : eq x ...{1;3;5};
+   x : eq x ...{1;2;3};
+};
+
+withoutThree = collect x from {
+  ?x : eq x ...{3;5};
+  not (eq x 3);
+};
+
+identityOn = collect (x => x) from {
+  ?x : eq x ...{3;5};
+};
+
+# A closed constant image can be finite even with an unrestricted local.
+constantImage = collect 3 from { ?irrelevant; };
+
+# This collection is not a singleton unknown and not a completed empty cloud.
+# Probe the expression directly: collect x from { ?x; }

@@ -62,6 +62,12 @@ indexed-relation construction without adding conjunction syntax.
 [Application and construction](application-and-construction.md) specifies argument
 existence, array desugaring and curried construction of complete alternatives.
 
+[Quantified cloud comprehensions](../proposals/cloud-comprehensions.md) specify
+scoped constraint bodies and collection over all satisfying local assignments.
+Finite materialization and unresolved quantified source have separate support
+obligations; the implementation work is tracked in
+[the capability record](../agents/work/cloud-comprehensions.md).
+
 [Parameter bindings and captures](bindings-and-captures.md) distinguishes explicit
 parameter introduction from ordinary lexical references.
 

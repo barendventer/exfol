@@ -1,6 +1,6 @@
 """Desktop boundary checks with the real GTK widgets and native evaluator.
 
-Run through scripts/dev desktop-test. A graphical session is required; fixtures
+Run through scripts/dev desktop-test. The default runner uses an isolated display; fixtures
 are temporary, and native I/O only echoes supplied input without writing files.
 """
 import json
@@ -45,6 +45,12 @@ def assert_results():
     assert titles(box) == ['Joint reusable expression'], titles(box)
     render(box, {'status': 'stopped', 'residual': {'reconstruction': 'unavailable', 'message': 'not implemented'}})
     assert titles(box) == ['Stopped expression; reconstruction unavailable'], titles(box)
+    literal = '<b>plain & selectable</b>'
+    render(box, {'status': 'success', 'values': [{'reconstruction': 'available', 'source': literal}]})
+    details = next(c for c in children(box) if isinstance(c, Gtk.Expander))
+    view = details.get_child().get_first_child()
+    assert view.get_text() == literal and not view.get_use_markup()
+    assert view.get_selectable()
 
 
 def assert_highlighting(window):
@@ -62,6 +68,12 @@ def assert_highlighting(window):
     assert buffer.get_start_iter().get_tags(), 'module keyword has no highlight tag'
     comment = buffer.get_iter_at_offset(buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True).index('#') + 2)
     assert buffer.iter_has_context_class(comment, 'comment')
+    sample = 'collect x from { ?x; }'
+    buffer.set_text(sample)
+    buffer.ensure_highlight(buffer.get_start_iter(), buffer.get_end_iter())
+    for keyword in ('collect', 'from'):
+        position = buffer.get_iter_at_offset(sample.index(keyword))
+        assert position.get_tags(), f'{keyword} keyword has no highlight tag'
     menu = window.source.get_extra_menu()
     assert 'Ctrl+Enter' in menu.get_item_attribute_value(0, 'label', None).get_string()
     assert window.lookup_action('probe') is not None
@@ -80,6 +92,7 @@ SELECTION_OFFSET = SELECTION_SOURCE.rindex(' (')
 
 def activate(application):
     window = desktop.Editor(application)
+    window.set_title("Exfol — desktop test")
     window.path = Path(temporary.name) / 'source.exfol'
     assert_results()
     assert_highlighting(window)
@@ -91,11 +104,30 @@ def activate(application):
     assert window.input_expander.get_expanded()
     window.raw.set_expanded(False)
     window.input_expander.set_expanded(False)
+    layout_heights = {}
+
+    def layout_content(text):
+        render(window.results, {'status': 'success', 'values': [
+            {'reconstruction': 'available', 'source': text}]}, window.result_expansion)
+        window.output.get_buffer().set_text(text)
+
+    def result_view():
+        section = next(c for c in children(window.results) if isinstance(c, Gtk.Expander))
+        return section, section.get_child().get_first_child()
 
     def step():
         global phase, polls
         polls += 1
-        assert polls < 400, 'desktop checks timed out'
+        frame_clock = window.get_frame_clock()
+        assert polls < 400, ('desktop checks timed out', phase,
+            'window', window.get_width(), window.get_height(),
+            'mapped', window.get_mapped(), 'frames',
+            frame_clock.get_frame_counter() if frame_clock is not None else None,
+            'orientation', window.panes.get_orientation())
+        # Presentation/frame allocation is asynchronous on the real compositor.
+        # A zero-sized widget is not evidence about the layout being tested.
+        if not window.get_mapped() or window.get_width() <= 0:
+            return GLib.SOURCE_CONTINUE
         if phase == 0:
             assert window.panes.get_orientation() == Gtk.Orientation.HORIZONTAL
             for button in (window.probe_button, window.run_button, window.cancel_button):
@@ -106,6 +138,66 @@ def activate(application):
             assert window.controls.is_ancestor(window.result_panel)
             assert window.input_expander.is_ancestor(window.result_panel)
             assert not window.controls.is_ancestor(window.panes.get_start_child())
+            layout_content('5')
+            window.raw.set_expanded(True)
+            phase = 90
+        elif phase in (90, 93):
+            if phase == 93 and (window.get_width() > 760 or
+                    window.panes.get_orientation() != Gtk.Orientation.VERTICAL):
+                return GLib.SOURCE_CONTINUE
+            section, view = result_view()
+            assert section.get_expanded() and window.raw.get_expanded()
+            if not view.get_mapped() or view.get_height() <= 0:
+                return GLib.SOURCE_CONTINUE
+            layout_heights[phase] = (view.get_height(), window.output_scroll.get_height())
+            layout_content('value ' * 1000)
+            phase += 1
+        elif phase in (91, 94):
+            section, view = result_view()
+            short = layout_heights[phase - 1]
+            assert section.get_expanded() and window.raw.get_expanded()
+            if not view.get_mapped() or view.get_height() <= 0:
+                return GLib.SOURCE_CONTINUE
+            assert view.get_height() > short[0] * 3, ('expanded result did not grow', view.get_height(), short)
+            assert window.output_scroll.get_height() > short[1] * 3, ('expanded console did not grow', window.output_scroll.get_height(), short)
+            layout_heights[phase] = (view.get_height(), window.output_scroll.get_height())
+            if phase == 94:
+                window.set_default_size(1100, 800)
+                phase = 97
+            else:
+                layout_content('5')
+                phase += 1
+        elif phase == 97:
+            if window.panes.get_orientation() != Gtk.Orientation.HORIZONTAL:
+                return GLib.SOURCE_CONTINUE
+            _, view = result_view()
+            window.panes.set_position(540)
+            phase = 98
+        elif phase == 98:
+            _, view = result_view()
+            narrow = layout_heights[94]
+            assert view.get_height() < narrow[0], ('result did not rewrap wider', view.get_height(), narrow)
+            layout_content('5')
+            phase = 95
+        elif phase in (92, 95):
+            section, view = result_view()
+            long = layout_heights[phase - 1]
+            assert view.get_height() < long[0] / 3, ('expanded result did not shrink', view.get_height(), long)
+            assert window.output_scroll.get_height() < long[1] / 3, ('expanded console did not shrink', window.output_scroll.get_height(), long)
+            if phase == 92:
+                window.set_default_size(320, 480)
+                phase = 93
+            else:
+                section.set_expanded(False)
+                window.raw.set_expanded(False)
+                layout_content('value ' * 1000)
+                phase = 96
+        elif phase == 96:
+            section, _ = result_view()
+            assert not section.get_expanded() and not window.raw.get_expanded(), 'content update reset disclosures'
+            window.result_expansion.clear()
+            render(window.results, {'status': 'success', 'values': []})
+            window.output.get_buffer().set_text('')
             window.set_default_size(320, 480)
             phase = 1
         elif phase == 1:
@@ -259,8 +351,32 @@ def activate(application):
             assert window.snapshot is None
             assert not window.stdin.get_sensitive()
             assert window.query.get_sensitive()
+            # Stress only the driver/display boundary, not an Exfol algorithm.
+            # Complete a near-cap stream, then cancel its still-running writer.
+            window.output.get_buffer().set_text('')
+            window.output_bytes = 0
+            window.cancelled = False
+            window.stop_reason = None
+            window.raw.set_expanded(True)
+            amount = min(desktop.OUTPUT_BYTES, 2097152)
+            writer = ('import sys,time; '
+                      f'sys.stdout.write(("x"*63+"\\n")*({amount}//64)+"x"*({amount}%64)); '
+                      'sys.stdout.flush(); time.sleep(30)')
+            window.process = Gio.Subprocess.new([sys.executable, '-c', writer], Gio.SubprocessFlags.STDOUT_PIPE)
+            window.set_busy(True, True)
+            window.read_output(window.process, True, [])
+            phase = 50
+        elif phase == 50 and window.output_bytes == min(desktop.OUTPUT_BYTES, 2097152):
+            assert window.output.get_buffer().get_char_count() == window.output_bytes
+            assert window.raw.get_expanded(), 'streaming reset console preference'
+            window.cancel()
+            phase = 51
+        elif phase == 51 and not window.process:
+            assert window.cancelled and window.status.get_text() == 'Cancelled'
             # Malformed protocol output must not reopen a user-collapsed section.
             window.raw.set_expanded(False)
+            window.output_bytes = 0
+            window.output.get_buffer().set_text('')
             window.cancelled = False
             window.stop_reason = None
             window.process = Gio.Subprocess.new(

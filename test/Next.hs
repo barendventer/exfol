@@ -70,6 +70,42 @@ main = hspec $ do
     it "validates Unicode scalar escapes" $ do
       parse "\"\\u{1f331}\"" `shouldBe` Right (Syntax.Text "🌱")
       mapM_ (\source -> parse source `shouldSatisfy` isLeft) ["\"\\u{d800}\"", "\"\\u{110000}\"", "\"\\u{0000000}\""]
+  describe "scoped collection syntax" $ do
+    it "accepts vacuous bodies and retains the required expressions" $ do
+      parse "collect 3 from {}" `shouldBe` Right (Syntax.Collect (Syntax.Number 3) [])
+      parse "collect x from { ?x : eq x ...{1;3}; x : accepted; }" `shouldBe` Right
+        (Syntax.Collect (name "x")
+          [ Syntax.Guard (Syntax.Introduce "x")
+              (Syntax.Apply (Syntax.Apply (name "eq") (name "x"))
+                (Syntax.Select (Syntax.Choice [Syntax.Number 1, Syntax.Number 3])))
+          , Syntax.Guard (name "x") (name "accepted")
+          ])
+    it "keeps existing precedence around an arbitrary head and collection atom" $ do
+      parse "collect f x => y : c from {}" `shouldBe` Right
+        (Syntax.Collect (Syntax.Guard (Syntax.Associate
+          (Syntax.Apply (name "f") (name "x")) (name "y")) (name "c")) [])
+      parse "f collect x from {} y" `shouldBe` Right
+        (Syntax.Apply (Syntax.Apply (name "f") (Syntax.Collect (name "x") [])) (name "y"))
+      parse "collect collect x from {} from {}" `shouldBe` Right
+        (Syntax.Collect (Syntax.Collect (name "x") []) [])
+    it "requires every clause's semicolon and the complete delimiter syntax" $ do
+      mapM_ (\source -> parse source `shouldSatisfy` isLeft)
+        [ "collect x from { ?x }", "collect x from { ?x; {}; {} }"
+        , "collect x {}", "collect from {}", "collect x from { ; }"
+        ]
+    it "reserves only the new whole-word keywords" $ do
+      mapM_ (\source -> parse source `shouldSatisfy` isLeft)
+        ["collect", "from", "?collect", "?from", "N.from"]
+      mapM_ (\word -> parse word `shouldBe` Right (name word))
+        ["for", "where", "collection", "fromage"]
+    it "round trips nested scopes, staged syntax and annotations canonically" $ do
+      mapM_ checkExpression
+        [ "collect (x => x) from { ?x : eq x ...{3;5}; }"
+        , "collect (collect y from { ?y; }) from { ?x; }"
+        , "collect '(?formal => $(x)) from { ?x; }"
+        , "collect module M { field = 3; } from { {}; }"
+        , "collect x from { (@hint.inspect ?x : {}); # clause comment\n {}; }"
+        ]
   describe "rewritten examples and stable syntax reconstruction" $ do
     it "parses every next-iteration example and preserves its full tree" $ do
       files <- filter (List.isSuffixOf ".exfol") <$> Directory.listDirectory "examples/next"
@@ -138,7 +174,7 @@ main = hspec $ do
   describe "bounded constructor reconstruction checks" $ do
     let atoms = [Syntax.Name ["x"], Syntax.Introduce "x", Syntax.Number (-3), Syntax.Text "\"\\\n🌱", Syntax.New, Syntax.Free, Syntax.Choice [], Syntax.Array [], Syntax.Complete [], Syntax.Module "M" [], Syntax.Let [] (Syntax.Name ["x"])]
         unary = [Syntax.Let [Syntax.Bind "local" (Syntax.Number 3)], Syntax.Not, Syntax.Select, Syntax.Quote, Syntax.Embed, Syntax.Splice, Syntax.Import False, Syntax.Import True, Syntax.Choice . (:[]), Syntax.Array . (:[]), Syntax.Complete . (:[]), Syntax.Annotated [Syntax.Annotation ["debug", "trace"] []]]
-        binary = [Syntax.Apply, Syntax.Associate, Syntax.Guard]
+        binary = [Syntax.Apply, Syntax.Associate, Syntax.Guard, \headExpression condition -> Syntax.Collect headExpression [condition]]
         trees = atoms ++ [constructor value | constructor <- unary, value <- atoms] ++ [constructor left right | constructor <- binary, left <- atoms, right <- atoms]
     mapM_ (\tree -> it (show tree) $ do
       let source = Syntax.renderExpression tree

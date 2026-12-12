@@ -1106,8 +1106,109 @@ test('next scalar application checkpoints reconstruct across small budgets', () 
     assert.ok(stopped > 0, `expected a checkpoint for ${query}`);
   }
 });
+test('next structural query checkpoints retain constructors and shared variables', () => {
+  for (const query of [
+    '{}', '{(?x=>x)(3);(?y=>y)(5)}',
+    '((?x=>x)(3))=>((?y=>y)(5))',
+    '...{(?x=>x)(3);(?y=>y)(5)}', '[3,...{},5]',
+    '7:not ((?x,x)=>{})(3,5)',
+    '((?x,x)=>x)(?value,value):({3=>{}})(value)',
+    '{3;(7:not ({}(5)))}', '(?outside,(?ignored=>outside))',
+    '{?x=>7;?x=>8}(3)', '(?x=>x)(...{3;5})',
+    '(?v,v):...{({3=>{}})(v);({5=>{}})(v)}',
+  ]) {
+    const expected = nextProbe('', query);
+    let progressed = 0;
+    for (let limit = 0; limit <= 100; limit++) {
+      const result = execute(module, {source:'', query, mode:'next-probe', reductionLimit:limit});
+      if (result.status !== 'stopped') continue;
+      if (limit > 0) progressed++;
+      assert.equal(result.residual.reconstruction, 'available', JSON.stringify({query, limit, result}));
+      const restored = nextProbe('', result.residual.source);
+      assert.equal(restored.status, expected.status, JSON.stringify({query, limit, restored}));
+      assert.deepEqual(restored.values, expected.values, JSON.stringify({query, limit, restored}));
+      for (const value of restored.values ?? []) {
+        assert.equal(value.reconstruction, 'available', JSON.stringify(value));
+        assert.deepEqual(nextProbe('', value.source).values, [value]);
+      }
+      if (query === '(?outside,(?ignored=>outside))') {
+        const refined = nextProbe('', `(?pair=>pair(1)(0):({3=>{}})(pair(0)))(${result.residual.source})`);
+        assert.equal(refined.status, 'success', JSON.stringify({query, limit, refined}));
+        assert.deepEqual(refined.values.map(value => value.source), ['3']);
+      }
+    }
+    assert.ok(progressed > 0, `expected a progressed checkpoint for ${query}`);
+  }
+});
 test('next proved mismatch diagnostics stay separate from stopped work', () => {
   const result = nextProbe('accept={3=>7};', 'accept(5)');
   assert.equal(result.status, 'no_outputs', JSON.stringify(result));
   assert.ok(result.diagnostics.some(item => item.code === 'proved_mismatch'), JSON.stringify(result));
+});
+
+// Quantified collection uses the shared Haskell implementation in the browser.
+for (const [query,expected] of [
+  ['collect 3 from {}','{3}'],
+  ['collect 3 from { ...{}; }','{}'],
+  ['collect ...{} from {}','{}'],
+  ['collect {3;5} from {}','{{3; 5}}'],
+  ['collect x from { ?x : eq x ...{1;3;5}; x : eq x ...{1;2;3}; }','{1; 3}'],
+  ['collect x from { ?x : eq x ...{3;5}; not (eq x 3); }','{5}'],
+  ['collect (x => x) from { ?x : eq x ...{3;5}; }','{(3 => 3); (5 => 5)}'],
+  ['collect 3 from { ?irrelevant; }','{3}'],
+]) test(`next quantified collection: ${query}`,()=>{
+  const r=nextProbe('eq=?a=>a=>{};',query);
+  assert.equal(r.status,'success',JSON.stringify(r));
+  assert.deepEqual(r.values.map(v=>v.source),[expected]);
+  const again=nextProbe('',r.values[0].source);
+  assert.equal(again.status,'success',JSON.stringify(again));
+  assert.deepEqual(again.values.map(v=>v.source),[expected]);
+});
+test('next universal collection retains quantified reusable source',()=>{
+  const r=nextProbe('','collect x from { ?x; }');
+  assert.equal(r.status,'stopped',JSON.stringify(r));
+  assert.equal(r.residual.reconstruction,'available',JSON.stringify(r));
+  assert.match(r.residual.source,/collect/);
+  const again=nextProbe('',r.residual.source);
+  assert.equal(again.status,'stopped',JSON.stringify(again));
+  assert.equal(again.residual.source,r.residual.source);
+});
+test('next quantified collection checkpoints reconstruct the complete image',()=>{
+  const query='collect x from { ?x : ((?a=>a=>{}) x ...{3;5}); }';
+  const expected=nextProbe('',query);
+  assert.equal(expected.status,'success',JSON.stringify(expected));
+  assert.deepEqual(expected.values.map(v=>v.source),['{3; 5}']);
+  let stopped=0,completed=0;
+  for(let limit=0;limit<=300;limit++){
+    const r=execute(module,{source:'',query,mode:'next-probe',reductionLimit:limit});
+    if(r.status==='stopped'){
+      stopped++;
+      assert.equal(r.residual.reconstruction,'available',JSON.stringify({limit,r}));
+      const restored=nextProbe('',r.residual.source);
+      assert.equal(restored.status,'success',JSON.stringify({limit,restored}));
+      assert.deepEqual(restored.values,expected.values,JSON.stringify({limit,restored}));
+    }else{
+      completed++;
+      assert.equal(r.status,'success',JSON.stringify({limit,r}));
+      assert.deepEqual(r.values,expected.values);
+    }
+  }
+  assert.ok(stopped>0 && completed>0,JSON.stringify({stopped,completed}));
+});
+test('next Exfol-written parser handles comprehensions and reserved boundaries',()=>{
+  const parser=nextExamples.find(example=>example.id==='next-parser').source;
+  for(const [source,tree] of [
+    ['collect x from {}','("collect",("name","x"),{})'],
+    ['collect x from { ?x; }','("collect",("name","x"),(("parameter","x"),{}))'],
+    ['collect let {} in x from {}','("collect",("let",{},("name","x")),{})'],
+  ]){
+    const actual=nextProbe(parser,`parseExpression(${JSON.stringify(source)})`);
+    const expected=nextProbe('',tree);
+    assert.equal(actual.status,'success',JSON.stringify({source,actual}));
+    assert.deepEqual(actual.values,expected.values,JSON.stringify({source,actual,expected}));
+  }
+  for(const source of ['collect x from { ?x }','?collect','?from']){
+    const actual=nextProbe(parser,`parseExpression(${JSON.stringify(source)})`);
+    assert.equal(actual.status,'no_outputs',JSON.stringify({source,actual}));
+  }
 });

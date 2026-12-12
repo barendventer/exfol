@@ -14,8 +14,9 @@ See [parity, transition gates and the desktop review guide](next-transition.md).
 `Exfol.Next.Syntax` and `Exfol.Next.Parser` implement the family expression and
 declaration grammar, including namespaces, module/import forms, quotation,
 interpolation and splicing. Parsing retains source multiplicity and order:
-these are syntax trees, not semantic sets. Numeric and string nodes are source
-literals awaiting prelude elaboration, not new runtime primitive value kinds.
+these are syntax trees, not semantic sets. Numeric and string literals denote
+opaque built-in atoms, distinct from clouds and relations. Library numeric or
+text interpretations do not implicitly make literals callable.
 `Complete` retains original field computations until `Exfol.Next.Core.lower`
 shares them safely with guards. Arrays and complete products are now eliminated
 before execution and pattern matching; see [desugaring](next-desugaring.md).
@@ -43,6 +44,26 @@ all adapted examples, bounded constructor reconstruction and CLI exit behavior.
 The pinned Nix environment has now compiled and run the frontend suite. Nix is
 installed outside the default PATH; access to the daemon requires the tool
 sandbox override. No global-toolchain substitution was used.
+
+## Quantified cloud comprehensions
+
+Next implements `collect head from { condition; ... }`, with all-satisfying-local-
+assignment semantics and ordinary conjoined constraints. Only `collect` and
+`from` are added keywords; no `for` clause or hidden iteration is introduced.
+Finite closed images materialize as clouds. Universal/incomplete images retain
+reusable quantified source rather than an empty cloud or an arbitrary witness.
+See the [contract and supported fragment](proposals/cloud-comprehensions.md) and
+[validation record](agents/work/cloud-comprehensions.md). Try:
+
+```sh
+./scripts/dev next-probe examples/next/comprehensions.exfol intersection
+./scripts/dev next-probe examples/next/comprehensions.exfol 'collect x from { ?x; }'
+```
+
+The first yields `{1;3}`; the second remains stopped with a reusable comprehension.
+`next-test` includes the dedicated comprehension suite. CodeMirror and GtkSource
+highlight the new keywords; probe protocols remain unchanged. The sandbox build
+contains an example, but building locally does not publish the hosted Site.
 
 ## Exfol-written parser (implemented)
 

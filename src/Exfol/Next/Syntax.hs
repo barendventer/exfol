@@ -24,6 +24,9 @@ data Expression where
   Choice :: [Expression] -> Expression
   Array :: [Expression] -> Expression
   Complete :: [Expression] -> Expression
+  -- | Project all satisfying local assignments. Body introductions belong to
+  -- this scope; elaboration resolves the head after the sequential clauses.
+  Collect :: Expression -> [Expression] -> Expression
   Apply :: Expression -> Expression -> Expression
   Associate :: Expression -> Expression -> Expression
   Guard :: Expression -> Expression -> Expression
@@ -79,6 +82,9 @@ renderExpression expression = case expression of
   Array [member] -> "(" ++ renderExpression member ++ ",)"
   Array members -> "(" ++ List.intercalate ", " (map renderExpression members) ++ ")"
   Complete members -> "[" ++ List.intercalate ", " (map renderExpression members) ++ "]"
+  Collect headExpression conditions -> parens
+    ("collect " ++ renderExpression headExpression ++ " from { "
+      ++ concatMap (\condition -> renderExpression condition ++ "; ") conditions ++ "}")
   Apply function argument -> parens (renderExpression function ++ " " ++ renderExpression argument)
   Associate input output -> parens (renderExpression input ++ " => " ++ renderExpression output)
   Guard value condition -> parens (renderExpression value ++ " : " ++ renderExpression condition)

@@ -64,3 +64,26 @@ uses the existing terminating evaluator; it introduces no recursive definitions
 or implicit evaluation of symbolic recursive requests. Host cancellation or a
 killed browser worker cannot provide such source unless an evaluator checkpoint
 was actually returned.
+
+## Next query-budget checkpoint support
+
+Next's detailed probe can reconstruct cooperative budget stops for a certified
+allocation-free query in an empty source program. Supported syntax includes
+scalar/callable application, clouds, associations, partial/complete indexed
+products, guards, negation, precipitation and query-local introductions. Saved
+frames retain completed siblings, alternatives, admitted joint constraints and
+the surrounding operation when resumed work pauses. A proof substep is not
+returned as the query's value.
+
+Before query preparation, reconstruction retains the original surface scope;
+after preparation it reifies existing logical identities and correlations.
+Reconstructing may allow different amounts of subsequent conservative reduction,
+but must preserve meaning and stable source round trips. Later refinement checks
+cover escaping captures and shared pending obligations.
+
+Declaration/module/import, nominal-allocation and general host-operation budget
+checkpoints remain outside this certificate. They may retain an exact in-process
+continuation while reusable source is unavailable; that is an acceptance gap,
+not completion of the source contract. Canonical local-Let reconstruction of
+shared pending work remains separate follow-up work. See the
+[current checkpoint evidence](agents/work/solver-feedback.md).
