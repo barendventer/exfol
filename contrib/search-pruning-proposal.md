@@ -33,6 +33,32 @@ relevant measure without changing the result. Result preservation is
 not optional: pruning must never remove a solution, only branches that
 cannot contain one.
 
+## Benchmark targets: farmer-puzzle `solution`
+
+Wall-clock targets, cold module solve including parsing, on the
+developer's desktop. Record reduction steps alongside wall-clock as the
+machine-independent companion measure.
+
+- **Ordinary probes** (single expressions, trivial bindings):
+  effectively instant, tens of milliseconds at most. This is the
+  budget for anything evaluated continuously while editing.
+- **Crossings-only formulation**, first solution: under **50ms**.
+  Branching is roughly 2--4 at depth 7, a few hundred paths at most,
+  so this should be comfortably reachable once beta reduction and
+  finite-domain materialization work.
+- **Action-level formulation** (full six-step vocabulary, depth 17),
+  first solution: under **300ms**. This presumably requires
+  tabling/visited-state detection, since the reachable state space is
+  small and path multiplicity is the explosion. 300ms is perceptible
+  but acceptable for an explicit solve action; it would be too slow
+  for continuous evaluation.
+
+Enumerating all solutions, or proving optimality of the shortest, are
+separate benchmarks and are not covered by the targets above. If the
+action-level version lands far under 300ms once tabling exists,
+tighten the target: a goal already beaten by an order of magnitude
+stops catching regressions.
+
 ## 1. Constraint propagation and finite-domain materialization
 
 Every refinement immediately propagates to everything sharing the
