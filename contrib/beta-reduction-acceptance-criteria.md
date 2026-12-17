@@ -92,8 +92,20 @@ and what it must preserve when it reduces.
    module happens per binding, as with elements of a cloud: one
    refuted binding does not refute the module. Only a constraint on
    the whole module can refute the module. Current behavior in which
-   one refuted (or budget-exhausted) binding refutes or blocks the
-   whole module is a bug.
+   one refuted binding refutes the whole module is a bug.
+
+   Budget exhaustion is a separate issue, and a bug in the design
+   rather than necessarily in the implementation: a single global
+   evaluation budget for a module, spent depth-first on one binding
+   until nothing remains for the rest, makes one expensive binding
+   block the module. Evaluation budgets need a scheduler that
+   iteratively deepens a module: allocate work in rounds across
+   bindings, suspend and resume individual bindings, and focus effort
+   on commonly reused bindings whose results unblock many others.
+   Minimum expectations: a trivial binding solves while an expensive
+   sibling remains suspended; a reused binding is evaluated once and
+   shared; raising the budget resumes from suspended state rather than
+   restarting; and no binding starves indefinitely while others deepen.
 
 9. **Reduction does not cross quotation.** Quoted code is data;
    beta-reducing inside it changes the represented program unless
