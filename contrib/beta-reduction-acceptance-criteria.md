@@ -84,8 +84,16 @@ and what it must preserve when it reduces.
    associations. Constraints cannot distribute out of clouds or
    modules: a constraint inside a cloud stays attached to that
    element's context rather than becoming a constraint on the whole
-   cloud, and a constraint inside a module stays within the module's
-   frozen export context rather than leaking to importers.
+   cloud, and a constraint on an individual binding inside a module
+   stays attached to that binding.
+
+   A whole module can itself be constrained, and importers can see its
+   frozen constraints when they import it. But refutation inside a
+   module happens per binding, as with elements of a cloud: one
+   refuted binding does not refute the module. Only a constraint on
+   the whole module can refute the module. Current behavior in which
+   one refuted (or budget-exhausted) binding refutes or blocks the
+   whole module is a bug.
 
 9. **Reduction does not cross quotation.** Quoted code is data;
    beta-reducing inside it changes the represented program unless
