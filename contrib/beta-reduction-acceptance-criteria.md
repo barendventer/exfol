@@ -107,6 +107,16 @@ and what it must preserve when it reduces.
    shared; raising the budget resumes from suspended state rather than
    restarting; and no binding starves indefinitely while others deepen.
 
+   Budget exhaustion on a module does not suspend the entire module;
+   it suspends individual bindings. Clouds are similar: exhaustion
+   suspends individual elements, not the cloud. A suspension can still
+   appear in a position expecting a module or a cloud, since modules
+   and clouds can be solutions or return values of a computation. But
+   a cloud or module written directly in source code never suspends
+   as a whole: its elements or bindings may individually suspend or
+   be refuted, while the literal construction itself is always
+   available as a value.
+
 9. **Reduction does not cross quotation.** Quoted code is data;
    beta-reducing inside it changes the represented program unless
    quotation semantics explicitly permit normalization.
