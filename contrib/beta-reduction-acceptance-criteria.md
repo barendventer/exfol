@@ -80,6 +80,13 @@ and what it must preserve when it reduces.
    `f ?x1 x2` constrained by `c x1` and `c x2` separately, losing the
    requirement that the two positions hold the same value.
 
+   This distribution of a constraint outward is specific to
+   associations. Constraints cannot distribute out of clouds or
+   modules: a constraint inside a cloud stays attached to that
+   element's context rather than becoming a constraint on the whole
+   cloud, and a constraint inside a module stays within the module's
+   frozen export context rather than leaking to importers.
+
 9. **Reduction does not cross quotation.** Quoted code is data;
    beta-reducing inside it changes the represented program unless
    quotation semantics explicitly permit normalization.
