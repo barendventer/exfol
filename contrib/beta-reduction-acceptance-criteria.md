@@ -68,6 +68,18 @@ and what it must preserve when it reduces.
    copies. A constrained variable substituted into two positions remains
    one jointly constrained variable.
 
+   Illustration:
+
+   ```text
+   (f ?a a) (?x: c x)  -->  (f ?x x): c x
+   ```
+
+   Both occurrences of `a` become the same `x`, and the constraint
+   `c x` is carried once, jointly. The incorrect reduction would
+   duplicate the argument into independent variables, as in
+   `f ?x1 x2` constrained by `c x1` and `c x2` separately, losing the
+   requirement that the two positions hold the same value.
+
 9. **Reduction does not cross quotation.** Quoted code is data;
    beta-reducing inside it changes the represented program unless
    quotation semantics explicitly permit normalization.
