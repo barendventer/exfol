@@ -71,10 +71,40 @@ names match the preceding snapshot; no new warnings or resource exhaustion. New 
 also cover successful cloud correspondences in both orders, let/identity wrappers,
 joint reconstruction, crossed-world sentinels and captured output-exclusion aliases.
 
+## Callee applicability acceptance boundary
+
+Independent review rejected the attempted callee-applicability implementation
+following bounded validation in
+`.agent-logs/callee-applicability-_me48qdu/output.log`. Captured output exclusions
+were repaired, but the existing curried-wrapper locality test regressed: applying
+`((?v=>?ignored=>v) (99:not(f 5))) 0` incorrectly removed the independent
+`f=(5=>7)` alternative. The runtime delta was removed, not committed.
+
+A callee may carry a local condition captured from an earlier argument. Taking a
+snapshot before admitting the current argument therefore does not identify which
+conditions are independently required. Ownership must survive closure construction,
+cloud membership, capture and reconstruction explicitly; do not infer it from the
+operand currently carrying the context. Keep the existing opposing locality test.
+
+Three independently reviewed acceptance tests now exercise dormant versus required
+callee guards, fixed nonmatching inputs, guarded callable cloud members and an
+independent unguarded sibling. The guarded-member test extracts a joint `(x,r)`
+before requiring the call, then checks exclusion after reconstruction and stable
+second reconstruction. Required unsupported cases remain ordinary failing tests.
+
+Final restored-runtime baseline:
+`.agent-logs/callee-acceptance-baseline-9u2a7up9/output.log`: callable 31/31;
+constraints 86/92. Four preceding failures remain, plus the two newly exposed
+callee-activation/member-exclusion acceptance gaps. Independent unguarded sibling
+survival passes. No compiler warnings or resource exhaustion. The new guarded
+member test fails before its reconstruction assertions, so those assertions remain
+acceptance requirements, not passing evidence.
+
 ## Remaining ownership work before beta reduction
 
-Four constraint failures remain: two disjunctive required-declaration cases, a
-captured output-exclusion alias case and the CLI output-exclusion case. Required
+Six constraint acceptance failures remain: two disjunctive required-declaration
+cases, callee guard activation, selected-member guard activation, a captured
+output-exclusion alias case and the CLI output-exclusion case. Required
 worlds disappear through cloud construction/precipitation, and captured negative
 conditions need correct activation at required uses. Do not promote all member
 guards globally: a guarded cloud element can fail without refuting its siblings.

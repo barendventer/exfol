@@ -411,6 +411,27 @@ main = hspec $ do
       let source = "eq=?v=>v=>{};x=free;finite={1=>{};2=>{}};required=finite x;identity=?v=>v;" ++
             "f=...{({1=>10;2=>999}):eq x 1;({1=>999;2=>20}):eq x 2};"
       expect source "(identity f)(x)" ["10","20"]
+    it "activates callee guards only after an applicable match" $ do
+      let prefix = "eq=?v=>v=>{};x=free;g=(1=>7):eq x 3;"
+      expect prefix "eq x 5" ["{}"]
+      expect (prefix ++ "required=g 1;") "x" ["3"]
+      expect (prefix ++ "required=g 1;") "required" ["7"]
+      expect (prefix ++ "required=g 2;") "eq x 5" ["{}"]
+    it "retains the selected cloud member's callee guard" $ do
+      let source = "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};required=r 1;"
+      expect source "eq x 9" []
+      expect source "eq x 8" ["8"]
+      saved <- oneSource (Probe.probe "guarded-member-source"
+        "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};" "(x,r)")
+      let restored = "pair=" ++ saved ++ ";x=pair(0);r=pair(1);eq=?v=>v=>v;required=r 1;"
+      expect restored "eq x 9" []
+      expect restored "eq x 8" ["8"]
+      savedAgain <- oneSource (Probe.probe "guarded-member-source" ("pair=" ++ saved ++ ";") "pair")
+      savedAgain `shouldBe` saved
+    it "preserves an independent unguarded callable sibling" $ do
+      let source = "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)));1=>8};required=r 1;"
+      expect source "eq x 9" ["9"]
+      expect source "required:eq x 9" ["8"]
     it "retains output exclusions through an alias in either declaration order" $ do
       let prefix = "eq=?value=>value=>value;output=free;relation={1=>output;2=>7};"
           restriction = "restricted=relation:not((?f=>f(?input)=>input) relation 9);required=restricted 1;"
