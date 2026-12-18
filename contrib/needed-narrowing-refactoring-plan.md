@@ -5,7 +5,7 @@ unless it is explicitly marked as current. The engine currently assumes
 strict evaluation and is implemented that way; this plan describes moving
 the *semantics* to demand-driven evaluation (needed narrowing) and demoting
 eagerness to a *scheduling* policy (eager optimistic evaluation). It is
-written to be placed in `contrib/` once Barend approves its direction, and
+approved by Barend on Dec 18, 2026 for placement in `contrib/`, and
 to be executed in phases, each with its own acceptance evidence and a
 rollback point.
 
