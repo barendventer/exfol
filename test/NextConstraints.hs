@@ -389,6 +389,35 @@ main = hspec $ do
       expect source "f(5)" ["5"]
     it "propagates a guarded input pattern's refinements" $
       expect "same=(?a,a)=>a; f=(?x : same((x,3)))=>x; y=free;" "f(y)" ["3"]
+  describe "predicate-produced leaf equations" $ do
+    let prefix = "x=free;y=free;eq=?v=>v=>{};"
+        guarded = "argument=y:eq x 3:eq y 3;"
+    mapM_ (\(label, call) -> do
+      let source = prefix ++ guarded ++ "required=" ++ call ++ ";"
+      mapM_ (\(purpose, query, outputs) -> it (label ++ ": " ++ purpose) $
+        expect source query outputs)
+        [ ("does not promote ambient assignments", "eq x 5:eq y 5", ["{}"])
+        , ("retains the independently required alias", "eq x 5:eq y 6", [])
+        , ("keeps argument availability local", "argument:eq x 5:eq y 5", [])
+        , ("keeps result availability local", "required:eq x 5:eq y 5", [])
+        , ("retains the original applicable world", "required:eq x 3:eq y 3", ["{}"])
+        ]
+      it (label ++ ": reconstructs the independent alias without ambient pins") $ do
+        saved <- oneSource (Probe.probe "predicate-alias-source" source "(x,y)")
+        let restored = "pair=" ++ saved ++ ";x=pair(0);y=pair(1);eq=?v=>v=>{};"
+        expect restored "eq x 5:eq y 5" ["{}"]
+        expect restored "eq x 5:eq y 6" []
+        stableSource source "(x,y)")
+      [("plain argument first", "eq x argument"), ("guarded argument first", "eq argument x")]
+    it "does not turn reflexivity into the ambient assignment" $
+      expect (prefix ++ "argument=x:eq x 3;required=eq x argument;") "eq x 5" ["{}"]
+    it "does not promote an ambient text domain into a required alias" $
+      expect (prefix ++ "argument=y:eq x \"ambient\":eq y \"ambient\";required=eq x argument;")
+        "eq x 5:eq y 5" ["{}"]
+    it "still retains a genuinely required literal assignment" $ do
+      let source = prefix ++ "required=eq x 3;"
+      expect source "eq x 3" ["{}"]
+      expect source "eq x 5" []
   describe "required matching across alternatives and captures" $ do
     it "keeps the successful table correspondence in either discovery order" $ do
       let prefix = "x=free;r={1=>10;2=>20};"

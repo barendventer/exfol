@@ -58,12 +58,21 @@ Qualitative observations, not measured token accounting:
   defects before acceptance. Exhaustive GADT matches caught two omitted walkers;
   retain those compiler checks rather than suppressing warnings.
 - Broad regression evidence is now separated from deliberately failing checkpoint
-  acceptance. Cabal stops after a failed suite, so a single combined invocation
-  had hidden later suites; run the known-gap suite separately.
+  acceptance. Cabal stops after a failed suite unless `--keep-going` is used;
+  use that option for a single summary-first run covering known-gap suites.
 - Frontend syntax and ordinary Let reconstruction do not discharge the original
   budget-checkpoint gaps. Implement compositional query frames as a bounded slice
   before declaration frames, using existing focused tests instead of repeatedly
   rerunning every broad suite during fixes.
+
+- Guard-evidence investigation initially assumed original logical references were
+  erased and proposed an additional operand channel. Tracing `refineContexts`,
+  `attach`, captured references and the actual curried equality path disproved
+  that assumption. Require a concrete failing path before adding parallel state;
+  the resulting repair reuses the existing unifier and requirement transport.
+  Its evidence is 15 focused tests plus one broader frozen validation in
+  [callable narrowing](unknown-callable-narrowing.md). This is a qualitative
+  maintenance finding, not measured token savings.
 
 Future handoffs should update these observations with concrete retry counts or
 elapsed-time evidence when available, and report only material changes.

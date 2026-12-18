@@ -1,129 +1,130 @@
 # Unknown-callable narrowing and guard ownership
 
-## Requirement and owners
+## Requirement and ownership
 
-For `f=free;foo=f 5;`, f retains a callable obligation even while lookup is
-stopped. Its result foo may still be an atom. Incompatible refinements refute
-only dependent contributions; independent bindings/branches survive. Stopped work
-remains refinable and reusable, never an unadorned compiler-error substitute.
+For `f=free;foo=f 5;`, f retains a callable obligation while lookup is stopped.
+Its result foo may still be an atom. Incompatible refinements remove dependent
+contributions without erasing independent bindings or cloud members. Stopped work
+remains refinable and reconstructible.
 
-Coordinator owns tests, documentation, builds and integration. The guard-ownership source audit was authored by ownership_design and independently
-reviewed by ownership_conformance. Runtime activation is not authorized from joined
-contexts alone; its producer/consumer contract remains the next design gate. Reviewed completed slices may be committed and
-pushed; incomplete milestones must remain clearly identified. One source writer;
-source stays frozen throughout each root validation run.
+Coordinator owns tests, documentation, builds and integration. The current bounded
+positive-equation repair was authored by predicate_evidence and independently
+reviewed by predicate_review. Reviewed slices may be committed and pushed;
+unfinished acceptance requirements remain ordinary failing tests. One source
+writer; freeze source during each validation run.
 
-## Current representation
+## Current representation and supported positive producer
 
-ContextualValue retains value-local joint conditions. CallInspection transports
-separately owned required-matching/callable-safety worlds; empty required worlds
-can mean refuted logical obligations, not only impossible operand kinds.
-MatchAttempt retains successful and refuted equations without treating closed,
-structurally inapplicable cloud correspondences as global contradictions.
+`ContextualValue`, `Solved` and `Restricted` retain value-local joint conditions.
+`CallInspection` separately transports independently required matching/callable
+worlds. `MatchAttempt` distinguishes successful and refuted equations from a
+fixed, structurally inapplicable correspondence. Guards localize their child
+requirements; neutral wrappers must preserve that scope.
 
-Guards localize their child requirements. Neutral wrappers must preserve that
-ownership. Independently required matching may constrain shared parameters even
-when the same equation was already assumed locally. Public boundaries reify
-semantic contexts; private intermediate matching state does not become language
-syntax. The old source-AST Guard ownership exception has been removed.
+Successful logical/atomic leaf matching now has a bounded predicate-produced
+requirement path. `unifyMatch` retains the existing match under its caller scope
+for applicability and output availability. For two bare logical/inert leaves,
+`isolatedLeafMatchWorlds` additionally unifies the original operands in an empty
+environment. Those worlds become the independent equation requirement through
+existing `addMatchRequirement`; they are not snapshots of the caller's solutions.
+Supported leaves are logical variables, integers, strings and existing symbols.
 
-## Reviewed allocation sub-slice
+For example:
 
-Higher-order expressions returning already constructed nonallocating callables no
-longer trigger a false allocation refusal merely because their original syntax is
-conservative. Analyze actual callable values, including allocations while matching
-inputs as well as running outputs. Construct operands once and retain their joint
-contexts; do not replay new for each required logical world.
+```exfol
+x=free;
+y=free;
+eq=?v=>v=>{};
+argument=y:eq x 3:eq y 3;
+required=eq x argument;
+```
 
-The central inspectApplication entry checks aggregate known arguments before any
-branch splitting, including mixed/stopped applications. Unknown callees with
-multiple contextual arguments remain one saved aggregate application until refined;
-known nonallocating alternatives can contribute preview results. Combine previews
-through ordinary alternative composition, retaining their demanded worlds and
-unfinished work without constraining the independent pending alternative.
+The independently required match contributes `x=y`, not `x=3,y=3`.
+Thus `eq x 5:eq y 5` succeeds and `eq x 5:eq y 6` fails. Both `argument` and
+`required` remain unavailable in the 5/5 world: their local availability conditions
+were not discarded. Swapping the two arguments of the required equality preserves
+these observations. Reflexivity does not impose an ambient assignment, while a
+genuinely required `eq x 3` still restricts x to 3.
 
-Termination: operands and callable values are finite; analysis follows nonrecursive
-captures through existing budgeted analyses. Complete application explores a finite
-Cartesian product under the same work budget. Saving the aggregate does not
-recursively resume it; unchanged work remains stopped. No new AST ownership
-special cases, host application algorithm, resource increases or semantic syntax.
+Existing immutable references suffice for this bounded inspected path.
+`refineContexts` and `attach` retain the original logical payload, captured
+references are preserved by `capturedValue`, and the returned curried equality
+rule is not materialized into ground captures. A proposed additional operand
+reference framework was rejected after tracing these actual paths; do not add one
+without a concrete reference-loss case. Strict fallback application and arbitrary
+materialization are not thereby certified as predicate-evidence producers.
 
-Independent static review approves this bounded slice after input-allocation,
-mixed-argument, resumed-callee and preview-metadata corrections. Scope does not
-include approval of the full guard/cloud ownership milestone.
+Compound/nonleaf matching retains its existing requirement construction, and
+failed-match behavior is unchanged. Negative conditions and other existing
+`CallInspection` worlds are not all certified condition-only evidence. Do not
+promote them into explicit guard ownership merely because this leaf producer is
+now exact.
 
-## Evidence
+## Scope, allocation and termination
 
-Broad frozen run `.agent-logs/guard-call-boundary-mnozretl/output.log`:
+The existing scoped unification determines whether a match succeeds. Isolated
+leaf worlds are computed once per successful match, then conjoined with each
+existing alternative's required worlds separately. No cross-branch witnesses are
+created. Only raw leaves reach the isolated solver: no captures, negative
+restrictions, allocating computations or caller environments are imported.
+The additional unification is finite and charged to the same mandatory budget;
+it introduces no retry loop, scheduler or allowance increase.
 
-- Core/parser: 657/657.
-- Callable acceptance: 31/31.
-- Constraints: 85/89; cloud-membership intersection recovered.
-- Nominal: 83/91, including four new UUID-counter regressions.
-- Probe: 81/82; modules: 57/69; residual: 39/49.
+The preceding allocation repair remains in place: construct operands once,
+inspect actual callable allocation behavior, retain aggregate unknown/mixed
+applications when splitting could replay allocation, and combine previews through
+ordinary inspection composition. Existing allocation-counter checks remain
+mandatory. No new external effect or nominal allocation is introduced here.
 
-No compiler warnings or resource exhaustion. Failing cases outside recovered
-membership match the preceding committed incomplete ownership baseline; broader
-parity remains unapproved. Final frozen validation after the metadata-preserving alternative-combination
-correction: `.agent-logs/guard-call-final-xgm4e_fe/output.log`, callable31/31,
-constraints85/89, nominal83/91. The four constraint and eight nominal failure
-names match the preceding snapshot; no new warnings or resource exhaustion. New tests
-also cover successful cloud correspondences in both orders, let/identity wrappers,
-joint reconstruction, crossed-world sentinels and captured output-exclusion aliases.
+## Validation
 
-## Callee applicability acceptance boundary
+Before the change, the minimal source above probed at `eq x 5:eq y 5` returned
+`no_outputs`: `.agent-logs/predicate-facts-baseline-uemiiheo/output.log`.
 
-Independent review rejected the attempted callee-applicability implementation
-following bounded validation in
-`.agent-logs/callee-applicability-_me48qdu/output.log`. Captured output exclusions
-were repaired, but the existing curried-wrapper locality test regressed: applying
-`((?v=>?ignored=>v) (99:not(f 5))) 0` incorrectly removed the independent
-`f=(5=>7)` alternative. The runtime delta was removed, not committed.
+Focused validation: `.agent-logs/predicate-leaf-focused-haunu9cp/output.log`,
+15/15 passing tests. Coverage includes both argument orders, preserved local
+availability, raw aliases, reflexivity, text-valued ambient assumptions, actual
+literal requirements, semantic joint reconstruction and stable canonical source.
 
-A callee may carry a local condition captured from an earlier argument. Taking a
-snapshot before admitting the current argument therefore does not identify which
-conditions are independently required. Ownership must survive closure construction,
-cloud membership, capture and reconstruction explicitly; do not infer it from the
-operand currently carrying the context. Keep the existing opposing locality test.
+Broader frozen validation:
+`.agent-logs/predicate-leaf-conformance-4o16xlcj/output.log`:
 
-Three independently reviewed acceptance tests now exercise dormant versus required
-callee guards, fixed nonmatching inputs, guarded callable cloud members and an
-independent unguarded sibling. The guarded-member test extracts a joint `(x,r)`
-before requiring the call, then checks exclusion after reconstruction and stable
-second reconstruction. Required unsupported cases remain ordinary failing tests.
+| Suite | Result |
+| --- | --- |
+| Core/parser | 657/657 |
+| Callable acceptance | 31/31 |
+| Constraints | 105/112 |
+| Nominal/I/O | 86/94 |
+| Modules | 57/69 |
+| Residual | 39/49 |
+| Probe | 81/82 |
+| Prelude | 639/644 |
 
-Latest unchanged-runtime baseline after splitting masked assertions:
-`.agent-logs/ownership-split-baseline-f023eojy/output.log`: callable 31/31;
-constraints 90/97. Dormant guards, fixed nonmatching inputs, allowed member outputs,
-independent unguarded sibling survival and canonical second reconstruction pass.
-Joint reconstructed guard activation is a separately exposed failure, rather than
-being masked by the original member-activation failure. No compiler warnings or
-resource exhaustion. Independent conformance review approves the test split;
-no runtime change is included in this slice.
+No GHC warnings or resource exhaustion. Failure-name comparison against
+`.agent-logs/literal-beta-conformance-hpvuqs2v/output.log` found no added or resolved
+failure names. These counts do not establish whole-sprint parity. Browser/editor
+bundles were not rebuilt for this slice.
 
-## Remaining ownership work and broader beta reduction
+## Remaining guard ownership and broader beta work
 
-Seven constraint acceptance failures remain: two disjunctive required-declaration
-cases, callee guard activation, selected-member guard activation, reconstructed
-member activation, a captured output-exclusion alias case and the CLI
-output-exclusion case. Required
-worlds disappear through cloud construction/precipitation, and captured negative
-conditions need correct activation at required uses. Do not promote all member
-guards globally: a guarded cloud element can fail without refuting its siblings.
+Seven constraint acceptance failures remain: two disjunctive declarations, direct
+callee guard activation, selected-member activation, reconstructed-member
+activation, captured output-exclusion aliases and CLI output exclusion.
 
-The independently reviewed [source audit](guard-ownership-audit.md) maps the
-current loss points in admission, attachment, capture and cloud construction.
-A general finite per-member ownership representation may be needed. It must
-separate member admissibility from independently required facts, survive names,
-applications and nested clouds, and reify using ordinary scoped source. An
-immediate Select(Choice) syntax fusion is not a solution. Audit admission,
-freshening, captures, logical traversal, equality and reconstruction together.
-Inspection/source round trips and resolved allocation sharing remain invariants.
+The [source audit](guard-ownership-audit.md) maps ownership loss in attachment,
+parameter binding, captures and cloud construction. Snapshotting the callee's
+joined context was rejected: it repaired output exclusions but incorrectly made
+`((?v=>?ignored=>v) (99:not(f 5))) 0` refute the independent possibility
+`f=(5=>7)`. The opposing locality tests remain passing and mandatory.
 
-The broader capture-safe construction beta-reduction acceptance in NextPrelude
-remains failing and needs explicit preservation of formal-binder ownership across
-reductions. A separate bounded literal-only construction slice can advance without
-changing binder ownership or guard activation; see [construction beta](construction-beta.md).
-Neither the allocation repair nor scheduler/checkpoint planning completes broader
-beta support. Keep the existing nominal/module/residual/probe failures visible and
-rerun their slices after each semantic change.
+Next, carry exact produced evidence with the explicit guard's alternative through
+names, identity wrappers, captures, row/cloud construction and ordinary source.
+Only after its producer and consumer preserve that ownership may a successful
+finite callee/member match activate it as an independent requirement. Do not
+conjoin member conditions globally, infer ownership from source syntax at a call
+site, or treat every existing required world as certified predicate evidence.
+Negative evidence and general compound matching remain separate gaps.
+
+[Literal construction beta](construction-beta.md) is independently implemented
+and reviewed. The original nested-binder construction case still needs preserved
+formal-owner scope across reduction; ordinary name substitution is insufficient.

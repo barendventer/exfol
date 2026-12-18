@@ -4110,8 +4110,40 @@ unifyMatch (MatchAttempt scope worlds _) left right = do
   let identifiers = logicalIds (bare left) ++ logicalIds (bare right)
   scopes <- unify scope left right
   if null scopes then pure (if null identifiers then [] else [MatchAttempt scope [] False])
-  else mapM (\next -> addMatchRequirement (matchingRequirement identifiers next)
-    (MatchAttempt next worlds True)) scopes
+  else do
+    isolated <- isolatedLeafMatchWorlds left right
+    concatMapM (\next -> mapM (\requirement -> addMatchRequirement requirement
+      (MatchAttempt next worlds True))
+      (case isolated of
+        Just requirements -> requirements
+        Nothing -> [matchingRequirement identifiers next])) scopes
+
+-- | Successful leaf matching demands the original equation, independently of
+-- the ambient assumptions which made this particular match applicable. For
+-- example, matching @x@ with @y@ under local @x = 3, y = 3@ requires only
+-- @x = y@; copying the solved ambient assignments would promote local guards.
+-- Operand availability and the successful matching scopes remain with the
+-- caller. Compound matches retain their existing requirement construction.
+--
+-- The isolated solver sees only two raw logical or inert leaves, so it cannot
+-- import operand contexts, allocate, or inspect captures. It runs once per
+-- successful match with the existing mandatory budget; leaf unification is
+-- finite and its worlds remain alternatives rather than being conjoined.
+isolatedLeafMatchWorlds :: Monad m => Value -> Value -> Evaluation m (Maybe [Value])
+isolatedLeafMatchWorlds left right
+  | leaf rawLeft && leaf rawRight = do
+      scopes <- unify emptyEnvironment rawLeft rawRight
+      pure (Just [scopeResult scope (Cloud []) | scope <- scopes])
+  | otherwise = pure Nothing
+  where
+    rawLeft = bare left
+    rawRight = bare right
+    leaf :: Value -> Bool
+    leaf Logical {} = True
+    leaf IntegerValue {} = True
+    leaf StringValue {} = True
+    leaf Symbol {} = True
+    leaf _ = False
 
 -- | Guard-local introductions denote fresh logical parameters of the current
 -- association, even though the guard is evaluated in expression position.
