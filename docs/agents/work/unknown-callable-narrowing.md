@@ -8,8 +8,8 @@ only dependent contributions; independent bindings/branches survive. Stopped wor
 remains refinable and reusable, never an unadorned compiler-error substitute.
 
 Coordinator owns tests, documentation, builds and integration. Current runtime
-writer: guard_runtime_finish, scoped to Evaluation.hs. Independent reviewer:
-guard_review_finish (read-only). Reviewed completed slices may be committed and
+owner: ownership_design, read-only design until its admission contract is reviewed.
+Independent reviewer: ownership_conformance (read-only). Reviewed completed slices may be committed and
 pushed; incomplete milestones must remain clearly identified. One source writer;
 source stays frozen throughout each root validation run.
 
@@ -92,19 +92,21 @@ independent unguarded sibling. The guarded-member test extracts a joint `(x,r)`
 before requiring the call, then checks exclusion after reconstruction and stable
 second reconstruction. Required unsupported cases remain ordinary failing tests.
 
-Final restored-runtime baseline:
-`.agent-logs/callee-acceptance-baseline-9u2a7up9/output.log`: callable 31/31;
-constraints 86/92. Four preceding failures remain, plus the two newly exposed
-callee-activation/member-exclusion acceptance gaps. Independent unguarded sibling
-survival passes. No compiler warnings or resource exhaustion. The new guarded
-member test fails before its reconstruction assertions, so those assertions remain
-acceptance requirements, not passing evidence.
+Latest unchanged-runtime baseline after splitting masked assertions:
+`.agent-logs/ownership-split-baseline-f023eojy/output.log`: callable 31/31;
+constraints 90/97. Dormant guards, fixed nonmatching inputs, allowed member outputs,
+independent unguarded sibling survival and canonical second reconstruction pass.
+Joint reconstructed guard activation is a separately exposed failure, rather than
+being masked by the original member-activation failure. No compiler warnings or
+resource exhaustion. Independent conformance review approves the test split;
+no runtime change is included in this slice.
 
 ## Remaining ownership work before beta reduction
 
-Six constraint acceptance failures remain: two disjunctive required-declaration
-cases, callee guard activation, selected-member guard activation, a captured
-output-exclusion alias case and the CLI output-exclusion case. Required
+Seven constraint acceptance failures remain: two disjunctive required-declaration
+cases, callee guard activation, selected-member guard activation, reconstructed
+member activation, a captured output-exclusion alias case and the CLI
+output-exclusion case. Required
 worlds disappear through cloud construction/precipitation, and captured negative
 conditions need correct activation at required uses. Do not promote all member
 guards globally: a guarded cloud element can fail without refuting its siblings.

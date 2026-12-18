@@ -411,21 +411,27 @@ main = hspec $ do
       let source = "eq=?v=>v=>{};x=free;finite={1=>{};2=>{}};required=finite x;identity=?v=>v;" ++
             "f=...{({1=>10;2=>999}):eq x 1;({1=>999;2=>20}):eq x 2};"
       expect source "(identity f)(x)" ["10","20"]
-    it "activates callee guards only after an applicable match" $ do
-      let prefix = "eq=?v=>v=>{};x=free;g=(1=>7):eq x 3;"
-      expect prefix "eq x 5" ["{}"]
-      expect (prefix ++ "required=g 1;") "x" ["3"]
-      expect (prefix ++ "required=g 1;") "required" ["7"]
-      expect (prefix ++ "required=g 2;") "eq x 5" ["{}"]
-    it "retains the selected cloud member's callee guard" $ do
-      let source = "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};required=r 1;"
-      expect source "eq x 9" []
-      expect source "eq x 8" ["8"]
+    it "keeps a callee guard dormant before any required call" $
+      expect "eq=?v=>v=>{};x=free;g=(1=>7):eq x 3;" "eq x 5" ["{}"]
+    it "activates a callee guard after an applicable required match" $ do
+      let source = "eq=?v=>v=>{};x=free;g=(1=>7):eq x 3;required=g 1;"
+      expect source "x" ["3"]
+      expect source "required" ["7"]
+    it "does not activate a callee guard after a fixed nonmatching input" $
+      expect "eq=?v=>v=>{};x=free;g=(1=>7):eq x 3;required=g 2;" "eq x 5" ["{}"]
+    it "retains the selected cloud member's callee guard" $
+      expect "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};required=r 1;" "eq x 9" []
+    it "retains an allowed output under a selected cloud member's callee guard" $
+      expect "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};required=r 1;" "eq x 8" ["8"]
+    it "activates a dormant cloud member's guard after joint reconstruction" $ do
       saved <- oneSource (Probe.probe "guarded-member-source"
         "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};" "(x,r)")
       let restored = "pair=" ++ saved ++ ";x=pair(0);r=pair(1);eq=?v=>v=>v;required=r 1;"
       expect restored "eq x 9" []
       expect restored "eq x 8" ["8"]
+    it "preserves canonical source for a dormant guarded member and its capture" $ do
+      saved <- oneSource (Probe.probe "guarded-member-source"
+        "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};" "(x,r)")
       savedAgain <- oneSource (Probe.probe "guarded-member-source" ("pair=" ++ saved ++ ";") "pair")
       savedAgain `shouldBe` saved
     it "preserves an independent unguarded callable sibling" $ do
