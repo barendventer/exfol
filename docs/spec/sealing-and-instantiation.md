@@ -108,6 +108,27 @@ export and captured relation, not merely the export named in the requirement.
 No refinement propagates into `S`, another instance or the compiled dependency.
 Inspection refines an immutable copy, not the source program's required context.
 
+## Lightweight modules as explicit logical copies
+
+Use ordinary module instantiation as the initial programmer-facing mechanism for
+copying a sealed logical context. Reusing a binding preserves its variables and
+correlations; importing a module again creates an independent instance of its
+retained definition context, subject to explicit caller relationships below.
+The new instance retains the sealed restrictions: freshening does not reset a
+constrained variable to an unrestricted one. Existing nominal symbols remain
+shared under ordinary import.
+
+Eta expansion introduces a new parameter scope but does not copy captured logical
+variables or their constraints. A callable factory can instead create variables
+inside each invocation. Neither construction changes the ordinary import laws.
+
+No separate general expression-freshening operator is required at this stage.
+Revisit it only if examples demonstrate that small local or parameterized modules
+are impractical or insufficient. An implementation may share immutable structure
+between logical instances whenever separate refinement behavior is preserved;
+logical independence does not require a deep physical copy. These are design
+requirements, not a claim that every module/context acceptance case is implemented.
+
 ## Explicit parameters and caller identity
 
 A parameterized import distinguishes the definition's retained variables from
