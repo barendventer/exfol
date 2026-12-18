@@ -574,6 +574,54 @@ main = hspec $ do
         Probe.Success _ -> length remaining `shouldBe` 9
         Probe.Constrained _ -> length remaining `shouldBe` 9
         other -> fail ("expected a preserved allocation boundary; got " ++ show other)
+    it "does not replay an allocating input guard across required logical worlds" $ do
+      let source = "x=free;finite={1=>{};2=>{}};required=finite(x);identity=?v=>v;"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "input-match-allocation" source
+              "(identity ((?a : new)=>0))(x)") identifiers
+      case result of
+        Probe.Refused _ -> length remaining `shouldBe` 10
+        Probe.Success _ -> length remaining `shouldBe` 9
+        Probe.Constrained _ -> length remaining `shouldBe` 9
+        other -> fail ("expected structurally shared input allocation or safe refusal; got " ++ show other)
+    it "does not replay a resumed allocating callee across required logical worlds" $ do
+      let source = "eq=?v=>v=>v;x=free;finite={1=>{};2=>{}};required=finite(x);" ++
+            "f=free;callable=f(0);selected=eq f (0=>(?ignored=>new));"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "resumed-call-allocation" source "callable(x)") identifiers
+      case result of
+        Probe.Refused _ -> length remaining `shouldBe` 10
+        Probe.Success _ -> length remaining `shouldBe` 9
+        Probe.Constrained _ -> length remaining `shouldBe` 9
+        other -> fail ("expected preserved resumed allocation boundary; got " ++ show other)
+    it "does not replay an allocating call over mixed known and stopped arguments" $ do
+      let source = "x=free;finite={1=>{};2=>{}};required=finite x;g=free;pending=g 0;make=?ignored=>new;"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "mixed-argument-allocation" source
+              "make (...{x;pending})") identifiers
+      case result of
+        Probe.Refused _ -> length remaining `shouldBe` 10
+        Probe.Success _ -> length remaining `shouldBe` 9
+        Probe.Constrained _ -> length remaining `shouldBe` 9
+        Probe.Partial _ _ _ -> length remaining `shouldBe` 9
+        Probe.Stopped _ _ -> length remaining `shouldSatisfy` (>= 9)
+        other -> fail ("expected preserved mixed allocation boundary; got " ++ show other)
+    it "retains a pending function call as one allocation occurrence after refinement" $ do
+      let source = "eq=?v=>v=>v;x=free;finite={1=>{};2=>{}};required=finite x;" ++
+            "f=free;answer=f(x);selected=eq f (?ignored=>new);"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result, remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "pending-function-allocation" source "answer") identifiers
+      case result of
+        Probe.Refused _ -> length remaining `shouldBe` 10
+        Probe.Success _ -> length remaining `shouldBe` 9
+        Probe.Constrained _ -> length remaining `shouldBe` 9
+        Probe.Partial _ _ _ -> length remaining `shouldBe` 9
+        Probe.Stopped _ _ -> length remaining `shouldSatisfy` (>= 9)
+        other -> fail ("expected retained pending call or structurally shared allocation; got " ++ show other)
     it "keeps generated residual binders distinct from nominal extraction names" $ do
       let source = "free0=new; target=free;"
           inspect query = State.evalState

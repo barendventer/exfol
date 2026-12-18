@@ -389,6 +389,37 @@ main = hspec $ do
       expect source "f(5)" ["5"]
     it "propagates a guarded input pattern's refinements" $
       expect "same=(?a,a)=>a; f=(?x : same((x,3)))=>x; y=free;" "f(y)" ["3"]
+  describe "required matching across alternatives and captures" $ do
+    it "keeps the successful table correspondence in either discovery order" $ do
+      let prefix = "x=free;r={1=>10;2=>20};"
+      mapM_ (\declarations -> do
+        expect (prefix ++ declarations) "x" ["2"]
+        expect (prefix ++ declarations) "required" ["20"])
+        ["required=r x;selected=(2=>{})(x);", "selected=(2=>{})(x);required=r x;"]
+    it "preserves required table worlds through wrappers and joint reconstruction" $ do
+      let prefix = "x=free;r={1=>10;2=>20};"
+      mapM_ (\body -> do
+        let source = prefix ++ "required=" ++ body ++ ";selected=(2=>{})(x);"
+        expect source "x" ["2"]
+        expect source "required" ["20"]
+        saved <- oneSource (Probe.probe "required-world-source" source "(x,required)")
+        let restored = "pair=" ++ saved ++ ";"
+        expect restored "pair(0)" ["2"]
+        expect restored "pair(1)" ["20"])
+        ["(?value=>value)(r x)", "let { value=r x; } in value"]
+    it "does not cross function and argument worlds in a higher-order application" $ do
+      let source = "eq=?v=>v=>{};x=free;finite={1=>{};2=>{}};required=finite x;identity=?v=>v;" ++
+            "f=...{({1=>10;2=>999}):eq x 1;({1=>999;2=>20}):eq x 2};"
+      expect source "(identity f)(x)" ["10","20"]
+    it "retains output exclusions through an alias in either declaration order" $ do
+      let prefix = "eq=?value=>value=>value;output=free;relation={1=>output;2=>7};"
+          restriction = "restricted=relation:not((?f=>f(?input)=>input) relation 9);required=restricted 1;"
+      mapM_ (\body -> do
+        let source = prefix ++ body
+        expect source "eq alias 9" []
+        expect source "eq output 9" []
+        expect source "eq alias 8" ["8"])
+        ["alias=output;" ++ restriction, restriction ++ "alias=output;"]
   describe "constraint process protocol" $ do
     it "executes inline converse exclusions without a prelude through the CLI" $ do
       source <- fixture "output-exclusions"

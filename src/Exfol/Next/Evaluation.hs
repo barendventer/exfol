@@ -175,8 +175,8 @@ data Value where
 -- | Inspection completion is separate from successful language values. A saved
 -- lookup is not an argument, cloud member, or logical-variable solution.
 data Inspection where
-  -- Per-alternative callable-safety worlds from calls actually attempted.
-  -- Empty worlds mean impossible operand kinds, never merely absent outputs.
+  -- Per-alternative demanded matching and callable-safety worlds.
+  -- Empty worlds refute a required logical obligation independently of outputs.
   CallInspection :: [Value] -> Inspection -> Inspection
   CompleteInspection :: [Value] -> Inspection
   StoppedInspection :: SavedLookup -> Inspection
@@ -1232,10 +1232,6 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
         arguments <- withSourceFrame (Application (inspectionWork functions)) futureArgument
           (inspectTail environment argument)
         withSourceLeaf (Application (inspectionWork functions) (inspectionWork arguments)) $ do
-          case withoutCallWorlds arguments of
-            CompleteInspection values -> checkCallAllocation environment function values
-            MixedInspection values _ -> checkCallAllocation environment function values
-            _ -> pure ()
           inspectApplication functions arguments
     Core.Guard {} | Just (input, _) <- guardedAssociation expression, binds input ->
       CompleteInspection <$> evaluate environment expression
@@ -1977,21 +1973,40 @@ inspectApplication wrapped@(CallInspection _ _) arguments =
   mapCallInspection (\functions -> inspectApplication functions arguments) wrapped
 inspectApplication functions wrapped@(CallInspection _ _) =
   mapCallInspection (inspectApplication functions) wrapped
-inspectApplication (CompleteInspection []) _ = pure (CompleteInspection [])
-inspectApplication _ (CompleteInspection []) = pure (CompleteInspection [])
-inspectApplication (CompleteInspection functions) (CompleteInspection arguments) = do
+inspectApplication functions arguments = do
+  let knownFunctions = knownValues functions
+      knownArguments = knownValues arguments
+      jointArguments = length knownArguments > 1 && any contextual knownArguments
+      unfinished = case functions of CompleteInspection _ -> False; _ -> True
+  checkConstructedCallAllocation knownFunctions knownArguments
+  if unfinished && jointArguments then do
+    -- Keep the argument worlds together until the callee is known. Splitting
+    -- them now would hide a later allocating call behind singleton resumptions.
+    -- The completed operands below are data, so previewing nonallocating known
+    -- functions cannot replay operand effects or execute pending argument work.
+    preview <- inspectApplicationOutcomes (CompleteInspection knownFunctions)
+      (CompleteInspection knownArguments)
+    let saved = SavedLookup (Application (inspectionWork functions)
+          (inspectionWork arguments)) emptyEnvironment
+    combineInspection [preview, StoppedInspection saved]
+  else inspectApplicationOutcomes functions arguments
+
+inspectApplicationOutcomes :: Monad m => Inspection -> Inspection -> Evaluation m Inspection
+inspectApplicationOutcomes (CompleteInspection []) _ = pure (CompleteInspection [])
+inspectApplicationOutcomes _ (CompleteInspection []) = pure (CompleteInspection [])
+inspectApplicationOutcomes (CompleteInspection functions) (CompleteInspection arguments) = do
   uniqueFunctions <- literalUnique functions
   uniqueArguments <- literalUnique arguments
   inspectSourceAlternatives
     [(Application (Evaluated f) (Evaluated a), inspectApply f a)
     | f <- uniqueFunctions, a <- uniqueArguments]
-inspectApplication (StoppedInspection saved) (CompleteInspection [argument]) =
+inspectApplicationOutcomes (StoppedInspection saved) (CompleteInspection [argument]) =
   case saved of
     SavedLookup work scope | structuralRelation work -> demandRelation scope work argument
     _ -> continueApplication FunctionPosition saved argument
-inspectApplication (CompleteInspection [function]) (StoppedInspection saved) =
+inspectApplicationOutcomes (CompleteInspection [function]) (StoppedInspection saved) =
   continueApplication ArgumentPosition saved function
-inspectApplication functions arguments = do
+inspectApplicationOutcomes functions arguments = do
   left <- inspectionBranches functions
   right <- inspectionBranches arguments
   if length left > 1 || length right > 1 then
@@ -3158,10 +3173,16 @@ sharedConstruction environment lexical contexts expression = do
     Core.Select operand -> do
       values <- evaluate environment operand
       concatMapM (precipitate lexical) values
-    Core.Apply function _ -> do
-      pureCall <- stableExpression lexical function
-      if pureCall then evaluateBare environment expression
-        else rejectStop AllocationDependency "allocation in a call under distinct logical contexts requires structural occurrence sharing"
+    Core.Apply function argument -> do
+      -- Construct operands once under the joint worlds, then inspect the actual
+      -- callable values. A higher-order expression need not be statically
+      -- stable even when the relation it returns cannot allocate.
+      functions <- evaluate environment function >>= literalUnique
+      arguments <- evaluate environment argument >>= literalUnique
+      allocating <- or <$> mapM callableMayAllocate functions
+      if allocating then rejectStop AllocationDependency "allocation in a call under distinct logical contexts requires structural occurrence sharing"
+        else fmap (List.nub . concat) $ sequence
+          [apply f a | f <- functions, a <- arguments]
     Core.Not condition -> do
       admitted <- evaluate environment condition
       scopes <- negateResults lexical admitted
@@ -3301,7 +3322,7 @@ evaluateBare environment expression = do
     Core.Apply function argument -> do
       functions <- evaluate environment function >>= literalUnique
       arguments <- evaluate environment argument >>= literalUnique
-      checkCallAllocation environment function arguments
+      checkConstructedCallAllocation functions arguments
       fmap (List.nub . concat) $ sequence [apply f a | f <- functions, a <- arguments]
     Core.Introduce name -> reject ("parameter introduction ?" ++ name
       ++ " cannot be evaluated as a value; use " ++ name
@@ -5612,10 +5633,10 @@ hasRefinements environment = case envLookupGE (Refinement []) environment of
 -- A single source call under several logical worlds must not replay nominal
 -- allocation. Until structural occurrence sharing covers dependent calls,
 -- retain the existing refusal boundary before invoking any alternative.
-checkCallAllocation :: Monad m => Environment -> Core.Expression -> [Value] -> Evaluation m ()
-checkCallAllocation environment function arguments
+checkConstructedCallAllocation :: Monad m => [Value] -> [Value] -> Evaluation m ()
+checkConstructedCallAllocation functions arguments
   | length arguments > 1 && any contextual arguments = do
-      allocating <- callMayAllocate environment function
+      allocating <- or <$> mapM callableMayAllocate functions
       if allocating then rejectStop AllocationDependency "allocation in a call under distinct logical contexts requires structural occurrence sharing"
         else pure ()
   | otherwise = pure ()
@@ -5668,23 +5689,28 @@ callMayAllocate environment expression = case expression of
   Core.Choice members -> or <$> mapM (callMayAllocate environment) members
   Core.Select operand -> callMayAllocate environment operand
   Core.Guard target _ -> callMayAllocate environment target
-  Core.Name name -> maybe (pure True) (fmap or . mapM callable) (envLookup (Source name) environment)
-  Core.Local identifier -> maybe (pure True) (fmap or . mapM callable) (envLookup (Generated identifier) environment)
+  Core.Name name -> maybe (pure True) (fmap or . mapM callableMayAllocate) (envLookup (Source name) environment)
+  Core.Local identifier -> maybe (pure True) (fmap or . mapM callableMayAllocate) (envLookup (Generated identifier) environment)
   Core.Number _ -> pure False
   Core.Text _ -> pure False
   _ -> not <$> stableExpression environment expression
+
+-- | Inspect a constructed callable without running its body. Traversal follows
+-- finite values and captured nonrecursive definitions; recursive analysis uses
+-- the same mandatory evaluation budget as 'mayAllocate'.
+callableMayAllocate :: Monad m => Value -> Evaluation m Bool
+callableMayAllocate value = case value of
+  Rule input output captured -> (||) <$> matchingMayAllocate captured input <*> mayAllocate captured output
+  Cloud members -> or <$> mapM callableMayAllocate members
+  Sealed x -> callableMayAllocate x
+  ContextualValue _ x -> callableMayAllocate x
+  Solved _ x -> callableMayAllocate x
+  Restricted _ x -> callableMayAllocate x
+  Logical _ -> pure True
+  Operation _ arguments -> or <$> mapM argumentMayAllocate arguments
+  _ -> pure False
   where
-    callable value = case value of
-      Rule _ output captured -> mayAllocate captured output
-      Cloud members -> or <$> mapM callable members
-      Sealed x -> callable x
-      ContextualValue _ x -> callable x
-      Solved _ x -> callable x
-      Restricted _ x -> callable x
-      Logical _ -> pure True
-      Operation _ arguments -> or <$> mapM argumentMayAllocate arguments
-      _ -> pure False
-    argumentMayAllocate value = case value of
+    argumentMayAllocate argument = case argument of
       Rule input output captured -> (||) <$> mayAllocate captured input <*> mayAllocate captured output
       Cloud members -> or <$> mapM argumentMayAllocate members
       Row a b -> (||) <$> argumentMayAllocate a <*> argumentMayAllocate b
