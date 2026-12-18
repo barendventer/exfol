@@ -485,3 +485,12 @@ test-suite next-callable-acceptance-tests
   ghc-options: -rtsopts
   build-tool-depends: exfol:exfol-next
   build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7
+
+-- Puzzle algorithms live in the example source; unsupported search remains failing acceptance.
+test-suite next-farmer-tests
+  import: warnings
+  ghc-options: -rtsopts
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextFarmer.hs
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7

@@ -1,0 +1,65 @@
+# One crossing combines loading, travel and unloading. Every object has a shore.
+eq = ?x => x => {};
+inCloud = ?cloud => ?item => eq item ...cloud;
+cargoTypes = {"wolf"; "goat"; "cabbage"};
+moveTypes = {"farmer"; ...cargoTypes};
+oppositeBank = {"east" => "west"; "west" => "east"};
+mkMap = ?farmer => ?wolf => ?goat => ?cabbage => {
+  "farmer" => farmer; "wolf" => wolf; "goat" => goat; "cabbage" => cabbage;
+};
+startingMap = mkMap "east" "east" "east" "east";
+desiredState = mkMap "west" "west" "west" "west";
+eats = {"wolf" => "goat"; "goat" => "cabbage"};
+conflictExists = ?map => ...(collect predator from {
+  ?predator : inCloud cargoTypes predator;
+  eq (map predator) (map (eats predator));
+  not (eq (map "farmer") (map predator));
+});
+# The four rows are explicit updates, with no fallback on update failure.
+rawMove = {
+  "farmer" => ?m => mkMap (oppositeBank (m "farmer")) (m "wolf") (m "goat") (m "cabbage");
+  "wolf" => ?m => (mkMap (oppositeBank (m "farmer")) (oppositeBank (m "wolf")) (m "goat") (m "cabbage")
+    : eq (m "farmer") (m "wolf"));
+  "goat" => ?m => (mkMap (oppositeBank (m "farmer")) (m "wolf") (oppositeBank (m "goat")) (m "cabbage")
+    : eq (m "farmer") (m "goat"));
+  "cabbage" => ?m => (mkMap (oppositeBank (m "farmer")) (m "wolf") (m "goat") (oppositeBank (m "cabbage"))
+    : eq (m "farmer") (m "cabbage"));
+};
+allowedMap = ?map => not (conflictExists map);
+interpretMove = ?choice => ?map => let { result = rawMove choice map; }
+  in result : allowedMap result;
+validMovesFor = ?map => collect (choice => next) from {
+  ?choice : inCloud moveTypes choice;
+  ?next : eq next (interpretMove choice map);
+};
+# Paths are nested pairs, ending with {}. Fuel bounds crossing count.
+requestStep = ?map => ?fuel => ?choice => let {
+  next = interpretMove choice map;
+} in Rec.bind(Rec.call("solve")(next, fuel))
+  (?tail => Rec.return((choice, tail))) : next;
+solver = {"solve" => {
+  (desiredState, ?fuel) => Rec.return({});
+  (?map, ({} => ?fuel)) => (Rec.or({requestStep map fuel ...moveTypes})
+    : not (eq map desiredState));
+}};
+
+zero = {};
+succ = ?n => {} => n;
+one = succ zero;
+two = succ one;
+six = succ (succ (succ (succ two)));
+seven = succ six;
+# Rec is the Next bootstrap request protocol. Search is explicitly requested.
+eight = succ seven;
+solution = ?fuel => Rec.run solver "solve" (startingMap, fuel);
+witness = ?unit => let {
+  s1 = interpretMove "goat" startingMap;
+  s2 = interpretMove "farmer" s1;
+  s3 = interpretMove "wolf" s2;
+  s4 = interpretMove "goat" s3;
+  s5 = interpretMove "cabbage" s4;
+  s6 = interpretMove "farmer" s5;
+  s7 = interpretMove "goat" s6;
+} in s7;
+
+hasSolution = ?fuel => ({} : solution fuel);

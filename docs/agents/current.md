@@ -7,9 +7,11 @@ Significant issues and decisions for human review: [review queue](review-queue.m
 
 | Capability | Current state | Record |
 | --- | --- | --- |
+| Resumable build scheduling | Planned with remaining module checkpoints: sequential fairness, module allowances and durable artifacts; fuel syntax deferred | [Build scheduling](../build-scheduling.md) |
+| Farmer-puzzle examples | Reviewed Exfol action/crossing examples; 31/35 acceptance checks pass, four stopped materialization/search gaps remain | [Farmer acceptance](work/farmer-puzzle-acceptance.md) |
 | Randomized property testing | Opt-in QuickCheck suite; five bounded properties with seed replay, separate from deterministic checks | [Randomized tests](work/randomized-testing.md) |
 | Summary-first validation output | Implemented; full logs with bounded summaries and targeted excerpts; 8 pinned bounded process tests pass | [Check output](work/check-output-summaries.md) |
-| Unknown-callable narrowing | In progress: 26/29 focused and 82/87 nominal checks pass; local guard ownership, negative residuals and allocation reuse remain | [Callable narrowing](work/unknown-callable-narrowing.md) |
+| Unknown-callable narrowing | In progress: 31/31 callable checks pass; 81/85 constraint checks pass; broader conformance remains unresolved | [Callable narrowing](work/unknown-callable-narrowing.md) |
 | Inline converse output exclusions | Reviewed; 886 checks pass for inverse variable/context exclusions; installed engine verified | [Exclusions](work/inline-converse-exclusions.md) |
 | Generated source formatting | Reviewed; 109 focused checks pass; installed editor multiline smoke check passes | [Formatting](work/generated-formatting.md) |
 | Contextual code actions and expression selection | Module/lexical-context core actions and identity guards reviewed; 940 native checks + GTK pass; installed bundle and contextual action smoke check pass | [Code actions](work/editor-code-actions.md) |

@@ -1,0 +1,93 @@
+# Load/unload actions keep cargo in the boat, separate from both islands.
+# Empty clouds are successful values; guards test their members explicitly.
+eq = ?x => x => {};
+inCloud = ?cloud => ?item => eq item ...cloud;
+cargoTypes = {"wolf"; "goat"; "cabbage"};
+positions = {"east"; "west"};
+oppositeBank = {"east" => "west"; "west" => "east"};
+eats = {"wolf" => "goat"; "goat" => "cabbage"};
+conflictExists = ?island => inCloud island (eats ...island);
+FarmerState = ?cargo => ?position => {"cargo" => cargo; "position" => position};
+mkMap = ?farmer => ?west => ?east => {"farmer" => farmer; "west" => west; "east" => east};
+startingMap = mkMap (FarmerState {} "east") {} cargoTypes;
+desiredState = mkMap (FarmerState {} "west") cargoTypes {};
+allowedMap = ?map => not (conflictExists (map (oppositeBank (map "farmer" "position"))));
+removeCargo = ?cargo => ?island => collect item from {
+  ?item : inCloud island item;
+  not (eq item cargo);
+};
+# Rebuild the whole map rather than overlaying a possibly failed update.
+replaceDock = ?farmer => ?island => ?map => ...{
+  mkMap farmer island (map "east") : eq (farmer "position") "west";
+  mkMap farmer (map "west") island : eq (farmer "position") "east";
+};
+load = ?cargo => ?map => let {
+  position = map "farmer" "position";
+  dock = map position;
+} in replaceDock (FarmerState {cargo} position) (removeCargo cargo dock) map
+  : inCloud cargoTypes cargo
+  : eq (map "farmer" "cargo") {}
+  : inCloud dock cargo;
+unload = ?map => let {
+  cargo = ...(map "farmer" "cargo");
+  position = map "farmer" "position";
+} in replaceDock (FarmerState {} position) {...(map position); cargo} map
+  : inCloud cargoTypes cargo;
+move = ?direction => ?map => let {
+  position = map "farmer" "position";
+  result = mkMap (FarmerState (map "farmer" "cargo") direction) (map "west") (map "east");
+} in result : eq direction (oppositeBank position) : allowedMap result;
+interpretStep = {
+  ["load", ?cargo] => load cargo;
+  ["unload"] => unload;
+  ["move", ?direction] => move direction;
+};
+validSteps = {
+  (?cargo => ["load", cargo]) ...cargoTypes;
+  ["unload"];
+  (?direction => ["move", direction]) ...positions;
+};
+# A path is a nested pair (firstStep, remainingSteps), ending with {}.
+# Rec is the bootstrap request protocol, supplied by the Next evaluator.
+requestStep = ?map => ?fuel => ?step => let {
+  next = interpretStep step map;
+} in Rec.bind(Rec.call("solve")(next, fuel))
+  (?tail => Rec.return((step, tail))) : next;
+solver = {"solve" => {
+  (desiredState, ?fuel) => Rec.return({});
+  (?map, ({} => ?fuel)) => (Rec.or({requestStep map fuel ...validSteps})
+    : not (eq map desiredState));
+}};
+
+zero = {};
+succ = ?n => {} => n;
+one = succ zero;
+two = succ one;
+four = succ (succ two);
+eight = succ (succ (succ (succ four)));
+sixteen = succ (succ (succ (succ (succ (succ (succ (succ eight)))))));
+seventeen = succ sixteen;
+# Calling solution seventeen starts bounded search; loading this module does not.
+solution = ?fuel => Rec.run solver "solve" (startingMap, fuel);
+
+witness = ?unit => let {
+  s1 = interpretStep ["load", "goat"] startingMap;
+  s2 = interpretStep ["move", "west"] s1;
+  s3 = interpretStep ["unload"] s2;
+  s4 = interpretStep ["move", "east"] s3;
+  s5 = interpretStep ["load", "wolf"] s4;
+  s6 = interpretStep ["move", "west"] s5;
+  s7 = interpretStep ["unload"] s6;
+  s8 = interpretStep ["load", "goat"] s7;
+  s9 = interpretStep ["move", "east"] s8;
+  s10 = interpretStep ["unload"] s9;
+  s11 = interpretStep ["load", "cabbage"] s10;
+  s12 = interpretStep ["move", "west"] s11;
+  s13 = interpretStep ["unload"] s12;
+  s14 = interpretStep ["move", "east"] s13;
+  s15 = interpretStep ["load", "goat"] s14;
+  s16 = interpretStep ["move", "west"] s15;
+  s17 = interpretStep ["unload"] s16;
+} in s17;
+
+hasSolution = ?fuel => ({} : solution fuel);
