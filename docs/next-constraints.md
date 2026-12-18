@@ -72,6 +72,17 @@ it does not execute guards or allocate nominal symbols. Existing finite joint
 negation/unification supplies the refinement. This extends the supported finite
 fragment, not complete reasoning about arbitrary open inclusion or reverse guards.
 
+## Refinement while work is suspended
+
+Suspended work retains its place in the local shared constraint context. Refining
+its operands may make it resumable or prove its dependent contribution impossible;
+it must not merely propagate an unchanged suspension while ignoring new facts.
+This applies before any module import/export boundary. Information established
+about shared variables must be retained semantically, not just in diagnostics.
+Reconsider affected work under supported rules and the common budget, without
+unbounded retries on unchanged contexts. See [the general invariant](principles.md)
+and the [required unknown-callable acceptance gaps](agents/work/unknown-callable-narrowing.md).
+
 ## Observation and reusable source
 
 The probe's `constrained` status denotes a successful symbolic solution space,
@@ -129,3 +140,27 @@ For example, `((?a, {}(a)) => a)({0=>7})` currently has a refusal-boundary test;
 its intended result is 7 after eliminating the computed absent field. It is not
 counted as successful dependent matching. Broader pattern solving remains a
 separate parity task.
+
+## Output exclusions through inline converse
+
+The accepted encoding needs no universal-value primitive or prelude import:
+
+```exfol
+r = {1 => 3; 2 => 4};
+withoutNine = r : not ((?f => f(?x) => x) r 9);
+```
+
+The inline callable constructs the converse. A lookup at `9` asks whether any
+original input produces that output; negating its existence excludes `9` across
+all inputs. The same form applies to a bare association, including one with
+logical variables. The helper parameters are association-local and introduce no
+module exports. There is no need to allocate namespace bindings for them.
+
+Negation complements the full successful joint context, not a convenient chosen
+input. A captured output variable acquires an exclusion; a tuple output acquires
+a joint tuple exclusion, not separate exclusions on every coordinate. Missing
+inverse formals must remain logical parameters rather than unbound names or a
+selected witness. If their constraints cannot be projected safely, preserve the
+inverse existence obligation as stopped work. General unknown-relation synthesis
+and exclusion propagation into arbitrary open remainders remain separate solver
+work; the encoding does not make an unfinished absence check succeed.

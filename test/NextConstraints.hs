@@ -289,9 +289,13 @@ main = hspec $ do
       expect ("restored = " ++ reconstructed ++ ";") "({(3,5)=>1})(restored)" []
       expect ("restored = " ++ reconstructed ++ ";") "({(3,7)=>1})(restored)" ["1"]
       expect ("restored = " ++ reconstructed ++ ";") "({(2,5)=>1})(restored)" ["1"]
-    it "propagates a retained disequality through an alias" $
-      expect "x = free; alias = x; restricted = x : not ({3=>{}})(x); same = (?a,a)=>a;"
-        "same((alias,3))" []
+    it "keeps a retained disequality local until its restricted value is required" $ do
+      let source = "x = free; alias = x; restricted = x : not ({3=>{}})(x); same = (?a,a)=>a;"
+      expect source "same((alias,3))" ["3"]
+      expect source "same((alias,3)) : restricted" []
+      expect (source ++ "restrictedAlias = restricted;") "same((restrictedAlias,3))" []
+      reconstructed <- oneSource (Probe.probe "local-disequality-alias" source "restricted")
+      expect ("restored=" ++ reconstructed ++ ";") "({3=>7})(restored)" []
   describe "complement of joint success contexts" $ do
     it "retains disequality between two unresolved variables" $ do
       let source = "x=free; y=free; same=(?a,a)=>{}; pair=(x,y):not same((x,y));"
@@ -386,12 +390,28 @@ main = hspec $ do
     it "propagates a guarded input pattern's refinements" $
       expect "same=(?a,a)=>a; f=(?x : same((x,3)))=>x; y=free;" "f(y)" ["3"]
   describe "constraint process protocol" $ do
+    it "executes inline converse exclusions without a prelude through the CLI" $ do
+      source <- fixture "output-exclusions"
+      mapM_ (\(query,result) -> do
+        (code, output, errors) <- Process.readProcessWithExitCode "exfol-next"
+          ["probe", "test/next-constraints/output-exclusions.exfol", query] ""
+        code `shouldBe` Exit.ExitSuccess
+        errors `shouldBe` ""
+        let expected = Probe.probeReport Probe.defaultOptions "test/next-constraints/output-exclusions.exfol" source query
+        Probe.reportResult expected `shouldBe` result
+        output `shouldBe` Probe.renderReportJSON expected ++ "\n")
+        [("eq output 9", Probe.NoOutputs), ("eq output 8", Probe.Success [Probe.Reusable "8"])]
+
     it "preserves an independent binding after a contradiction through the CLI" $ do
       (code, output, errors) <- Process.readProcessWithExitCode "exfol-next"
         ["probe", "test/next-constraints/dependency-scope.exfol", "seven"] ""
       code `shouldBe` Exit.ExitSuccess
       errors `shouldBe` ""
-      output `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "7"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      source <- fixture "dependency-scope"
+      let expected = Probe.probeReport Probe.defaultOptions "test/next-constraints/dependency-scope.exfol" source "seven"
+      Probe.reportResult expected `shouldBe` Probe.Success [Probe.Reusable "7"]
+      output `shouldBe` Probe.renderReportJSON expected ++ "\n"
+      output `shouldSatisfy` List.isInfixOf "binding_refuted"
     it "returns reusable constrained output through JSON without external effects" $ do
       (code, output, errors) <- Process.readProcessWithExitCode "exfol-next"
         ["probe", "test/next-constraints/guard.exfol", "pending : not ({3 => {}})(pending)"] ""

@@ -1,10 +1,29 @@
 # Relation values: literal equality and parameter scope
 
-Ordinary relation-key lookup compares constructed symbolic data literally. It
-never invokes a semantic evaluator, normalizer, or proof search to decide whether
-two represented functions behave alike. Comparison is total on the supported
-closed values. Existing eager construction and canonicalization happen before
-comparison; this is not comparison of raw source text.
+## Accepted comparison contract
+
+Canonical literal equality for core relations is equality of their extensional
+representations, respecting set semantics, scoped variables, joint constraints
+and nominal identity. Core association application and capture-safe substitution
+are not opaque symbolic interpretations. Materialization is always allowed,
+including inside comparison and association key positions, when the resulting
+extension is correct. It may be deferred to obtain useful refinements or refused
+under resource limits; no position-based policy forbids it.
+
+Complete behavioral normalization is not guaranteed. Unfinished comparisons retain
+symbolic suspensions rather than returning inequality from differing rule syntax.
+Redundant associations cannot distinguish relations with identical behavior.
+Comparison may prove equality by comparing symbolic extensions and their joint
+constraint contexts without enumerating a finite table of base values. Otherwise
+it retains the unresolved obligation. A genuine distinguishing observation can
+prove inequality. Quotations and specialist descriptions remain literal data under
+their stated contracts; this does not require implicitly interpreting arithmetic,
+I/O, induction or recursion.
+
+See [core reduction and replacement](core-reduction-and-replacement.md). The
+implementation described below is incomplete against this accepted contract.
+Statements about its structural shortcuts describe current behavior, not permission
+to reject eventual sound extensional replacement.
 
 ## Association sets and local binders
 
@@ -41,7 +60,8 @@ resolved during construction, before comparing the resulting association sets.
 
 ## Literal equality versus interpretation
 
-These keys differ, despite describing the same input/output behavior:
+The current structural implementation distinguishes these keys, despite their
+matching input/output behavior:
 
 ```exfol
 first = {?x => [?x, ?x]}
@@ -50,8 +70,10 @@ registry = {first => true}
 assert empty registry(second)
 ```
 
-No semantic absorption rule removes the redundant second association. This is not
-a complete semantic normal form. Nominal tags compare by identity, including
+The current implementation lacks the absorption rule for the redundant second
+association. Its structural mismatch is an implementation gap against the accepted
+contract; it must establish a genuine difference or suspend, rather than treating
+the extra redundant association as distinguishing behavior. Nominal tags compare by identity, including
 inside relation values. Literal comparison is also the basis of bare assertions;
 separate diagnostic equality procedures may still return unproven. Tables with
 nested symbolic keys or outputs retain an unproven diagnostic result when their
@@ -79,8 +101,8 @@ Current acceptance gap: independently reconstructing `converse converse` inlines
 the captured callable into the input application. The scoped literal comparer
 currently refuses that inline form instead of reproducing the original comparison
 result. The same regression group retains this as an active failing round-trip
-case. This limitation does not turn the original closed literal mismatch into
-an unsupported extensional proof obligation.
+case. The original mismatch requires an independently justified distinguishing
+observation; differing canonical syntax alone is insufficient.
 
 ## Higher-order converse as a research example
 
@@ -106,9 +128,8 @@ Application is left-associative. The third query first applies the constructed
 outer equality can compare its operands. It is not just another comparison of two
 already completed literal values. Refusal is uncertainty, not proved absence, and
 is a valid current support boundary. More capable solving may eventually resolve
-it; perpetual refusal is not a semantic requirement. The first mismatch and the
-second self-match follow the chosen literal semantics, rather than indicating an
-evaluator defect. The independently reconstructed-value refusal described above
+it; perpetual refusal is not a semantic requirement. The second self-match is consistent with equality. The first mismatch needs
+a behavioral distinction; its different stored shape alone is not sufficient. The independently reconstructed-value refusal described above
 is a separate acceptance gap and is not justified by these observations.
 
 For intuition only, write the scoped associations schematically as
@@ -145,8 +166,9 @@ Completed application outputs are materialized consistently before subsequent
 inspection calls consume them. In particular,
 `eq (converse({5 => 3; 6 => 4})) {3 => 5; 4 => 6}` succeeds and returns
 `{(3 => 5); (4 => 6)}`. The grouping parentheses do not change the value.
-Materialization belongs to construction, not literal comparison: comparison must
-not execute retained symbolic applications to obtain equality. Rendering is also
+The current implementation materializes during construction; comparison is also
+permitted to materialize retained core applications. Its failure to do so is a
+support limitation, not a semantic prohibition. Rendering is also
 too late to establish this boundary, since callers may compare a computed value
 before printing it.
 
@@ -157,13 +179,11 @@ Reconstructed captures retain correlation across later calls, and a second
 reconstruction preserves the canonical source. No printer change is needed for
 these cases.
 
-The distinction is between relational reasoning over represented values and
-identifying every callable with its complete behavioral graph. Exfol makes
-symbolic relation definitions first-class, inspectable data. Their literal
-identity is observable, so equivalence under some interpretation does not by
-itself make them interchangeable as relation keys. This qualifies the extensional
-ambition: inspection does not promise a complete behavioral normal form for every
-symbolic rule. It does not mean Exfol has stopped being relational.
+Core relation normalization must preserve behavior under replacement by an
+established extension. A differing stored definition alone cannot establish a
+higher-order key mismatch when sound core reductions might equate it. This does
+not require deciding every behavioral equality: the mandatory procedure terminates
+by retaining symbolic obligations when its reasoning or budget is insufficient.
 
 The comparison with Prolog needs care. SWI-Prolog supports higher-order calling
 through [meta-call predicates](https://www.swi-prolog.org/pldoc/man?section=metacall)
@@ -177,13 +197,10 @@ Exfol-style callable-returning converse constructor is not a prerequisite for
 that use. These observations alone establish no novelty claim against the wider
 family of higher-order logic languages or meta-interpreters.
 
-Research judgement remains open. The benefit is a terminating, inspectable identity
-contract for represented programs, separate from optional interpretation and proof.
-The cost is that familiar extensional identities need not be literal identities,
-and representation-changing normalization can affect higher-order lookup. Evaluate
-whether explicit semantic comparisons and useful construction normalization make
-this distinction productive or burdensome in actual libraries. This example is
-neither a declared positive result nor a failure of the experiment.
+Research judgement remains open. The experiment seeks inspectable extensional
+relation data with terminating, conservative comparison. Useful normalization and
+honest suspensions must uphold that contract; implementation-specific structural
+mismatches are not a research result establishing semantic inequality.
 
 Native observations were reproduced with the shared detailed probe
 (`/tmp/exfol-converse-observations.log`, `/tmp/exfol-converse-behavior.log` and
@@ -199,11 +216,10 @@ worklist; remaining symbolic targets stay residual. This adds no recursive rule
 body execution.
 
 Transport, lookup, reversal, guards and composition must preserve these scoped
-values and the [round-trip invariant](inspection-round-trip.md). Because keys use
-literal equality, reconstructing a relation key must preserve its canonical
-representation, not merely its denotation. Changes to construction/canonicalization
-that change key identity are observable language changes, not automatically
-compatible improvements to a semantic prover. Encoding version compatibility
+values and the [round-trip invariant](inspection-round-trip.md). Reconstructing a relation key must preserve its meaning and stable canonical
+round trips. Sound core normalization, including extensional replacement, must
+not change lookup identity. A structural comparator that rejects such a replacement
+has a correctness gap, rather than establishing a new semantic distinction. Encoding version compatibility
 remains separate from the [normalizer contract](normalization-contract.md).
 
 See [the runnable example](../examples/relation-keys.exfol). Closed-value transport
@@ -226,10 +242,11 @@ closed captures by their values. Tuple index rows, shared parameters, nominal
 identities and ordered application operands remain significant. Unrelated lexical
 bindings and internal completion caches do not contribute to a callable key.
 
-Comparison itself performs no application, materialization, recursion interpretation
-or algebraic reduction. A captured identity applied inside a rule body therefore
-remains distinguishable from directly returning the parameter. Existing eager
-construction before comparison is separate from this literal contract. Generated
+The current structural comparison path performs no application or materialization.
+It can therefore distinguish an unreduced captured identity application from directly
+returning the parameter. This is an implementation limitation to correct by core
+reduction or suspension, not a restriction on permitted comparison. Specialist
+recursion interpretation and algebraic reduction remain separate. Generated
 sharing and captured alternative sets use the ordinary structural source encodings
 chosen by reconstruction, preserving key identity across inspection and reading.
 

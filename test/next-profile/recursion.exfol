@@ -1,0 +1,1 @@
+machine = {"loop" => ?x => Rec.call("loop")(x)};

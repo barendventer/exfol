@@ -36,9 +36,18 @@ semantic result. Override these positive integer limits with `EXFOL_DESKTOP_TIME
 The heap cap is not a cap on total process memory. A prebuilt
 engine must support RTS options (the repository executable does).
 
+The last successfully opened or saved file is restored at startup. Only its path
+is stored in `$XDG_STATE_HOME/exfol/editor.json` (normally `~/.local/state/exfol/`);
+missing files and invalid state leave an empty editor with an error message.
+Closing a modified buffer offers **Save and Exit**, **Discard**, and **Cancel**.
+A failed save or dismissed save chooser keeps the editor open.
+
 Source editing uses GtkSourceView with line numbers, indentation and Next syntax
 highlighting ported from the sandbox's lexical rules. The Haskell parser remains
-authoritative. Source and results share a draggable horizontal divider on wide
+authoritative. Tab indents selected lines and Shift+Tab unindents them, using
+native GtkSourceView editing and undo. Native completion suggests words from the
+current document; these are lexical suggestions without inferred scope or types.
+Source and results share a draggable horizontal divider on wide
 windows; at 760 pixels and below they stack vertically. Probe and program-input
 controls live in the results panel. Inputs wrap independently, while the three
 square action buttons move together to a new row. The panel scrolls when needed.
@@ -71,6 +80,27 @@ the file's top-level context, not a captured lexical environment from a selected
 subexpression inside an association. Select a self-contained expression or supply
 its parameters explicitly. Selecting declarations is not an expression probe.
 
+**Ctrl+/** toggles `#` comments on the selected source lines, or the current
+line when there is no selection. The source context menu and Commands list also
+provide **Toggle line comments**. Indentation and blank lines are preserved;
+when all nonblank selected lines are commented, the action uncomments them.
+The edit is one undo step. The shortcut applies only while the source has focus.
+
+The source snapshot is loaded before the query, so an invalid source computation
+can prevent even an unrelated literal query from running. In particular, `?x`
+introduces a parameter; use `x` to reference it in an output such as `?x => {x}`.
+An executed bare introduction is reported explicitly rather than as an I/O error.
+
+Routine failed control-flow matches no longer generate diagnostics by default.
+Completed empty top-level source bindings get a bounded summary; stops and errors
+retain their diagnostics. Detailed branch traces can be requested through the
+CLI with `next-probe --trace-refutations`.
+
+Diagnostics share one collapsible section. Identical entries show a repetition
+count; distinct details and any truncation notice remain available inside it.
+The section starts collapsed for successful results and remembers your expansion
+choice between probes. Raw JSON retains the original entries.
+
 The current probe JSON has diagnostic codes, messages, paths, variables and
 obligations, but no structured source ranges. Refutation/overlap squiggles await
 the diagnostic support that can identify the correct submitted source span;
@@ -85,7 +115,7 @@ alone does not recover the solver's local scope or prove a binding refuted.
 No tree-sitter grammar is implemented by this change.
 
 This is an editor/probe prototype, not a full IDE: one file/process, no project
-model, semantic completion, LSP, debugger, autosave or session recovery. File
+model, semantic completion, LSP, debugger, autosave or unsaved-buffer recovery. File
 reading/saving is synchronous. There is no Save As for an already named file.
 Standard I/O uses pipes rather than a terminal; program-side buffering can delay
 output. The console combines stderr/stdout. Probe results appear after completion.
@@ -148,3 +178,25 @@ icon actions have accessible names without adding redundant visible labels.
 
 Read [UI design guidelines](../docs/ui-design-guidelines.md) before extending the
 interface, and record new usability lessons there.
+
+Choose **Code actions…** from the source context menu or command list for a
+selected expression, a binding name, a whole binding declaration, or a cursor on
+a binding name. Binding actions use the declaration's complete right-hand side
+and its surrounding module context. The evaluator supplies both the replacement
+and its exact target range; the binding name stays unchanged. Review the original
+expression and replacement, then explicitly apply it. Applying is one undo step.
+Cancel keeps the source unchanged. Source edits invalidate the preview. The
+request remains pinned when focus or selection moves to the menu or preview.
+Finding actions uses the existing asynchronous bounded process runner and does
+not execute program effects. Core action choices remain visible for valid
+expressions. A result with no further core reduction is an ordinary no-op;
+stopped work explains the specific obstacle. Unavailable specialist evaluation
+leaves its syntax opaque. Parse errors and stale source are reported separately.
+Only a supplied replacement can be applied; an unchanged expression never creates
+an edit merely to make an action available.
+
+**Expand selection to expression** asks the shared parser for the smallest
+expression enclosing the cursor or current selection. Repeating it expands to a
+larger expression where one exists. It only changes the selection; source edits
+or cursor movement while the request runs invalidate its reply. Character offsets
+follow GTK's Unicode character indexing.

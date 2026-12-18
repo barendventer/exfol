@@ -14,6 +14,7 @@ gi.require_version("GtkSource", "5")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource, Pango
 
 from results import clear, render
+from code_actions import SelectionEdit, show_actions
 
 
 def positive_limit(name, default):
@@ -30,7 +31,7 @@ def positive_limit(name, default):
 
 WALL_SECONDS = positive_limit("EXFOL_DESKTOP_TIMEOUT", 120)
 OUTPUT_BYTES = positive_limit("EXFOL_DESKTOP_OUTPUT_BYTES", 2097152)
-HEAP_MIB = positive_limit("EXFOL_DESKTOP_HEAP_MIB", 256)
+HEAP_MIB = positive_limit("EXFOL_DESKTOP_HEAP_MIB", 8192)
 
 
 class Editor(Adw.ApplicationWindow):
@@ -55,6 +56,10 @@ class Editor(Adw.ApplicationWindow):
         self.result_inputs = None
         self.spinner_timer = None
         self.probe_protocol_error = None
+        self.code_action_snapshot = None
+        self.source_revision = 0
+        self.selection_revision = 0
+        self.response_mode = "probe"
         self.connect("close-request", self.close_requested)
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.set_content(body)
@@ -77,8 +82,11 @@ class Editor(Adw.ApplicationWindow):
         buffer = GtkSource.Buffer()
         buffer.set_language(manager.get_language("exfol"))
         self.source = GtkSource.View(buffer=buffer, monospace=True, show_line_numbers=True,
-                                     auto_indent=True, indent_width=2, insert_spaces_instead_of_tabs=True,
+                                     auto_indent=True, indent_on_tab=True, indent_width=2, insert_spaces_instead_of_tabs=True,
                                      top_margin=12, bottom_margin=12, left_margin=12, right_margin=12)
+        self.word_completion = GtkSource.CompletionWords.new("Document words")
+        self.word_completion.register(buffer)
+        self.source.get_completion().add_provider(self.word_completion)
         style = Adw.StyleManager.get_default()
         def update_scheme(*_):
             scheme = GtkSource.StyleSchemeManager.get_default().get_scheme(
@@ -185,10 +193,16 @@ class Editor(Adw.ApplicationWindow):
         input_panel.append(stdin_bar)
         self.install_actions()
         selection_menu = Gio.Menu()
+        selection_menu.append("Expand selection to expression", "win.expand-expression")
+        selection_menu.append("Code actions…", "win.code-actions")
         selection_menu.append("Probe selection (Ctrl+Enter)", "win.probe-selection")
+        selection_menu.append("Toggle line comments (Ctrl+/)", "win.toggle-comments")
         self.source.set_extra_menu(selection_menu)
         buffer.connect("notify::has-selection", lambda *_: self.update_selection_action())
+        buffer.connect("mark-set", self.selection_changed)
         self.update_selection_action()
+        self.connect("notify::focus-widget", lambda *_: self.update_comment_action())
+        self.update_comment_action()
         for widget, name in ((self.source, "Source"), (self.query, "Expression to probe"),
                              (self.limit, "Reduction step limit"), (self.stdin, "Program input"),
                              (self.output, "Raw JSON and program output")):
@@ -197,9 +211,11 @@ class Editor(Adw.ApplicationWindow):
                        self.cancel_button, self.send_button, self.eof_button):
             widget.update_property([Gtk.AccessibleProperty.LABEL],
                                    [widget.get_tooltip_text().split(" · ")[0]])
+        buffer.connect("changed", self.source_changed)
         buffer.connect("changed", self.update_result_freshness)
         self.query.connect("changed", self.update_result_freshness)
         self.limit.connect("value-changed", self.update_result_freshness)
+        self.restore_last_file()
 
     def update_result_freshness(self, *_):
         """Compare retained display inputs without executing or changing the program."""
@@ -220,6 +236,9 @@ class Editor(Adw.ApplicationWindow):
         actions = {
             "open": lambda: self.confirm_discard(self.open_file), "save": self.save_file,
             "probe": self.probe_context, "probe-selection": self.probe_selection,
+            "toggle-comments": self.toggle_comments, "code-actions": self.code_actions,
+            "expand-expression": self.expand_expression,
+            "comment-source": lambda: self.toggle_comments() if self.source_focused() else None,
             "run-io": lambda: self.start(True),
             "cancel": self.cancel, "commands": self.show_commands,
         }
@@ -229,6 +248,7 @@ class Editor(Adw.ApplicationWindow):
             self.add_action(action)
         for name, shortcuts in {"open": ["<Control>o"], "save": ["<Control>s"],
                                 "probe": ["<Control>Return"],
+                                "comment-source": ["<Control>slash"],
                                 "commands": ["<Control><Shift>p"]}.items():
             self.owner_application.set_accels_for_action("win." + name, shortcuts)
 
@@ -248,6 +268,9 @@ class Editor(Adw.ApplicationWindow):
         commands = [
             ("Probe expression…", "Enter an expression to inspect", "configure-probe"),
             ("Probe selection", "Inspect selected source text · Ctrl+Enter", "probe-selection"),
+            ("Code actions…", "Review replacements for an expression or binding", "code-actions"),
+            ("Expand selection to expression", "Select the enclosing expression", "expand-expression"),
+            ("Toggle line comments", "Comment or uncomment source lines · Ctrl+/", "toggle-comments"),
             ("Run I/O", "Run the current program", "run-io"),
             ("Open file…", "Choose an Exfol source file · Ctrl+O", "open"),
             ("Save file", "Save source · Ctrl+S", "save"),
@@ -271,6 +294,9 @@ class Editor(Adw.ApplicationWindow):
                 self.query.grab_focus()
                 self.status.set_text("Enter an expression, then press Enter.")
             else:
+                if row.command_action == "toggle-comments":
+                    self.source.grab_focus()
+                    self.update_comment_action()
                 self.activate_action("win." + row.command_action, None)
         listing.connect("row-activated", activate)
         def activate_search(_):
@@ -330,22 +356,32 @@ class Editor(Adw.ApplicationWindow):
     def error(self, message):
         self.status.set_text(message)
 
-    def confirm_discard(self, action):
+    def confirm_discard(self, action, closing=False):
         if not self.source.get_buffer().get_modified():
             action()
             return
-        dialog = Adw.MessageDialog(transient_for=self, heading="Discard unsaved changes?",
+        dialog = Adw.MessageDialog(transient_for=self, heading="Save changes before closing?" if closing else "Discard unsaved changes?",
                                    body="Save the file first to keep your edits.")
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("discard", "Discard")
+        if closing:
+            dialog.add_response("save", "Save and Exit")
+            dialog.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
         dialog.set_response_appearance("discard", Adw.ResponseAppearance.DESTRUCTIVE)
         dialog.set_default_response("cancel")
         dialog.set_close_response("cancel")
-        dialog.connect("response", lambda _, response: action() if response == "discard" else None)
+        self.unsaved_dialog = dialog
+        def respond(_, response):
+            self.unsaved_dialog = None
+            if response == "discard":
+                action()
+            elif response == "save":
+                self.save_file(after_save=action)
+        dialog.connect("response", respond)
         dialog.present()
 
     def close_requested(self, *_):
-        self.confirm_discard(self.finish_close)
+        self.confirm_discard(self.finish_close, closing=True)
         return True
 
     def finish_close(self):
@@ -363,6 +399,7 @@ class Editor(Adw.ApplicationWindow):
         chooser = Gtk.FileChooserNative(title="Save Exfol File" if save else "Open Exfol File",
             transient_for=self, action=Gtk.FileChooserAction.SAVE if save else Gtk.FileChooserAction.OPEN,
             accept_label="Save" if save else "Open", cancel_label="Cancel")
+        self.file_chooser = chooser
         if save:
             chooser.set_current_name("untitled.exfol")
 
@@ -374,24 +411,58 @@ class Editor(Adw.ApplicationWindow):
                 else:
                     self.error("Only local files are supported.")
             dialog.destroy()
+            self.file_chooser = None
 
         chooser.connect("response", response)
         chooser.show()
 
-    def open_file(self):
-        def load(path):
-            try:
-                source = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeError) as problem:
-                self.error(str(problem))
-                return
-            self.path = path
-            self.source.get_buffer().set_text(source)
-            self.source.get_buffer().set_modified(False)
-            self.update_title()
-        self.choose_file(False, load)
+    def state_file(self):
+        """Only the last successful file path is persisted, never unsaved text."""
+        return Path(GLib.get_user_state_dir()) / "exfol" / "editor.json"
 
-    def save_file(self):
+    def remember_file(self):
+        try:
+            state = self.state_file()
+            state.parent.mkdir(parents=True, exist_ok=True)
+            Gio.File.new_for_path(str(state)).replace_contents(
+                json.dumps({"last_file": str(self.path.absolute())}).encode("utf-8"),
+                None, False, Gio.FileCreateFlags.PRIVATE, None)
+        except (OSError, GLib.Error) as problem:
+            self.error("File ready; could not remember it: " + str(problem))
+
+    def restore_last_file(self):
+        # Restoration is startup assistance, never a replacement for current edits.
+        if self.path is not None or self.source.get_buffer().get_modified():
+            return
+        try:
+            state = json.loads(self.state_file().read_text(encoding="utf-8"))
+            path = state.get("last_file") if isinstance(state, dict) else None
+            if not isinstance(path, str) or not Path(path).is_absolute() or "\0" in path:
+                raise ValueError("invalid last file path")
+        except FileNotFoundError:
+            return
+        except (OSError, UnicodeError, ValueError) as problem:
+            self.error("Could not restore last file: " + str(problem))
+            return
+        self.load_file(Path(path))
+
+    def load_file(self, path):
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as problem:
+            self.error(str(problem))
+            return False
+        self.path = path
+        self.source.get_buffer().set_text(source)
+        self.source.get_buffer().set_modified(False)
+        self.update_title()
+        self.remember_file()
+        return True
+
+    def open_file(self):
+        self.choose_file(False, self.load_file)
+
+    def save_file(self, after_save=None):
         def save(path):
             try:
                 Gio.File.new_for_path(str(path)).replace_contents(
@@ -402,6 +473,9 @@ class Editor(Adw.ApplicationWindow):
             self.path = path
             self.source.get_buffer().set_modified(False)
             self.update_title()
+            self.remember_file()
+            if after_save is not None:
+                after_save()
         if self.path:
             save(self.path)
         else:
@@ -443,6 +517,91 @@ class Editor(Adw.ApplicationWindow):
     def update_selection_action(self):
         action = self.lookup_action("probe-selection")
         action.set_enabled(self.process is None and bool(self.selected_expression()))
+        self.lookup_action("expand-expression").set_enabled(self.process is None)
+        self.lookup_action("code-actions").set_enabled(
+            self.process is None)
+
+    def source_focused(self):
+        focus = self.get_focus()
+        return focus is self.source or (focus is not None and focus.is_ancestor(self.source))
+
+    def update_comment_action(self):
+        self.lookup_action("comment-source").set_enabled(
+            self.source_focused() and self.source.get_editable())
+        self.lookup_action("toggle-comments").set_enabled(self.source.get_editable())
+
+    def toggle_comments(self):
+        """Toggle whole nonblank lines, retaining insertion/selection endpoints.
+
+        Mixed lines gain # followed by a space, including commented lines.
+        Uncommenting removes # and one optional space; a mixed toggle pair
+        restores the original text. Existing bare # comments gain a space
+        when commented again.
+        Offsets are GTK character offsets, including for non-ASCII source.
+        """
+        if not self.source.get_editable():
+            return
+        buffer = self.source.get_buffer()
+        insert = buffer.get_iter_at_mark(buffer.get_insert()).get_offset()
+        bound = buffer.get_iter_at_mark(buffer.get_selection_bound()).get_offset()
+        start, end = sorted((insert, bound))
+        first = buffer.get_iter_at_offset(start).get_line()
+        end_iter = buffer.get_iter_at_offset(end)
+        last = end_iter.get_line()
+        if start != end and end_iter.starts_line():
+            last -= 1
+        lines = self.text().split("\n")
+        edits = []
+        offset = 0
+        for number, line in enumerate(lines):
+            if first <= number <= last and line.strip():
+                indentation = len(line) - len(line.lstrip(" \t"))
+                tail = line[indentation:]
+                edits.append((offset + indentation, tail.startswith("#"),
+                              2 if tail.startswith("# ") else 1))
+            offset += len(line) + 1
+        if not edits:
+            return
+        uncomment = all(commented for _, commented, _ in edits)
+        def mapped(endpoint):
+            if uncomment:
+                return endpoint - sum(min(width, max(0, endpoint - position))
+                                      for position, _, width in edits)
+            return endpoint + sum(2 for position, _, _ in edits if position <= endpoint)
+        buffer.begin_user_action()
+        try:
+            for position, _, width in reversed(edits):
+                at = buffer.get_iter_at_offset(position)
+                if uncomment:
+                    after = at.copy()
+                    after.forward_chars(width)
+                    buffer.delete(at, after)
+                else:
+                    buffer.insert(at, "# ")
+            buffer.select_range(buffer.get_iter_at_offset(mapped(insert)),
+                                buffer.get_iter_at_offset(mapped(bound)))
+        finally:
+            buffer.end_user_action()
+
+    def selection_changed(self, buffer, location, mark):
+        if mark in (buffer.get_insert(), buffer.get_selection_bound()):
+            self.selection_revision += 1
+
+    def source_changed(self, *_):
+        self.source_revision += 1
+
+    def expand_expression(self):
+        if self.process:
+            return
+        self.code_action_snapshot = SelectionEdit(self)
+        self.start(False, "", mode="expression-range")
+
+    def code_actions(self):
+        if self.process:
+            return
+        expression = self.selected_expression() or ""
+        self.code_action_snapshot = SelectionEdit(self, track_selection=False)
+        self.start(False, expression, mode="code-actions")
 
     def probe_selection(self):
         expression = self.selected_expression()
@@ -460,13 +619,14 @@ class Editor(Adw.ApplicationWindow):
         else:
             self.start(False)
 
-    def start(self, effects, expression=None):
+    def start(self, effects, expression=None, mode="probe"):
         if self.process:
             return
         query = self.query.get_text() if expression is None else expression
-        if not effects and not query.strip():
+        if not effects and mode == "probe" and not query.strip():
             self.error("Enter an expression to probe.")
             return
+        self.response_mode = mode
         directory = self.path.parent if self.path else Path.cwd()
         try:
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".exfol",
@@ -475,8 +635,14 @@ class Editor(Adw.ApplicationWindow):
                 file.write(self.text())
             executable = os.environ.get("EXFOL_NEXT_EXECUTABLE", "exfol-next")
             arguments = ([executable, "run", "--standard-io", str(self.snapshot)] if effects else
-                         [executable, "probe", "--limit", str(self.limit.get_value_as_int()),
+                         [executable, mode, "--limit", str(self.limit.get_value_as_int()),
                           str(self.snapshot), query])
+            if mode == "code-actions":
+                first, last = sorted((self.code_action_snapshot.insert, self.code_action_snapshot.bound))
+                arguments[2:2] = ["--selection-start", str(first), "--selection-end", str(last)]
+            if mode == "expression-range":
+                first, last = sorted((self.code_action_snapshot.insert, self.code_action_snapshot.bound))
+                arguments = [executable, mode, str(self.snapshot), str(first), str(last)]
             arguments += ["+RTS", f"-M{HEAP_MIB}m", "-RTS"]
             launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDIN_PIPE |
                 Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
@@ -484,6 +650,8 @@ class Editor(Adw.ApplicationWindow):
             self.process = launcher.spawnv(arguments)
         except (OSError, GLib.Error) as problem:
             self.cleanup_snapshot()
+            if mode != "probe" and self.code_action_snapshot is not None:
+                self.code_action_snapshot.close()
             self.error(str(problem))
             return
         self.cancelled = False
@@ -501,7 +669,9 @@ class Editor(Adw.ApplicationWindow):
         clear(self.results)
         self.probe_summary = None
         self.last_probe_report = None
-        self.status.set_text("Running program…" if effects else "Probing…")
+        self.status.set_text("Running program…" if effects else
+                             "Finding code actions…" if mode == "code-actions" else
+                             "Finding enclosing expression…" if mode == "expression-range" else "Probing…")
         self.read_output(self.process, effects, [])
         self.timer = GLib.timeout_add_seconds(WALL_SECONDS, self.timed_out)
         if not effects:
@@ -540,8 +710,11 @@ class Editor(Adw.ApplicationWindow):
                         if not isinstance(response, dict):
                             raise ValueError("Expected a probe response object")
                         if isinstance(response, dict):
-                            self.last_probe_report = response
-                            self.probe_summary = render(self.results, response, self.result_expansion)
+                            if self.response_mode in ("code-actions", "expression-range"):
+                                self.pending_code_actions = response
+                            else:
+                                self.last_probe_report = response
+                                self.probe_summary = render(self.results, response, self.result_expansion)
                     except ValueError:
                         self.probe_protocol_error = "Could not read probe response. See Raw JSON / I/O console."
                         self.append_output(raw)
@@ -568,10 +741,45 @@ class Editor(Adw.ApplicationWindow):
         except GLib.Error as problem:
             self.error(str(problem))
         self.process = None
+        if self.response_mode in ("code-actions", "expression-range"):
+            response = getattr(self, "pending_code_actions", None)
+            self.pending_code_actions = None
+            if response is not None and not self.cancelled and not self.stop_reason and not self.probe_protocol_error:
+                try:
+                    if self.response_mode == "expression-range":
+                        self.apply_expression_range(response)
+                    else:
+                        show_actions(self, self.code_action_snapshot, response)
+                except ValueError as problem:
+                    self.error(str(problem))
+            else:
+                self.code_action_snapshot.close()
+            self.response_mode = "probe"
         self.cleanup_snapshot()
         self.set_busy(False)
         if self.closing:
             self.owner_application.release()
+
+    def apply_expression_range(self, response):
+        snapshot = self.code_action_snapshot
+        try:
+            if (response.get("protocol") != "exfol.expression-range" or response.get("version") != 1
+                    or response.get("status") not in ("available", "unavailable")):
+                raise ValueError("Could not read expression selection response.")
+            if not snapshot.current():
+                self.status.set_text("Source or selection changed. Expand selection again.")
+            elif response.get("status") == "unavailable":
+                self.status.set_text(response.get("reason") or "No enclosing expression available.")
+            else:
+                start, end = response.get("start"), response.get("end")
+                if (type(start) is not int or type(end) is not int
+                        or not 0 <= start < end <= len(snapshot.source)):
+                    raise ValueError("Could not read expression selection range.")
+                buffer = self.source.get_buffer()
+                buffer.select_range(buffer.get_iter_at_offset(end), buffer.get_iter_at_offset(start))
+                self.status.set_text("Expression selected")
+        finally:
+            snapshot.close()
 
     def timed_out(self):
         self.timer = None

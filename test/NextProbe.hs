@@ -9,6 +9,12 @@ import Test.Hspec (hspec, describe, it, shouldBe, shouldSatisfy)
 main :: IO ()
 main = hspec $ do
   describe "pure expression probes" $ do
+    it "formats large reusable outputs and preserves their second round trip" $ do
+      let input = "{" ++ concat [show n ++ " => " ++ show (n + 1) ++ ";" | n <- [1..20 :: Int]] ++ "}"
+      output <- reusable (Probe.probe "format" "" input)
+      output `shouldSatisfy` elem '\n'
+      restored <- reusable (Probe.probe "format-again" "" output)
+      restored `shouldBe` output
     it "evaluates sequential bindings without main" $
       Probe.probe "test" "x = 3; y = x;" "y" `shouldBe` Probe.Success [Probe.Reusable "3"]
     it "distinguishes a returned empty cloud from absence" $ do
@@ -35,6 +41,32 @@ main = hspec $ do
     it "encodes controls with JSON escapes" $
       Probe.renderJSON (Probe.Refused "a\n\t\"\\") `shouldBe`
         "{\"protocol\":\"exfol.probe\",\"version\":1,\"annotations\":\"unexecuted\",\"status\":\"refused\",\"message\":\"a\\u000a\\u0009\\\"\\\\\"}"
+    it "probes a closed association against ordinary source context" $
+      Probe.probe "association" "wrap = ?x => { x }; value = wrap {};" "5 => 3"
+        `shouldBe` Probe.Success [Probe.Reusable "(5 => 3)"]
+    it "explains an executed parameter introduction in source rather than blaming I/O" $ do
+      let result = Probe.probe "introduction" "wrap = ?x => { ?x }; value = wrap {};" "5 => 3"
+      result `shouldSatisfy` refused
+      Probe.renderJSON result `shouldSatisfy` List.isInfixOf "parameter introduction ?x"
+      Probe.renderJSON result `shouldSatisfy` (not . List.isInfixOf "I/O prototype")
+    it "reconstructs recursive-machine builders with builtin references" $ do
+      let definitions = "machine={\"step\"=>?x=>Rec.return x};runner=?x=>{Rec.run machine \"step\" x};"
+      source <- reusable (Probe.probe "recursive-builder" definitions "runner")
+      Probe.probe "recursive-builder-restored" (definitions ++ "restored=" ++ source ++ ";") "restored 7"
+        `shouldBe` Probe.Success [Probe.Reusable "{7}"]
+      again <- reusable (Probe.probe "recursive-builder-canonical" (definitions ++ "restored=" ++ source ++ ";") "restored")
+      again `shouldBe` source
+    it "preserves qualified local names resembling builtins in reconstructed inputs" $ do
+      let definitions = "f=(?Rec,Rec.run)=>7;"
+      source <- reusable (Probe.probe "local-builtin-name" definitions "f")
+      let restored = definitions ++ "restored=" ++ source ++ ";"
+      Probe.probe "local-builtin-original" restored "f({\"run\"=>3},3)"
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+      Probe.probe "local-builtin-restored" restored "restored({\"run\"=>3},3)"
+        `shouldBe` Probe.Success [Probe.Reusable "7"]
+    it "does not print a builtin reference redirected by the extraction scope" $
+      Probe.probe "shadowed-builtin" "f=?x=>Rec.return x;Rec={\"return\"=>?x=>...{}};" "f"
+        `shouldSatisfy` unavailable
   describe "canonical literal core relation equality" $ do
     mapM_ (\(title, definitions, expected) -> it title $ do
       let source = definitions ++ "registry={f=>7};same=(?witness,witness)=>7;"
@@ -63,7 +95,7 @@ main = hspec $ do
     it "prints only versioned JSON and succeeds for an empty value" $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next" ["probe", "test/next-probe/scope.exfol", "emptyValue"] ""
       code `shouldBe` Exit.ExitSuccess
-      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "{}"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "{}"]) [missingBindingDiagnostic] False Nothing Probe.defaultOptions Nothing) ++ "\n"
       err `shouldBe` ""
     it "uses nonzero exit for an invalid query, preserving JSON stdout" $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next" ["probe", "test/next-probe/scope.exfol", "unknown"] ""
@@ -90,7 +122,7 @@ main = hspec $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next"
         ["probe", "test/next-probe/nominal-context.exfol", "({Tags.first => 7})(Tags.second)"] ""
       code `shouldBe` Exit.ExitSuccess
-      out `shouldBe` Probe.renderReportJSON (Probe.Report Probe.NoOutputs [mismatchDiagnostic] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      out `shouldBe` Probe.renderReportJSON (Probe.Report Probe.NoOutputs [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
       err `shouldBe` ""
     it "executes local declarations through the actual CLI" $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next"
@@ -103,8 +135,20 @@ main = hspec $ do
       (code, out, err) <- Process.readProcessWithExitCode "exfol-next"
         ["probe", "test/next-probe/scope.exfol", "(?tag => 7)(new)"] ""
       code `shouldBe` Exit.ExitSuccess
-      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "7"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Success [Probe.Reusable "7"]) [missingBindingDiagnostic] False Nothing Probe.defaultOptions Nothing) ++ "\n"
       err `shouldBe` ""
+    it "makes branch refutation tracing an explicit CLI option" $ do
+      (code,out,err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe", "--trace-refutations", "--limit", "10000", "test/next-probe/scope.exfol", "({1=>7})(2)"] ""
+      code `shouldBe` Exit.ExitSuccess
+      err `shouldBe` ""
+      out `shouldSatisfy` List.isInfixOf "proved_mismatch"
+    it "rejects malformed trace/limit options through the probe protocol" $ do
+      (code,out,err) <- Process.readProcessWithExitCode "exfol-next"
+        ["probe", "--trace-refutations", "--limit", "invalid", "test/next-probe/scope.exfol", "{}"] ""
+      code `shouldBe` Exit.ExitFailure 1
+      err `shouldBe` ""
+      out `shouldSatisfy` List.isInfixOf "reduction limit must be an integer"
   describe "query introductions inside association data" $ do
     it "shares data-row parameters with surrounding constraints" $
       Probe.probe "data-row-intro" "" "({1=>?value})(1):({3=>{}})(value)"
@@ -235,7 +279,7 @@ main = hspec $ do
         ["probe","examples/next/ported/partial-evaluation.exfol","cond(false, ?x, ?y)"] ""
       code `shouldBe` Exit.ExitSuccess
       err `shouldBe` ""
-      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Constrained [Probe.Reusable "((?free0 => free0) free)"]) [mismatchDiagnostic] False Nothing Probe.defaultOptions Nothing) ++ "\n"
+      out `shouldBe` Probe.renderReportJSON (Probe.Report (Probe.Constrained [Probe.Reusable "((?free0 => free0) free)"]) [] False Nothing Probe.defaultOptions Nothing) ++ "\n"
   where
     stopped (Probe.Stopped _ _) = True
     stopped _ = False
@@ -326,7 +370,7 @@ literalCases =
     yes title source = (title, source, Probe.Success [Probe.Reusable "7"])
     no title source = (title, source, Probe.NoOutputs)
 
--- A rejected alternative remains explainable even when another branch succeeds.
-mismatchDiagnostic :: Probe.InspectionDiagnostic
-mismatchDiagnostic = Probe.InspectionDiagnostic Probe.ProvedMismatch "proved_mismatch"
-  "the association input does not match the supplied argument" ["application"] [] []
+-- The process fixture deliberately includes one refuted top-level binding.
+missingBindingDiagnostic :: Probe.InspectionDiagnostic
+missingBindingDiagnostic = Probe.InspectionDiagnostic Probe.ProvedMismatch "binding_refuted"
+  "binding missing has no surviving alternatives" ["binding", "missing"] [] []

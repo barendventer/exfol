@@ -310,18 +310,18 @@ main = hspec $ do
       expectAbsenceCode "" "5(3)" "invalid_operand"
     it "keeps a proved failed lookup usable by negation" $ do
       let query = "7:not ({1=>7})(2)"
-          ordinary = inspect Probe.defaultOptions "" query
-          quiet = inspect (Probe.defaultOptions { Probe.diagnosticLimit = 0 }) "" query
+          ordinary = inspect (Probe.defaultOptions { Probe.traceRefutations = True }) "" query
+          quiet = inspect ((Probe.defaultOptions { Probe.traceRefutations = True }) { Probe.diagnosticLimit = 0 }) "" query
       Probe.reportResult ordinary `shouldBe` Probe.Success [Probe.Reusable "7"]
       Probe.reportResult quiet `shouldBe` Probe.reportResult ordinary
     it "does not propagate unrelated module-internal elimination history" $ do
       let source = "M=module M{accept={1=>7};internalMiss=({2=>9})(3);};"
-          report = inspect Probe.defaultOptions source "M.accept(1)"
+          report = inspect (Probe.defaultOptions { Probe.traceRefutations = True }) source "M.accept(1)"
       Probe.reportResult report `shouldBe` Probe.Success [Probe.Reusable "7"]
       filter ((== "proved_mismatch") . Probe.diagnosticCode)
         (Probe.reportDiagnostics report) `shouldSatisfy` null
     it "does not explain internal export-key scanning as caller branch failure" $ do
-      let report = inspect Probe.defaultOptions
+      let report = inspect (Probe.defaultOptions { Probe.traceRefutations = True })
             "M=module M{first=7; second=9;};" "M.first"
       Probe.reportResult report `shouldBe` Probe.Success [Probe.Reusable "7"]
       Probe.reportDiagnostics report `shouldBe` []
@@ -332,8 +332,8 @@ main = hspec $ do
       expectAbsenceCode "M=module M{apply=?f=>f(3);};" "M.apply(5)" "invalid_operand"
     it "retains successful siblings while explaining a rejected callable alternative" $ do
       let query = "(...{5; {3=>7}})(3)"
-          report = inspect Probe.defaultOptions "" query
-          quiet = inspect (Probe.defaultOptions { Probe.diagnosticLimit = 0 }) "" query
+          report = inspect (Probe.defaultOptions { Probe.traceRefutations = True }) "" query
+          quiet = inspect ((Probe.defaultOptions { Probe.traceRefutations = True }) { Probe.diagnosticLimit = 0 }) "" query
       Probe.reportResult report `shouldBe` Probe.Success [Probe.Reusable "7"]
       Probe.reportResult quiet `shouldBe` Probe.reportResult report
       map Probe.diagnosticCode (Probe.reportDiagnostics report) `shouldSatisfy` elem "invalid_operand"
@@ -341,7 +341,7 @@ main = hspec $ do
       Probe.reportTruncated quiet `shouldBe` True
     it "bounds proof explanations independently of semantic outcomes" $ do
       let query = "({1=>7; 2=>9; 3=>11})(4)"
-          report = inspect (Probe.defaultOptions { Probe.diagnosticLimit = 1,
+          report = inspect ((Probe.defaultOptions { Probe.traceRefutations = True }) { Probe.diagnosticLimit = 1,
             Probe.diagnosticFrameLimit = 0 }) "" query
       Probe.reportResult report `shouldBe` Probe.NoOutputs
       length (Probe.reportDiagnostics report) `shouldBe` 1
@@ -495,8 +495,8 @@ steppedSourcesWith check source query = do
 
 expectAbsenceCode :: String -> String -> String -> IO ()
 expectAbsenceCode source query code = do
-  let report = inspect Probe.defaultOptions source query
-      quiet = inspect (Probe.defaultOptions { Probe.diagnosticLimit = 0 }) source query
+  let report = inspect (Probe.defaultOptions { Probe.traceRefutations = True }) source query
+      quiet = inspect ((Probe.defaultOptions { Probe.traceRefutations = True }) { Probe.diagnosticLimit = 0 }) source query
   Probe.reportResult report `shouldBe` Probe.NoOutputs
   Probe.reportResult quiet `shouldBe` Probe.NoOutputs
   map Probe.diagnosticCode (Probe.reportDiagnostics report) `shouldSatisfy` elem code

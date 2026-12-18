@@ -1,0 +1,220 @@
+# Authored by Barend Venter on December 14, 2026. Available under the respository license (GPL v2 or higher)
+
+# Note on convention: Verb-Object-Subject syntax is preferred.
+# This helps facilitate partial application.
+
+# Define some basic constraints
+eq = ?x => x => x;
+inCloud = ?cloud => ?item => eq item ...cloud;
+notInCloud = ?cloud => ?item => not inCloud cloud item;
+subCloudOf = ?supercloud => ?subcloud => not (notInCloud supercloud ...subcloud);
+
+# Basic control flow helpers
+else = ?fallback => ?happypath => ...{
+   fallback: not happypath;
+   happypath;
+   };
+unless = ?constraint => ?happypath => happypath: not constraint;
+if = ?constraint => ?happypath => happypath: constraint;
+ifThenElse = ?struct =>
+   else (struct "else") (if (struct "if") (struct "then"));
+
+# Basic higher-order helpers
+converse = ?f => f(?x) => x;
+then = ?f => ?g => ?x => g(f(x));
+overlay = ?f => ?g => ?x => ...{ f(x); g(x): not f(x) };
+# Define some extensions
+positions = { "west"; "east" };
+mapKeys = { "farmer"; ...positions };
+cargoTypes = { "wolf"; "goat"; "cabbage" };
+
+# Define how the cargo interacts when on an island
+eats = {
+   "cabbage" => "goat";
+   "goat" => "wolf"
+   };
+
+# Define a constraint to eliminate failed map states
+conflictExists = ?island => eats ...island ...island;
+allowedMap = ?map => not conflictExists (map ...positions); 
+
+# Remove an animal from an island (or boat)
+removeCargoFromIsland = 
+  (?cargo: inCloud cargoTypes cargo) 
+  => (?island: subCloudOf cargoTypes island) 
+  => collect maroon from { 
+    inCloud island ?maroon; 
+    not (eq maroon cargo);
+    };
+
+# Add an animal to an island (or boat)
+addCargoToIsland =
+  (?cargo: inCloud cargoTypes cargo)
+  => (?island: subCloudOf cargoTypes island)
+  => { ...island; cargo };
+
+# Define the farmer and its transitions
+FarmerState = 
+  ?cargo 
+  => ?position
+  => {
+    "position" => position;
+    "cargo" => cargo;
+  };
+
+startingFarmer = FarmerState {} "east";
+
+# Positional relations
+
+westOf = {
+   "east" => "west";
+};
+
+eastOf = converse westOf;
+
+directionOf = {
+  "west" => westOf;
+  "east" => eastOf;
+};
+
+
+# Farmer moves the boat
+moveFarmer = 
+  ?direction => 
+  ?farmer => 
+  let {
+    cargo = farmer "cargo";
+    position = directionOf direction (farmer "position");
+    } in FarmerState cargo position
+    # Prune some useless moves to reduce the search space
+    : not (eq direction "west": eq cargo {});
+
+# Define the map and its transitions
+mkMap = ?farmerState => ?westIsland => ?eastIsland => {
+    "farmer" => farmerState;
+    "west" => westIsland;
+    "east" => eastIsland
+  };
+
+startingMap = mkMap startingFarmer {} cargoTypes;
+
+# The final state we want
+desiredState = {
+   "farmer" => free;
+   "west" => cargoTypes;
+   "east" => {};
+};
+
+# Farmer loads and unloads cargo
+load = 
+  (?cargo: inCloud cargoTypes cargo) 
+  => ?map
+  => let {
+      # Focus of the operation
+      farmerPosition = map "farmer" "position";
+      farmerCargo = map "farmer" "cargo";
+      dockedIsland = map farmerPosition;
+      
+      # Constraints
+      cargoIsPresent = inCloud dockedIsland cargo;
+      farmerCargoEmpty = eq farmerCargo {};
+      loadIsValid = cargoIsPresent: farmerCargoEmpty;
+      
+      # Changed properties
+      islandWithoutCargo = removeCargoFromIsland cargo dockedIsland;
+      farmerWithCargo = FarmerState {cargo} farmerPosition;
+      # Diff to apply
+      diff = {
+        "farmer" => farmerWithCargo;
+        farmerPosition => islandWithoutCargo;
+        };
+    } in overlay diff map : loadIsValid : not (eq diff {});
+
+unload = ?map => let {
+     # Focus of the operation
+     farmerCargoBay = map "farmer" "cargo";
+     farmerCargo = ...farmerCargoBay;
+     farmerPosition = map "farmer" "position";
+     dockedIsland = map farmerPosition;
+     
+     # Constraints
+     farmerHasCargo = farmerCargo;
+     
+     # Changed properties
+     farmerWithoutCargo = FarmerState (removeCargoFromIsland farmerCargo farmerCargoBay) farmerPosition;
+     islandWithCargo = addCargoToIsland farmerCargo dockedIsland;
+     
+     # Diff to apply
+     diff = {
+       "farmer" => farmerWithoutCargo;
+       farmerPosition => islandWithCargo;
+     };
+  # Failure in the above causes the creation of an empty diff, which makes no progress
+  } in overlay diff map: farmerHasCargo: not (eq diff {});
+
+# When the farmer moves, conflicts can occur
+move = ?direction => ?map => let {
+    diff = {
+     "farmer" => moveFarmer direction (map "farmer");
+      };
+    result = overlay diff map;
+  } in result: allowedMap result: not (eq diff {});
+  
+# Peano arithmetic with successor function for fuel if needed
+zero = {};
+succ = ?n => {} => n;
+pred = converse succ;
+
+# Limit the problem to a depth of 8
+dblp = ?peano => then peano peano;
+mk2 = ?zero => succ (succ zero);
+mk4 = dblp mk2;
+eight = dblp mk4 zero;
+
+validSteps = {
+    ...(collect ["load", cargo] from { inCloud cargoTypes ?cargo; });
+    ["unload"];
+    ...(collect ["move", position] from { inCloud positions ?position; });
+  };
+  
+interpretStep = {
+    ["load", ?cargo] => load cargo;
+    ["unload"] => unload;
+    ["move", ?direction] => move direction;
+  };
+
+#The search space seems to be too large without some extra knowledge of the problem
+#This might help?
+# crossing = ?choice => ?map => ...{
+  # move ...positions map: eq choice {};
+  # unload (move ...positions (load choice map));
+# };
+
+exploreMapOneStep = ?map => ?step => 
+  let { newMap = interpretStep step map; } in [step, newMap];
+
+smo = ?map => interpretStep ...validSteps map;
+
+# sevenSteps = (smo (smo (smo (smo (smo (smo (smo startingMap)))))));
+
+# solutionExistsInSevenSteps = "yes" : eq sevenSteps desiredState;
+ 
+stepMapOnce = ?map => exploreMapOneStep map ...validSteps;
+
+requestStep = [?step, ?map] => ?fuel => ?steps => let {
+    nextMap = interpretStep step map;
+  } in (
+    (Rec.bind
+      (Rec.call("solve")(nextMap, fuel, steps => step))
+      (?recSteps => Rec.return(recSteps)))
+  ): nextMap;
+  
+solver = {
+    "solve" => {
+       (desiredState, free, ?steps) => Rec.return(steps);
+       (?map, ({} => ?fuel), ?steps) =>
+          Rec.or({ requestStep (stepMapOnce map) fuel steps });
+       };
+  };
+
+# solution = {} => Rec.run solver "solve" (startingMap, eight, {});

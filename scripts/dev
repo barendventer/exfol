@@ -13,14 +13,20 @@ Usage: ./scripts/dev TASK [arguments...]
   desktop-test  Check desktop widgets and real probe/I/O (isolated display; --visible optional)
   desktop  Launch the GNOME editor/probe (Linux)
   shell    Enter the pinned developer environment
+  agent-check LABEL -- COMMAND...  Save full output and print a bounded check summary
+  agent-log [LABEL] [--match TEXT|--start N] [--lines N]  Read a bounded saved-log excerpt
+  agent-check-test  Test the build/test output wrapper
   build    Build the Haskell library and test executables
   test     Run regression tests/doctests serially with resource limits
+  randomized-test  Opt-in QuickCheck sampling (--seed N, --cases N)
   doctest  Run documentation examples only
   check    Run the Nix package checks
   docs     Generate Haddock documentation
   repl     Open GHCi for the library
   next-parse  Parse/reconstruct a language-family source file
-  next-probe  Pure [--limit N] FILE EXPRESSION probe with versioned JSON
+  next-probe  Pure [--trace-refutations] [--limit N] FILE EXPRESSION probe with versioned JSON
+  next-profile  Bounded [--limit N] FILE EXPRESSION profiling JSON (pure)
+  next-callable-test  Required unknown-callable narrowing acceptance tests
   next-prelude-test  Required library acceptance tests (known unsupported gaps fail)
   next-test   Run Next suites serially with resource limits (Cabal filters accepted)
   xml         Edit/extract XML with transactional I/O (XMLStarlet-style subset)
@@ -61,7 +67,7 @@ HELP
   lock) exec nix flake lock "path:$project_root" "$@" ;;
   check) exec nix flake check "path:$project_root" "$@" ;;
   shell) exec nix develop "path:$project_root" "$@" ;;
-  next-prelude-test|next-probe|xml|next-run|next-parse|next-test|build|test|doctest|docs|repl|parse|inspect|source|sources|explain|compile|verify|eval|editor) ;;
+  randomized-test|agent-check|agent-log|agent-check-test|next-callable-test|next-prelude-test|next-probe|next-profile|xml|next-run|next-parse|next-test|build|test|doctest|docs|repl|parse|inspect|source|sources|explain|compile|verify|eval|editor) ;;
   *) printf 'Unknown task: %s\nRun ./scripts/dev help\n' "$task" >&2; exit 2 ;;
 esac
 if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
@@ -72,15 +78,28 @@ if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
   exec nix develop "path:$project_root" --command bash "$project_root/scripts/dev" "$task" "$@"
 fi
 case "$task" in
+  agent-check) exec python3 "$project_root/scripts/agent-check.py" run "$@" ;;
+  agent-log) exec python3 "$project_root/scripts/agent-check.py" log "$@" ;;
+  agent-check-test) exec "$project_root/scripts/test-bounded" python3 -m unittest discover -s test/agent_tools -p 'test_*.py' ;;
   next-prelude-test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" next-prelude-tests --offline --test-show-details=direct "$@" ;;
+  next-profile)
+    # Compile outside containment, then bound the measured process and children.
+    cabal build exe:exfol-next --offline -v0
+    profile_executable="$(cabal list-bin exe:exfol-next --offline)"
+    exec "$project_root/scripts/test-bounded" "$profile_executable" profile "$@" ;;
   next-probe) exec cabal run exe:exfol-next --offline -v0 -- probe "$@" ;;
   next-parse) exec cabal run exe:exfol-next --offline -- parse "$@" ;;
   xml) exec cabal run exe:exfol-next --offline -v0 -- xml "$@" ;;
   next-run) exec cabal run exe:exfol-next --offline -v0 -- run "$@" ;;
-  next-test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" next-tests next-comprehension-tests next-io-tests next-xml-tests self-parser-tests next-probe-tests next-modules-tests next-nominal-io-tests next-constraints-tests next-residual-tests next-feedback-tests --offline --test-show-details=direct "$@" ;;
+  next-callable-test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" next-callable-acceptance-tests --offline --test-show-details=direct "$@" ;;
+  next-test) exec cabal test -j1 -f-randomized-tests --test-wrapper="$project_root/scripts/test-bounded" next-tests next-exclusion-tests next-format-tests next-profiling-tests next-profile-cli-tests next-diagnostics-tests next-code-actions-tests next-selection-tests next-selection-context-tests next-comprehension-tests next-io-tests next-xml-tests self-parser-tests next-probe-tests next-modules-tests next-nominal-io-tests next-constraints-tests next-residual-tests next-feedback-tests --offline --test-show-details=direct "$@" ;;
   build) exec cabal build all --offline "$@" ;;
-  test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" all --offline --test-show-details=direct "$@" ;;
-  doctest) exec "$project_root/scripts/test-bounded" doctest -isrc src/Exfol/Next/Probe.hs src/Exfol/Next/Core.hs src/Exfol/Next/Evaluation.hs src/Exfol/Next/XML.hs src/Exfol/Next/Parser.hs src/Exfol/Next/IO.hs src/Exfol/Next/Syntax.hs src/Exfol/Constraint.hs src/Exfol/Core.hs src/Exfol/Parser.hs src/Exfol/Evaluator.hs src/Exfol/Evaluator/Value.hs src/Exfol/Evaluator/Table.hs src/Exfol/Fresh.hs "$@" ;;
+  test) exec cabal test -j1 -f-randomized-tests --test-wrapper="$project_root/scripts/test-bounded" all --offline --test-show-details=direct "$@" ;;
+  randomized-test)
+    exec cabal test -j1 -frandomized-tests randomized-tests --offline \
+      --test-wrapper="$project_root/scripts/test-bounded" --test-show-details=direct \
+      --test-options="$*" ;;
+  doctest) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" documentation --offline --test-show-details=direct "$@" ;;
   docs) exec cabal haddock all --offline "$@" ;;
   sources) exec cabal run exe:exfol --offline -- sources "$@" ;;
   source) exec cabal run exe:exfol --offline -- source "$@" ;;

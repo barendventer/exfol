@@ -13,10 +13,11 @@ data InspectionOptions = InspectionOptions
   , diagnosticLimit :: Int
   , diagnosticFrameLimit :: Int
   , diagnosticTraversalLimit :: Int
+  , traceRefutations :: Bool
   } deriving (Eq, Show)
 
 defaultInspectionOptions :: InspectionOptions
-defaultInspectionOptions = InspectionOptions 20000000 32 8 4096
+defaultInspectionOptions = InspectionOptions 20000000 32 8 4096 False
 
 data FailureKind = InvalidInput | ImplementationError | ResourceStop | UnsupportedEvaluation
   deriving (Eq, Show)

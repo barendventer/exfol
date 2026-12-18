@@ -28,6 +28,50 @@ Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
 
+## Optional refinement-aware budget policy
+
+Research global versus per-obligation allowances and optional extra work grants
+when semantic refinements make pending work more tractable. Preserve hard limits,
+checkpoint identity and mandatory termination: strict narrowing can occur along
+infinite chains, so it cannot justify unlimited automatic budget resets. Current
+source/query work shares one invocation budget; explicit checkpoint resumption
+can grant another allowance. No automatic refinement-triggered grant is promised.
+See [resource-policy details](core-reduction-and-replacement.md#optional-refinement-aware-resource-allowances).
+
+## Unknown-callable narrowing acceptance
+
+A suspended call retains semantic information about its callee, not only a
+human-readable diagnostic. For `f = free; foo = f 5;`, an atomic refinement
+`eq f 5` must be refuted; the result `foo` itself can still be atomic. Preserve
+dependency-local elimination, independent bindings, shared identities and usable
+reconstruction. Concrete compatible refinements resume the call in either
+refinement order. Required acceptance tests run via `./scripts/dev next-callable-test`;
+see [the audit and implementation gap](agents/work/unknown-callable-narrowing.md).
+
+## Core extensional comparison priority
+
+Canonical relation equality targets extensional set representations. Sound core
+materialization is permitted everywhere, including comparison and key positions;
+there are no hard position-based restrictions. Refuse under resource limits or
+defer to gain narrowing information without deriving inequality. Eliminate the
+current structural-comparison gaps: redundant associations adding no behavior
+cannot distinguish equal relations, and joint symbolic constraint contexts may
+prove equality without a finite base-value table. Otherwise preserve an explicit
+comparison suspension. Proven redundant overlap can be an IDE diagnostic outside
+semantic data. See [the accepted contract](core-reduction-and-replacement.md).
+
+## Immediate diagnostic policy follow-up
+
+Routine refutation traces are now opt-in in Next. Completed empty outer bindings
+receive bounded summaries; deeper contextual/module loss reporting remains
+incomplete. Before claiming the full policy, implement nonsemantic export
+expectation metadata and importer-scoped intentional acknowledgements. Preserve
+metadata through sealing, independent imports, source reconstruction and merging
+semantically equal alternatives without affecting equality or solutions. No
+annotation handler is currently advertised for this. See the
+[policy](diagnostics-policy.md), [current slice](agents/work/selective-diagnostics.md)
+and [metadata design](agents/work/selective-diagnostics-design.md).
+
 ## Planned shared parser/editor grammar
 
 The user selected a Haskell-defined shared grammar on 2026-12-11 when
@@ -103,11 +147,29 @@ between direct existence dependencies and ambient proof facts.
 
 The current priority order follows [the project feedback](../user_inputs/dec4_3pm.txt):
 
-The immediate development task is [solver feedback and reusable checkpoints](agents/work/solver-feedback.md):
-retain semantic obligations at reasoning boundaries, add cooperative budget
-checkpoints and expose bounded structured explanations in shared CLI/browser
-inspection. This improves the evidence available for the remaining parity work;
-it does not claim to complete inverse or higher-order solving.
+The immediate development-enabling task is [bounded evaluator profiling](agents/work/evaluator-profiling.md),
+ahead of further speculative parser/solver optimizations. Start with shared
+phase/reduction measurements and a machine-readable CLI report, then reproduce
+the self-parser budget gap on controlled inputs. Add native GHC allocation/time
+profiling and targeted workload comparisons as needed. Attribute source/binding
+costs after the basic counters establish useful boundaries; editor visualization
+and debugger transports follow later. This tooling supports parity rather than
+replacing required solver acceptance. Refactor measured bottlenecks or audit seams,
+not the whole evaluator in advance of evidence.
+
+[Solver feedback and reusable checkpoints](agents/work/solver-feedback.md) has
+completed the allocation-free query slice. Declaration/module/nominal source
+checkpoints remain required work; diagnostics and profiling must not be mistaken
+for completion of those semantic capabilities.
+
+The next focused solver objective is [core reduction and interactive refinement](core-reduction-and-replacement.md):
+capture-safe beta reduction, retained matching obligations, comparison consistent
+with core reductions, and a set-matching audit. Specialist descriptions remain
+literal data. Revisit the island equality example after these improvements.
+Explicit equivalent source replacement should reuse certified full residuals;
+UI scaffolding does not complete semantic replacement validation. Large indexed
+extension storage is a later implementation investigation, not required eager
+RAM materialization.
 
 1. Recover solver/evaluator parity with the original demo, including materializing
    concrete relations from the prelude composition and overlay examples. Passing

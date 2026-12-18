@@ -1,0 +1,9 @@
+# Inline converse keeps its helper parameters local; no prelude is needed.
+eq = ?value => value => value;
+output = free;
+relation = {1 => output; 2 => 7};
+restricted = relation : not ((?f => f(?input) => input) relation 9);
+required = restricted 1;
+
+# Probing `eq output 9` has no outputs; `eq output 8` returns 8.
+# Reconstruction of `restricted` must retain the shared exclusion.

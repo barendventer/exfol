@@ -177,6 +177,22 @@ or other effects, nor replace shared output variables with fresh copies.
 Inspection can reconstruct the resulting relation with ordinary association
 syntax; retaining brackets in the printed representation is not required.
 
+### Product-aware solving
+
+Keep the programmer-facing semantics as sugar over indexed relations. A solver
+may discover product structure and use product-shaped internal representations
+or specialized solving rules, provided they preserve the desugared meaning,
+shared contexts and reconstruction laws in both input and output positions.
+Bracket syntax may provide a hint; equivalent hand-written relations must not
+acquire different semantics. Prefer recognizing the underlying structure rather
+than requiring the hint for useful solving. Operational budgets can still limit
+which structures an implementation discovers.
+
+Distinct primitive product semantics are a last resort if inferring and solving
+these structures proves impractical in actual programs. They are not introduced
+by this decision. Pointwise application/fan-out does not by itself require a new
+primitive value category or application operator.
+
 ## Curried construction of complete alternatives
 
 A curried constructor first obtains each argument result, then builds an array

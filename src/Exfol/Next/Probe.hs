@@ -2,8 +2,9 @@
 
 -- | Pure, versioned agent-facing inspection. This module never runs an effect
 -- handler. Refused work is distinct from a successful query with no outputs.
-module Exfol.Next.Probe (Result (..), Output (..), probe, probeWith, renderJSON, Options (..), defaultOptions, Report (..), probeReport, probeReportWith, renderReportJSON, InspectionDiagnostic (..), FailureKind (..), StopReason (..), InspectionCheckpoint, resumeReport, resumeReportWith) where
+module Exfol.Next.Probe (Result (..), Output (..), probe, probeWith, renderJSON, Options (..), defaultOptions, Report (..), probeReport, probeReportWith, renderReportJSON, InspectionDiagnostic (..), FailureKind (..), StopReason (..), InspectionCheckpoint, resumeReport, resumeReportWith, probeReportProfiled, probeReportProfiledWith) where
 
+import qualified Exfol.Next.Profile as Profile
 import qualified Data.Char as Char
 import qualified Data.List as List
 import qualified Data.Functor.Identity as Identity
@@ -12,6 +13,7 @@ import Exfol.Next.Feedback (InspectionDiagnostic (..), FailureKind (..), StopRea
 import Exfol.Next.Evaluation (InspectionCheckpoint)
 import qualified Exfol.Next.Evaluation as Evaluation
 import qualified Exfol.Next.Parser as Parser
+import qualified Exfol.Next.Format as Format
 import qualified Exfol.Next.Syntax as Syntax
 import qualified Numeric
 
@@ -33,10 +35,10 @@ data Result where
   deriving (Eq, Show)
 
 -- | Invocation containment is independent of proof of absence.
-data Options = Options { reductionLimit :: Int, diagnosticLimit :: Int, diagnosticFrameLimit :: Int, diagnosticTraversalLimit :: Int } deriving (Eq, Show)
+data Options = Options { reductionLimit :: Int, diagnosticLimit :: Int, diagnosticFrameLimit :: Int, diagnosticTraversalLimit :: Int, traceRefutations :: Bool } deriving (Eq, Show)
 
 defaultOptions :: Options
-defaultOptions = Options 20000000 32 8 4096
+defaultOptions = Options 20000000 32 8 4096 False
 
 -- | Diagnostics describe observation, never semantic associations or residuals.
 data Report = Report
@@ -62,7 +64,7 @@ probeReportWith allocator options path source query
       Left problem -> pure (finalizeReport (Report (ParseError "query" (show problem)) [] False Nothing options Nothing))
       Right expression -> do
         detailed <- Evaluation.inspectValuesDetailedWith allocator
-          (Evaluation.defaultInspectionOptions { Evaluation.reductionLimit = reductionLimit options, Evaluation.diagnosticLimit = diagnosticLimit options, Evaluation.diagnosticFrameLimit = diagnosticFrameLimit options, Evaluation.diagnosticTraversalLimit = diagnosticTraversalLimit options }) program expression
+          (Evaluation.defaultInspectionOptions { Evaluation.reductionLimit = reductionLimit options, Evaluation.diagnosticLimit = diagnosticLimit options, Evaluation.diagnosticFrameLimit = diagnosticFrameLimit options, Evaluation.diagnosticTraversalLimit = diagnosticTraversalLimit options, Evaluation.traceRefutations = traceRefutations options }) program expression
         pure (fromDetailed options detailed)
 
 -- | Resume an opaque cooperative checkpoint without replaying its source program.
@@ -75,7 +77,7 @@ resumeReportWith allocator options checkpoint
       pure (finalizeReport (Report (InputError "inspection limits must be nonnegative") [] False (Just InvalidInput) options Nothing))
   | otherwise = fromDetailed options <$> Evaluation.resumeInspectionWith allocator
     (Evaluation.defaultInspectionOptions { Evaluation.reductionLimit = reductionLimit options,
-      Evaluation.diagnosticLimit = diagnosticLimit options, Evaluation.diagnosticFrameLimit = diagnosticFrameLimit options, Evaluation.diagnosticTraversalLimit = diagnosticTraversalLimit options }) checkpoint
+      Evaluation.diagnosticLimit = diagnosticLimit options, Evaluation.diagnosticFrameLimit = diagnosticFrameLimit options, Evaluation.diagnosticTraversalLimit = diagnosticTraversalLimit options, Evaluation.traceRefutations = traceRefutations options }) checkpoint
 
 fromDetailed :: Options -> Either Evaluation.InspectionFailure Evaluation.InspectionReport -> Report
 fromDetailed options detailed = case detailed of
@@ -115,20 +117,64 @@ finalizeReport report = report
       _ -> []
 
 inspectionResult :: [([String], [Evaluation.Value])] -> Evaluation.Inspection -> Result
-inspectionResult bindings inspection = case inspection of
-  Evaluation.StoppedInspection saved -> Stopped (residual saved) "some work remains unresolved"
-  Evaluation.MixedInspection values saved -> Partial (outputs values) (residual saved)
-    "some alternatives remain unresolved; the residual retains the whole expression"
-  Evaluation.CompleteInspection [] -> NoOutputs
-  Evaluation.CompleteInspection values
-    | any Evaluation.hasLogicalContext values -> Constrained (outputs values)
-    | otherwise -> Success (outputs values)
+inspectionResult bindings inspection = fst (inspectionResultWith
+  (\value -> (Evaluation.reconstructValueIn bindings value, Profile.emptyProfile))
+  (\values -> (Evaluation.reconstructValuesIn bindings values, Profile.emptyProfile))
+  (\saved -> (Evaluation.reconstructLookupIn bindings saved, Profile.emptyProfile)) inspection)
+
+-- Follow the ordinary reconstruction topology once: joint constrained results,
+-- separate closed outputs, and one residual. Rendering consumes no reductions.
+inspectionResultWith :: (Evaluation.Value -> (Either String Syntax.Expression, Profile.Profile))
+  -> ([Evaluation.Value] -> (Either String Syntax.Expression, Profile.Profile))
+  -> (Evaluation.SavedLookup -> (Either String Syntax.Expression, Profile.Profile))
+  -> Evaluation.Inspection -> (Result, Profile.Profile)
+inspectionResultWith one joint saved inspection = case Evaluation.inspectionOutcome inspection of
+  Just (Evaluation.StoppedOutcome lookupValue) -> let (output, cost) = reconstruct (saved lookupValue)
+    in (Stopped output "some work remains unresolved", cost)
+  Just (Evaluation.MixedOutcome values lookupValue) ->
+    let (rendered, cost) = outputs values
+        (residual, residualCost) = reconstruct (saved lookupValue)
+    in (Partial rendered residual "some alternatives remain unresolved; the residual retains the whole expression", Profile.merge cost residualCost)
+  Just (Evaluation.CompleteOutcome []) -> (NoOutputs, Profile.emptyProfile)
+  Just (Evaluation.CompleteOutcome values) -> let (rendered,cost) = outputs values
+    in ((if any Evaluation.hasLogicalContext values then Constrained else Success) rendered, cost)
+  Nothing -> (Refused "internal evaluation error: result context was not reified", Profile.emptyProfile)
   where
-    residual saved = reconstruct (Evaluation.reconstructLookupIn bindings saved)
     outputs values
-      | any Evaluation.hasLogicalContext values = [reconstruct (Evaluation.reconstructValuesIn bindings values)]
-      | otherwise = map (reconstruct . Evaluation.reconstructValueIn bindings) values
-    reconstruct = either Unavailable (Reusable . Syntax.renderExpression)
+      | any Evaluation.hasLogicalContext values = let (output,cost) = reconstruct (joint values) in ([output],cost)
+      | otherwise = foldr collect ([],Profile.emptyProfile) (map (reconstruct . one) values)
+    collect (output,cost) (rest,remaining) = (output:rest,Profile.merge cost remaining)
+    reconstruct (expression,cost) = (either Unavailable (Reusable . Format.formatExpression) expression,cost)
+
+-- | Opt-in bounded observations, returned independently of the ordinary report.
+-- Parsing/rendering are host work and deliberately have no invented reductions.
+-- Allocation, failure, pause and reconstruction follow the same actions once.
+probeReportProfiled :: Options -> FilePath -> String -> String -> (Report, Profile.Profile)
+probeReportProfiled options path source query = Identity.runIdentity
+  (probeReportProfiledWith Fresh.unavailable options path source query)
+
+probeReportProfiledWith :: Monad m => Fresh.Source m -> Options -> FilePath -> String -> String -> m (Report, Profile.Profile)
+probeReportProfiledWith allocator options path source query
+  | any (< 0) [reductionLimit options, diagnosticLimit options, diagnosticFrameLimit options, diagnosticTraversalLimit options] =
+      pure (finalizeReport (Report (InputError "inspection limits must be nonnegative") [] False (Just InvalidInput) options Nothing), Profile.emptyProfile)
+  | otherwise = case Parser.parseProgram path source of
+    Left problem -> pure (finalizeReport (Report (ParseError "source" (show problem)) [] False Nothing options Nothing), Profile.emptyProfile)
+    Right program -> case Parser.parseExpression (path ++ ":query") query of
+      Left problem -> pure (finalizeReport (Report (ParseError "query" (show problem)) [] False Nothing options Nothing), Profile.emptyProfile)
+      Right expression -> do
+        (detailed,cost) <- Evaluation.inspectValuesDetailedProfiledWith allocator
+          (Evaluation.defaultInspectionOptions { Evaluation.reductionLimit = reductionLimit options, Evaluation.diagnosticLimit = diagnosticLimit options, Evaluation.diagnosticFrameLimit = diagnosticFrameLimit options, Evaluation.diagnosticTraversalLimit = diagnosticTraversalLimit options, Evaluation.traceRefutations = traceRefutations options }) program expression
+        pure $ case detailed of
+          Left _ -> (fromDetailed options detailed,cost)
+          Right result ->
+            let bindings = Evaluation.reportBindings result
+                (outcome,reconstruction) = inspectionResultWith
+                  (Evaluation.reconstructValueInProfiled bindings)
+                  (Evaluation.reconstructValuesInProfiled bindings)
+                  (Evaluation.reconstructLookupInProfiled bindings) (Evaluation.reportInspection result)
+                report = finalizeReport (Report outcome (Evaluation.reportDiagnostics result)
+                  (Evaluation.reportDiagnosticsTruncated result) Nothing options (Evaluation.reportCheckpoint result))
+            in (report,Profile.merge cost reconstruction)
 
 -- | Additive v1 diagnostics; old rendering remains available to existing callers.
 renderReportJSON :: Report -> String
@@ -188,30 +234,32 @@ probeWith allocator path source query = case Parser.parseProgram path source of
       result <- Evaluation.inspectValuesWith allocator program expression
       pure $ case result of
         Left problem -> Refused problem
-        Right (bindings, Evaluation.StoppedInspection saved) -> Stopped
-          (case Evaluation.reconstructLookupIn bindings saved of
-            Left problem -> Unavailable problem
-            Right sourceExpression -> Reusable (Syntax.renderExpression sourceExpression))
-          "application of an unresolved logical variable remains unresolved"
-        Right (bindings, Evaluation.MixedInspection values saved) -> Partial
-          (if any Evaluation.hasLogicalContext values then [case Evaluation.reconstructValuesIn bindings values of
+        Right (bindings, inspection) -> case Evaluation.inspectionOutcome inspection of
+          Just (Evaluation.StoppedOutcome saved) -> Stopped
+            (case Evaluation.reconstructLookupIn bindings saved of
               Left problem -> Unavailable problem
-              Right sourceExpression -> Reusable (Syntax.renderExpression sourceExpression)]
-            else map (reconstruct bindings) values)
-          (case Evaluation.reconstructLookupIn bindings saved of
-            Left problem -> Unavailable problem
-            Right sourceExpression -> Reusable (Syntax.renderExpression sourceExpression))
-          "some alternatives remain unresolved; the residual retains the whole expression"
-        Right (_, Evaluation.CompleteInspection []) -> NoOutputs
-        Right (bindings, Evaluation.CompleteInspection values)
-          | any Evaluation.hasLogicalContext values -> Constrained [case Evaluation.reconstructValuesIn bindings values of
+              Right sourceExpression -> Reusable (Format.formatExpression sourceExpression))
+            "application of an unresolved logical variable remains unresolved"
+          Just (Evaluation.MixedOutcome values saved) -> Partial
+            (if any Evaluation.hasLogicalContext values then [case Evaluation.reconstructValuesIn bindings values of
+                Left problem -> Unavailable problem
+                Right sourceExpression -> Reusable (Format.formatExpression sourceExpression)]
+              else map (reconstruct bindings) values)
+            (case Evaluation.reconstructLookupIn bindings saved of
               Left problem -> Unavailable problem
-              Right sourceExpression -> Reusable (Syntax.renderExpression sourceExpression)]
-          | otherwise -> Success (map (reconstruct bindings) values)
+              Right sourceExpression -> Reusable (Format.formatExpression sourceExpression))
+            "some alternatives remain unresolved; the residual retains the whole expression"
+          Just (Evaluation.CompleteOutcome []) -> NoOutputs
+          Just (Evaluation.CompleteOutcome values)
+            | any Evaluation.hasLogicalContext values -> Constrained [case Evaluation.reconstructValuesIn bindings values of
+                Left problem -> Unavailable problem
+                Right sourceExpression -> Reusable (Format.formatExpression sourceExpression)]
+            | otherwise -> Success (map (reconstruct bindings) values)
+          Nothing -> Refused "internal evaluation error: result context was not reified"
   where
     reconstruct bindings value = case Evaluation.reconstructValueIn bindings value of
       Left problem -> Unavailable problem
-      Right expression -> Reusable (Syntax.renderExpression expression)
+      Right expression -> Reusable (Format.formatExpression expression)
 
 -- | Protocol version 1. An unavailable representation is never a residual source
 -- claim. Stopped work has a separate residual field and no successful values.

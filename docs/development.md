@@ -59,6 +59,49 @@ cabal test evaluator-tests -j1 --offline --test-show-details=direct \
 
 ## Test resource limits
 
+### Concise output for agents
+
+Keep full build/test output on disk and return a bounded summary:
+
+```sh
+./scripts/dev agent-check build -- ./scripts/dev build
+./scripts/dev agent-check test -- ./scripts/dev next-test
+./scripts/dev agent-check focused -- cabal test next-probe-tests -j1 --offline \
+  --test-show-details=direct --test-wrapper="$PWD/scripts/test-bounded"
+./scripts/dev agent-log test                         # last 30 lines
+./scripts/dev agent-log test --match 'expected:'     # selected lines, with numbers
+./scripts/dev agent-log --file LOG_PATH --start 120 --lines 30
+./scripts/dev agent-check tooling -- ./scripts/dev agent-check-test
+```
+
+`agent-check` preserves the command's exit code, records its arguments, working
+directory, elapsed time and full combined stdout/stderr, and prints selected suite
+totals, warning/failure evidence and log locations. It runs the command once and
+does not execute an LLM to summarize it. `.agent-logs/` is ignored by Git; each run
+has `output.log`, `run.json` and `summary.txt`. Atomic `latest.json` and label
+pointers support follow-up reads; use a run-specific file path for durable evidence
+and concurrent work. Logs are local and remain until explicitly removed.
+Set `EXFOL_CHECK_LOG_DIR` to choose another directory. On interruption the wrapper
+forwards termination to its command process group and records a nonzero status when it can;
+a forced kill of the wrapper itself may leave an unfinished run record.
+
+Excerpts default to 30 lines, allow at most 80, and clip long lines. Full logs
+remain unchanged, including very long JSON values. Summary extraction and matching
+inspect at most the first 8 KiB of each physical line; use ordinary file tools for
+details deeper inside a long JSON line. Summary extraction streams
+the log with bounded memory; unfamiliar output may require a targeted excerpt.
+Read the original log with ordinary file tools when a clipped line itself is
+needed. No recognized test totals means exactly that; successful command exit
+alone does not establish test execution. Invocation metadata is not a source
+snapshot: freeze sources and record the validated revision separately.
+
+This only changes presentation. Retain Cabal's process-boundary setup and the
+resource containment below. Pure JSON probes, interactive commands and ordinary
+terminal launches keep their existing output; agents explicitly use the wrapper
+for noisy validation by default.
+
+### Process containment
+
 Use the launcher or the explicit wrapper above rather than an uncontained test
 executable. A constraint-suite regression exhausted approximately 25.2 GiB of
 resident memory before the kernel killed it; a reduction counter alone does not
@@ -321,3 +364,39 @@ buffer). Only run source whose requested file effects you intend to execute.
 
 See [desktop usage and limitations](../desktop/README.md). The app does not
 change the language, implement filesystem search logic or add host parsers.
+
+## Evaluator profiling
+
+Use `./scripts/dev next-profile [--limit N] FILE EXPRESSION` for a bounded pure
+JSON cost report. `+RTS -s -RTS` adds native allocation/GC statistics on stderr.
+See [profiling boundaries and comparisons](profiling.md).
+
+## Randomized property testing
+
+QuickCheck sampling is opt-in and separate from the deterministic regression
+suites (including the older `property-tests`, which checks relation properties).
+The manual Cabal flag `randomized-tests` defaults to off, so ordinary `test`,
+`next-test`, and Nix package checks do not run randomized sampling. The pinned
+Nix developer shell includes its dependencies.
+
+```sh
+./scripts/dev randomized-test
+./scripts/dev randomized-test --seed 12345 --cases 300
+```
+
+The runner prints a seed and replay command before testing. Each property uses
+that seed independently, reports counterexamples, and shrinks generated inputs.
+Replay requires the same test code and QuickCheck version. Promote discovered
+failures to deterministic regression tests; random sampling supplements rather
+than replaces exhaustive finite checks and required acceptance cases.
+
+The initial properties exercise bounded finite table lookup, association alpha
+renaming, inspection reconstruction/stability, and closed guard laws, including
+`{a:b; c}:b = {a; c}:b`. They do not assert that guards can escape a cloud or
+that currently satisfiable free-variable constraints can be erased. Generator
+bounds and probe reduction limits complement the usual process resource limits.
+No discarded refusal counts as a successful sample.
+
+Inside the Nix shell, the equivalent command is `cabal test -frandomized-tests
+randomized-tests --offline --test-wrapper=./scripts/test-bounded
+--test-show-details=direct --test-options="--seed 12345 --cases 300"`.

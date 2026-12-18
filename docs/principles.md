@@ -25,6 +25,18 @@ remain clearly distinguished from implemented ones.
 - **Values remain closed under association.** Any admitted value may occur on
   either side. Primitive atoms remain distinct from relations; a representation
   convenience must not silently change their operations or equality.
+- **Core reductions are not opaque symbolic syntax.** Association application and
+  capture-safe substitution belong to core relational computation. Unfinished
+  core matching/unification retains obligations rather than deriving inequality
+  from inability to reduce. Specialist descriptions, including induction and
+  recursion, remain literal data until explicitly interpreted. The accepted
+  [core reduction and replacement direction](core-reduction-and-replacement.md)
+  distinguishes this requirement from current implementation gaps.
+  Sound materialization is always permitted, including during comparison and in
+  association keys; resource refusal or refinement-driven deferral must not become
+  a policy prohibition. Canonical relation equality targets extensional set
+  representations: redundant associations cannot create inequality. Symbolic
+  joint contexts may establish equality; unfinished comparison suspends.
 - **Relations are data, not black boxes.** Functions and relations can be
   inspected, passed as inputs, returned, constrained and transformed within Exfol.
   A callable implementation or optimization must preserve that data interface.
@@ -78,6 +90,17 @@ remain clearly distinguished from implemented ones.
   contexts and refresh them at import boundaries as specified. See
   [binding inference](binding-inference.md) and
   [module boundaries](module-boundaries.md).
+- **Suspended work remains refinable.** Suspension stops progress, not constraint
+  propagation. Within one module or expression context, pending work stays linked
+  to its shared variables, joint restrictions and dependent uses. Information
+  established by that work must be semantic context, not merely a diagnostic.
+  Later refinements may enable resumption, simplify the obligation or prove a
+  dependent branch impossible; independent alternatives must survive. A solver
+  must reconsider affected work when its supported rules can use new information,
+  within its resource budget, rather than blindly forwarding a stale suspension.
+  This is not a requirement to retry unchanged work indefinitely. At a boundary,
+  reify the updated obligation and shared context as reusable source; preserve
+  established identities and never replay completed allocations or external effects.
 - **Sealing closes a world; import refreshes it.** A sealed module carries a
   closed symbolic description of its surviving values, variables, constraints
   and suspended work. It can be serialized relative to its required nominal
@@ -127,6 +150,12 @@ remain clearly distinguished from implemented ones.
   to specialized evaluator delegation as well as module and tooling boundaries;
   a returned constrained value need not be labelled stopped merely because it
   contains unresolved variables.
+  This is a boundary contract, not a fixed pipeline order: solvers may request
+  further evaluation and evaluators may request solving. Each handoff carries
+  semantic conditions and obligations, including reified unfinished work, rather
+  than inferring them from the shape of the original source tree. In particular,
+  conditions on a returned value remain distinct from independently required
+  matching obligations through reduction, captures and neutral wrappers.
   Transactions with nested savepoints are an expected implementation pattern for
   branching solvers and evaluators. Forked speculative contexts can be discarded
   without changing sibling branches or rolling back past the caller-provided

@@ -1,8 +1,29 @@
-# Draft diagnostic provenance policy
+# Selective diagnostic provenance policy
 
-This is a proposed tooling policy, not an implemented guarantee or a change to
-language semantics. Diagnostics should explain narrowing and eliminated
-associations without accumulating an unbounded history through dependencies.
+This is a nonsemantic tooling policy. The initial Next implementation disables
+routine branch-refutation traces by default and reports bounded summaries for
+completed empty bindings in the outer source environment. Export expectations,
+importer acknowledgements and broader context-attributed explanations remain
+planned; see [implementation state](agents/work/selective-diagnostics.md).
+
+## Relevant events, not every failed match
+
+Failed branch matches are normal control flow and do not generate default proof
+traces. Preserve bounded explanations for total loss of a binding in the module
+being checked. No outputs means refutation; a returned `{}` is a successful empty
+cloud value, and unresolved work does not prove refutation. The implemented
+summary covers only already completed outer bindings, without replay or solving.
+
+The native `probe`/`profile` option `--trace-refutations` enables the bounded
+low-level trace explicitly. Collection is disabled at the event producer by
+default, not merely hidden by UI grouping. Stop/error diagnostics remain enabled.
+
+Accepted follow-up policy: exporters can annotate nonempty expectations;
+importers can explicitly acknowledge particular intentional refutations. These
+annotations must be transported as nonsemantic module metadata, with lexical
+identity, independent import contexts and reconstruction preserved. They must not
+be simulated by evaluating annotation arguments, broad suppression on an entire
+import, or semantic-equality keyed caches. Syntax/handlers are not implemented.
 
 ## Module boundary
 

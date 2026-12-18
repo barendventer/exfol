@@ -125,6 +125,13 @@ independent review.
 
 Use the pinned Nix environment through `./scripts/dev`:
 
+Agents default to summary-first validation:
+`./scripts/dev agent-check LABEL -- COMMAND...`. Full build/test output stays in
+ignored `.agent-logs/`; use `./scripts/dev agent-log LABEL --match TEXT` or
+`--file LOG_PATH --start N --lines N` for explicitly requested details. Share
+summaries and run-specific evidence paths, not passing-test streams. Keep the
+existing bounded test runner and original exit statuses. See docs/agent-workflow.md.
+
 - `./scripts/dev next-probe FILE EXPRESSION` (pure versioned JSON; no external effects)
 - `./scripts/dev next-prelude-test` (required library acceptance; unsupported gaps fail)
 - `./scripts/dev next-test` (next-iteration suites including probe tests)

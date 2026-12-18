@@ -1,12 +1,14 @@
 {-# LANGUAGE GADTs #-}
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE KindSignatures #-}
 {-# LANGUAGE StandaloneDeriving #-}
 
 -- | Bootstrap pure evaluator. Grammar algorithms live in Exfol source.
 -- Symbolic recursion is data until an explicit fueled interpreter is requested.
-module Exfol.Next.Evaluation (Value (..), prepareValue, bounded, apply, single, probeValues, reconstructValue, prepareValueWith, prepareBindingsWith, boundedWith, probeValuesWith, reconstructValueIn, reconstructValuesIn, hasLogicalContext, Inspection (..), SavedLookup, inspectValuesWith, reconstructLookupIn, InspectionOptions (..), defaultInspectionOptions, InspectionDiagnostic (..), InspectionFailure (..), InspectionReport (..), FailureKind (..), StopReason (..), inspectValuesDetailedWith, InspectionCheckpoint, resumeInspectionWith) where
+module Exfol.Next.Evaluation (Value (..), prepareValue, bounded, apply, single, probeValues, reconstructValue, prepareValueWith, prepareBindingsWith, boundedWith, probeValuesWith, reconstructValueIn, reconstructValuesIn, hasLogicalContext, Inspection (..), InspectionOutcome (..), inspectionOutcome, SavedLookup, inspectValuesWith, reconstructLookupIn, InspectionOptions (..), defaultInspectionOptions, InspectionDiagnostic (..), InspectionFailure (..), InspectionReport (..), FailureKind (..), StopReason (..), inspectValuesDetailedWith, InspectionCheckpoint, resumeInspectionWith, inspectValuesDetailedProfiledWith, reconstructValueInProfiled, reconstructValuesInProfiled, reconstructLookupInProfiled, reduceSelectionWith) where
 
-import Control.Monad (foldM)
+import qualified Exfol.Next.Profile as Profile
+import Control.Monad (filterM, foldM)
 import Data.Kind (Type)
 import qualified Control.Monad.Trans.Reader as Reader
 import qualified Control.Monad.Trans.Except as Except
@@ -35,7 +37,7 @@ data InspectionReport = InspectionReport
   , reportCheckpoint :: Maybe InspectionCheckpoint
   } deriving (Show)
 
-data Key = Conditions | Required | Refinement [Int] | LogicalBinding Int | Source [String] | Generated Int | ModuleScope | SpreadExports | NamespaceDefinition String deriving (Eq, Ord, Show)
+data Key = ApplicationContexts | Conditions | Required | Refinement [Int] | LogicalBinding Int | Source [String] | Generated Int | ModuleScope | SpreadExports | NamespaceDefinition String deriving (Eq, Ord, Show)
 -- | Immutable lexical bindings have separate successful and pending stores.
 -- Pending work is evaluator machinery, never a language Value. Every stored
 -- continuation captures only earlier bindings, giving a finite acyclic graph.
@@ -91,11 +93,15 @@ envFromList :: [(Key,[Value])] -> Environment
 envFromList values = Environment (Map.fromList values) Map.empty Map.empty Map.empty
 
 envUnion :: Environment -> Environment -> Environment
-envUnion left right = Environment
-  (Map.union (successfulBindings left) (Map.filterWithKey (\key _ -> not (envMember key left)) (successfulBindings right)))
-  (Map.union (pendingBindings left) (Map.filterWithKey (\key _ -> not (envMember key left)) (pendingBindings right)))
-  (Map.union (bindingOrigins left) (bindingOrigins right))
-  (Map.union (completedBindings left) (completedBindings right))
+envUnion left right =
+  let merged = Environment
+        (Map.union (successfulBindings left) (Map.filterWithKey (\key _ -> not (envMember key left)) (successfulBindings right)))
+        (Map.union (pendingBindings left) (Map.filterWithKey (\key _ -> not (envMember key left)) (pendingBindings right)))
+        (Map.union (bindingOrigins left) (bindingOrigins right))
+        (Map.union (completedBindings left) (completedBindings right))
+      contexts = List.nub (applicationContexts left ++ applicationContexts right)
+  in if null contexts then merged else merged
+    { pendingBindings = Map.insert ApplicationContexts (ConstructCloud contexts) (pendingBindings merged) }
 
 envFilter :: (Key -> [Value] -> Bool) -> Environment -> Environment
 envFilter predicate environment = Environment
@@ -151,6 +157,9 @@ mapWork transform work = case work of
   where recur = mapWork transform
 
 data Value where
+  -- Existing successful data with finite retained declaration constraints.
+  -- A pending declaration is not an output and proves no lookup existence.
+  ContextualValue :: [Work] -> Value -> Value
   Solved :: [(Int, Value)] -> Value -> Value
   Logical :: Int -> Value
   Restricted :: [(Value, Value)] -> Value -> Value
@@ -166,10 +175,68 @@ data Value where
 -- | Inspection completion is separate from successful language values. A saved
 -- lookup is not an argument, cloud member, or logical-variable solution.
 data Inspection where
+  -- Per-alternative callable-safety worlds from calls actually attempted.
+  -- Empty worlds mean impossible operand kinds, never merely absent outputs.
+  CallInspection :: [Value] -> Inspection -> Inspection
   CompleteInspection :: [Value] -> Inspection
   StoppedInspection :: SavedLookup -> Inspection
   MixedInspection :: [Value] -> SavedLookup -> Inspection
   deriving (Show)
+
+-- Outcome and capability safety are separate. These combinators are the only
+-- metadata constructors: alternatives union worlds; sequential operations admit
+-- them jointly. All admission shares the mandatory reduction budget.
+callWorlds :: Inspection -> [Value]
+callWorlds (CallInspection worlds _) = worlds
+callWorlds _ = [Cloud []]
+
+withoutCallWorlds :: Inspection -> Inspection
+withoutCallWorlds (CallInspection _ result) = withoutCallWorlds result
+withoutCallWorlds result = result
+
+setCallWorlds :: [Value] -> Inspection -> Inspection
+setCallWorlds worlds result
+  | Cloud [] `elem` worlds = withoutCallWorlds result
+  | otherwise = CallInspection (List.nub worlds) (withoutCallWorlds result)
+
+withCallWorlds :: Monad m => [Value] -> Inspection -> Evaluation m Inspection
+withCallWorlds worlds result = do
+  admitted <- concatMapM (\left -> concatMapM (\right -> do
+    scopes <- admit emptyEnvironment left >>= concatMapM (`admit` right)
+    pure [scopeResult scope (Cloud []) | scope <- scopes]) (callWorlds result)) worlds
+  pure (setCallWorlds admitted result)
+
+mapCallInspection :: Monad m => (Inspection -> Evaluation m Inspection)
+  -> Inspection -> Evaluation m Inspection
+mapCallInspection transform result = transform (withoutCallWorlds result)
+  >>= withCallWorlds (callWorlds result)
+
+-- | Exhaustive external outcome after semantic context reification. Internal
+-- call metadata is deliberately not silently erased by this view.
+data InspectionOutcome where
+  CompleteOutcome :: [Value] -> InspectionOutcome
+  StoppedOutcome :: SavedLookup -> InspectionOutcome
+  MixedOutcome :: [Value] -> SavedLookup -> InspectionOutcome
+
+inspectionOutcome :: Inspection -> Maybe InspectionOutcome
+inspectionOutcome result = case result of
+  CompleteInspection values -> Just (CompleteOutcome values)
+  StoppedInspection saved -> Just (StoppedOutcome saved)
+  MixedInspection values saved -> Just (MixedOutcome values saved)
+  CallInspection {} -> Nothing
+
+-- Reify successful safety worlds onto existing values or saved scoped work.
+-- This never resumes a pending lookup or establishes its output existence.
+reifyInspection :: Monad m => Inspection -> Evaluation m Inspection
+reifyInspection wrapped@(CallInspection worlds target) = do
+  scopes <- concatMapM (admit emptyEnvironment) worlds
+  values <- concatMapM (\scope -> concatMapM (attach scope) (knownValues target)) scopes
+  pure (case withoutCallWorlds target of
+    CompleteInspection _ -> CompleteInspection (List.nub values)
+    _ | null scopes -> CompleteInspection []
+      | null values -> StoppedInspection (SavedLookup (inspectionWork wrapped) emptyEnvironment)
+      | otherwise -> MixedInspection (List.nub values) (SavedLookup (inspectionWork wrapped) emptyEnvironment))
+reifyInspection result = pure result
 
 -- | Finite structural continuations. Evaluated leaves are successful values;
 -- the tree itself is inspection machinery and is never an admitted value.
@@ -202,6 +269,7 @@ data SavedLookup where
 
 -- Clouds denote sets; rule equality here only recognizes identical scoped syntax.
 instance Eq Value where
+  ContextualValue a x == ContextualValue b y = a == b && x == y
   Solved a x == Solved b y = a == b && x == y
   Logical a == Logical b = a == b
   Restricted a x == Restricted b y = a == b && x == y
@@ -235,6 +303,10 @@ rowKeys = mapM key
 data EvaluationState = EvaluationState
   { nextLogical :: Int
   , logicalNames :: Map.Map Int String
+  -- Replacement references belong to the unchanged enclosing source scope.
+  , externalLogicalReferences :: Map.Map Int Syntax.Expression
+  , externalLogicalIdentifiers :: Set.Set Int
+  , coreSelectionOnly :: Bool
   , fuel :: Int
   , identities :: Set.Set UUID.UUID
   , symbolNames :: Map.Map UUID.UUID [String]
@@ -250,6 +322,7 @@ data EvaluationState = EvaluationState
   , diagnosticSettings :: (Int,Int)
   , diagnosticEvents :: [(Work,InspectionDiagnostic)]
   , diagnosticEventsTruncated :: Bool
+  , traceRequested :: Bool
   , proofDiagnosticsEnabled :: Bool
   , proofDiagnostics :: [InspectionDiagnostic]
   , proofDiagnosticsTruncated :: Bool
@@ -259,7 +332,7 @@ data EvaluationState = EvaluationState
 -- support is recorded independently of normalized results, which may erase the
 -- assignments that justified completion. It never enters semantic values or
 -- source reconstruction.
-data CompletionContext = CompletionContext [(Int,Value)] [(Value,Value)] [([Int],[Value])] Work
+data CompletionContext = CompletionContext [(Int,Value)] [(Value,Value)] [([Int],[Value])] [Work] Work
   deriving (Eq, Show)
 data Completion = Completion CompletionContext Inspection deriving (Show)
 
@@ -272,16 +345,20 @@ completionContext scope original work =
       assignments = [(i,v) | (LogicalBinding i,vs) <- envToList scope, v <- vs]
       restrictions = contextRestrictions scope
       refinements = refinementEntries scope
+      contexts = applicationContexts scope
       edges = [i:logicalIds v | (i,v) <- assignments]
         ++ [logicalIds a ++ logicalIds b | (a,b) <- restrictions]
         ++ [ids ++ concatMap logicalIds values | (ids,values) <- refinements]
+        ++ [concatMap logicalIds (workValues context) | context <- contexts]
       connected ids = let more = List.nub (ids ++ concat [edge | edge <- edges, any (`elem` ids) edge])
                       in if more == ids then ids else connected more
       support = connected initial
       touches = any (`elem` support)
   in CompletionContext [(i,semanticValue (resolve scope (Logical i))) | i <- List.sort support]
        [(semanticValue a,semanticValue b) | (a,b) <- restrictions, touches (logicalIds a ++ logicalIds b)]
-       [(ids,map semanticValue values) | (ids,values) <- refinements, touches ids] (semanticWork work)
+       [(ids,map semanticValue values) | (ids,values) <- refinements, touches ids]
+       [semanticWork context | context <- contexts, touches (concatMap logicalIds (workValues context))]
+       (semanticWork work)
 
 -- | Memoize complete results or explicit progress, preserving their distinction.
 -- Occurrence IDs are private, freshened together with each imported context;
@@ -306,6 +383,8 @@ memoOccurrence scope origin support work action = do
 -- avoid a memo-hit/resume cycle; callers receive that wrapper again on return.
 completionCheckpoint :: Environment -> CompletionContext -> Int -> Inspection -> Inspection
 completionCheckpoint scope context origin result = case result of
+  CallInspection worlds target -> setCallWorlds (map value worlds)
+    (completionCheckpoint scope context origin target)
   CompleteInspection values -> CompleteInspection (map value values)
   StoppedInspection saved -> StoppedInspection (savedCheckpoint saved)
   MixedInspection values saved -> MixedInspection (map value values) (savedCheckpoint saved)
@@ -317,15 +396,21 @@ completionCheckpoint scope context origin result = case result of
     withoutSelf target = target
 
 completionRetains :: Environment -> CompletionContext -> Int -> Bool
-completionRetains scope (CompletionContext inputs _ _ _) i =
+completionRetains scope (CompletionContext inputs _ _ _ _) i =
   i `elem` map fst inputs || i `notElem` ambient
   where ambient = List.nub ([j | (LogicalBinding j,_) <- envToList scope]
           ++ logicalIds (scopeResult scope (Cloud [])))
 
 completionEnvironment :: Environment -> CompletionContext -> Environment -> Environment
 completionEnvironment scope context saved = (mapEnvironment (completionPayload scope context) (envFilter keep saved))
-  { pendingBindings = Map.map (completionWork scope context) (pendingBindings saved) }
+  { pendingBindings = Map.map (completionWork scope context)
+      (Map.update retainedContexts ApplicationContexts (pendingBindings saved)) }
   where
+    retainedContexts (ConstructCloud contexts) = case
+      [work | work <- contexts, any (completionRetains scope context) (concatMap logicalIds (workValues work))] of
+        [] -> Nothing
+        retained -> Just (ConstructCloud retained)
+    retainedContexts work = Just work
     keep (LogicalBinding i) _ = completionRetains scope context i
     keep (Refinement ids) _ = null ids || any (completionRetains scope context) ids
     keep _ _ = True
@@ -377,6 +462,7 @@ semanticEnvironment scope = Environment
 semanticValue :: Value -> Value
 semanticValue value = case value of
   Rule input output captured -> Rule input output (semanticEnvironment captured)
+  ContextualValue contexts result -> ContextualValue (map semanticWork contexts) (semanticValue result)
   Solved bindings result -> Solved [(i,semanticValue target) | (i,target) <- bindings] (semanticValue result)
   Restricted conditions result -> Restricted [(semanticValue a,semanticValue b) | (a,b) <- conditions] (semanticValue result)
   Row key result -> Row (semanticValue key) (semanticValue result)
@@ -389,10 +475,13 @@ semanticValue value = case value of
 -- current caller on a hit. Otherwise an irrelevant branch-local assignment can
 -- leak from the first caller to another caller of the same binding.
 completionPayload :: Environment -> CompletionContext -> Value -> Value
-completionPayload scope context@(CompletionContext _ _ _ _) = prune
+completionPayload scope context@(CompletionContext _ _ _ _ _) = prune
   where
     retained = completionRetains scope context
     prune value = case value of
+      ContextualValue contexts result -> withApplicationContexts
+        [completionWork scope context work | work <- contexts,
+          any retained (concatMap logicalIds (workValues work))] (prune result)
       Solved bindings result ->
         let kept = [(i,prune target) | (i,target) <- bindings, retained i]
             next = prune result
@@ -415,7 +504,7 @@ completionPayload scope context@(CompletionContext _ _ _ _) = prune
 data EvaluationSteps (m :: Type -> Type) a
   = Finished a
   | AllocateIdentity (Either String UUID.UUID -> EvaluationSteps m a)
-  | Checkpoint StopReason EvaluationState (Maybe SavedLookup) (InspectionOptions -> EvaluationSteps m a)
+  | Checkpoint StopReason EvaluationState Observation (Maybe SavedLookup) (InspectionOptions -> EvaluationSteps m a)
 
 instance Functor (EvaluationSteps m) where
   fmap f action = action >>= pure . f
@@ -425,17 +514,17 @@ instance Applicative (EvaluationSteps m) where
 instance Monad (EvaluationSteps m) where
   Finished value >>= continue = continue value
   AllocateIdentity continue >>= next = AllocateIdentity (\value -> continue value >>= next)
-  Checkpoint reason state source continue >>= next = Checkpoint reason state source (\options -> continue options >>= next)
+  Checkpoint reason state observation source continue >>= next = Checkpoint reason state observation source (\options -> continue options >>= next)
 
 -- The parameter is phantom; retagging performs no evaluation or allocation.
 retagSteps :: EvaluationSteps m a -> EvaluationSteps n a
 retagSteps action = case action of
   Finished value -> Finished value
   AllocateIdentity continue -> AllocateIdentity (retagSteps . continue)
-  Checkpoint reason state source continue -> Checkpoint reason state source (retagSteps . continue)
+  Checkpoint reason state observation source continue -> Checkpoint reason state observation source (retagSteps . continue)
 
 newtype InspectionCheckpoint = InspectionCheckpoint
-  (InspectionOptions -> EvaluationSteps Identity.Identity (Either EvaluationFault (InspectionReport, EvaluationState)))
+  (InspectionOptions -> EvaluationSteps Identity.Identity (Either EvaluationFault (InspectionReport, EvaluationState), Observation))
 instance Show InspectionCheckpoint where
   show _ = "<inspection checkpoint>"
 
@@ -450,7 +539,13 @@ data SourceContext
   = UnavailableSource
   | SourceContext (Work -> Work) Work
 
-type Evaluation m = State.StateT EvaluationState (Reader.ReaderT SourceContext (Except.ExceptT EvaluationFault (EvaluationSteps m)))
+-- Observation is below ExceptT and semantic StateT: caught capability faults
+-- and branch-local semantic rollback cannot discard consumed measurement work.
+-- No semantic value, context or source is retained by this fixed-size state.
+data Observation = Observation !Bool !Profile.Phase !Profile.Profile
+
+type Evaluation m = State.StateT EvaluationState (Reader.ReaderT SourceContext
+  (Except.ExceptT EvaluationFault (State.StateT Observation (EvaluationSteps m))))
 
 -- | Replace only the active leaf, preserving all enclosing application frames.
 withSourceLeaf :: Monad m => Work -> Evaluation m a -> Evaluation m a
@@ -504,7 +599,10 @@ checkpointQuerySupported query = expression (queryIntroductionNames query) query
     both bound left right = expression bound left && expression bound right
 
 tick :: Monad m => Evaluation m ()
-tick = do
+tick = tickFor Profile.Other
+
+tickFor :: Monad m => Profile.Operation -> Evaluation m ()
+tickFor operation = do
   state <- State.get
   let exhaustedQuota = any (<= 0) (localReductionQuotas state)
   if fuel state <= 0 || exhaustedQuota then do
@@ -513,12 +611,16 @@ tick = do
     let source = case context of
           UnavailableSource -> Nothing
           SourceContext _ work -> Just (SavedLookup work emptyEnvironment)
-    options <- Trans.lift (Trans.lift (Trans.lift (Checkpoint reason state source Finished)))
+    observation <- Trans.lift (Trans.lift (Trans.lift State.get))
+    options <- Trans.lift (Trans.lift (Trans.lift (Trans.lift (Checkpoint reason state observation source Finished))))
     State.put state { fuel = reductionLimit options
-      , diagnosticSettings = (diagnosticLimit options,diagnosticFrameLimit options) }
-    tick
-  else State.put state { fuel = fuel state - 1
-    , localReductionQuotas = map (subtract 1) (localReductionQuotas state) }
+      , diagnosticSettings = (diagnosticLimit options,diagnosticFrameLimit options)
+      , traceRequested = traceRefutations options }
+    tickFor operation
+  else do
+    Trans.lift (Trans.lift (Trans.lift (State.modify' (recordReduction operation))))
+    State.put state { fuel = fuel state - 1
+      , localReductionQuotas = map (subtract 1) (localReductionQuotas state) }
 
 reject :: Monad m => String -> Evaluation m a
 reject = rejectWith InvalidInput
@@ -541,17 +643,17 @@ boundedWith source action = fmap (either (Left . failureMessage) Right)
   (runEvaluationWith source defaultInspectionOptions action)
 
 initialEvaluationState :: InspectionOptions -> EvaluationState
-initialEvaluationState options = EvaluationState 0 Map.empty (max 0 (reductionLimit options)) Set.empty Map.empty Set.empty Map.empty Map.empty Map.empty Map.empty [] [] (diagnosticLimit options,diagnosticFrameLimit options) [] False True [] False
+initialEvaluationState options = EvaluationState 0 Map.empty Map.empty Set.empty False (max 0 (reductionLimit options)) Set.empty Map.empty Set.empty Map.empty Map.empty Map.empty Map.empty [] [] (diagnosticLimit options,diagnosticFrameLimit options) [] False (traceRefutations options) True [] False
 
 runEvaluationWith :: Monad m => Fresh.Source m -> InspectionOptions -> Evaluation m a
   -> m (Either InspectionFailure a)
-runEvaluationWith source options action = interpretSteps (Except.runExceptT (Reader.runReaderT
-  (State.evalStateT action (initialEvaluationState options)) UnavailableSource))
+runEvaluationWith source options action = interpretSteps (State.runStateT (Except.runExceptT (Reader.runReaderT
+  (State.evalStateT action (initialEvaluationState options)) UnavailableSource)) disabledObservation)
   where
     interpretSteps step = case step of
-      Finished answer -> pure (either (\(EvaluationFault failure _) -> Left failure) Right answer)
+      Finished (answer,_) -> pure (either (\(EvaluationFault failure _) -> Left failure) Right answer)
       AllocateIdentity continue -> source >>= interpretSteps . continue
-      Checkpoint _ _ _ _ -> pure (Left resourceFailure)
+      Checkpoint _ _ _ _ _ -> pure (Left resourceFailure)
 
 resourceFailure :: InspectionFailure
 resourceFailure = InspectionFailure ResourceStop
@@ -559,7 +661,7 @@ resourceFailure = InspectionFailure ResourceStop
 
 allocate :: Monad m => Evaluation m Value
 allocate = do
-  candidate <- Trans.lift (Trans.lift (Trans.lift (AllocateIdentity Finished))) >>= either reject pure
+  candidate <- Trans.lift (Trans.lift (Trans.lift (Trans.lift (AllocateIdentity Finished)))) >>= either reject pure
   state <- State.get
   if Set.member candidate (identities state) then rejectWith ImplementationError "UUID source repeated a nominal identity"
     else do
@@ -629,10 +731,11 @@ inspectValuesDetailedWith :: Monad m => Fresh.Source m -> InspectionOptions
   -> Syntax.Program -> Syntax.Expression -> m (Either InspectionFailure InspectionReport)
 inspectValuesDetailedWith allocator options program expression
   | not (validInspectionOptions options) = pure (Left invalidOptionsFailure)
-  | otherwise = driveInspection allocator options (Except.runExceptT (Reader.runReaderT
-    (State.runStateT action (initialEvaluationState options)) UnavailableSource))
-  where
-   action = do
+  | otherwise = driveInspection allocator options (inspectionSteps disabledObservation options program expression)
+
+inspectionAction :: Monad m => Syntax.Program -> Syntax.Expression -> Evaluation m InspectionReport
+inspectionAction program expression = do
+    beginPhase Profile.SourceLoading
     environment <- bindProgram program
     -- Completed dependency history is private; subsequent caller-driven proofs
     -- belong to this query, including calls into exported relations.
@@ -648,9 +751,12 @@ inspectValuesDetailedWith allocator options program expression
       -- Preparation has not executed the query. Query-local introductions only
       -- allocate private logical IDs; reconstructing their scope before the body
       -- runs cannot replay observable effects or completed query evaluation.
+      beginPhase Profile.QueryPreparation
       (queryScope, query) <- prepareQuery environment expression
-      result <- inspectTail queryScope query
+      beginPhase Profile.QueryEvaluation
+      result <- inspectTail queryScope query >>= reifyInspection
       normalized <- withSourceLeaf (inspectionWork result) $ case result of
+        CallInspection {} -> rejectWith ImplementationError "call context escaped inspection reification"
         CompleteInspection values -> do
           expanded <- mapM materialize values >>= concatMapM (observeRefinements queryScope)
             >>= concatMapM (normalizeContext emptyEnvironment)
@@ -660,7 +766,84 @@ inspectValuesDetailedWith allocator options program expression
           expanded <- mapM materialize values >>= concatMapM (observeRefinements queryScope)
             >>= concatMapM (normalizeContext emptyEnvironment)
           pure (MixedInspection (List.nub (map project expanded)) lookupValue)
-      pure (InspectionReport (inspectionBindings environment) normalized [] False Nothing)
+      state <- State.get
+      let losses = completedBindingLosses environment
+          (entryLimit,frameLimit) = diagnosticSettings state
+      pure (InspectionReport (inspectionBindings environment) normalized
+        (map (\diagnostic -> diagnostic { diagnosticPath = take frameLimit (diagnosticPath diagnostic) }) (take entryLimit losses))
+        (length (take (entryLimit + 1) losses) > entryLimit) Nothing)
+
+-- | Reduce a source occurrence in its original lexical scope. Only preceding
+-- declarations are loaded: the binding being replaced is never an extraction
+-- alias for its own result. Existing logical variables are reconstructed through
+-- visible source references, rather than allocated afresh. Hidden captured IDs
+-- without an extraction path stop reconstruction instead of losing correlation.
+--
+-- Frame traversal is finite. Evaluation, normalization and reconstruction use
+-- the same bounded engine as ordinary inspection; this API executes no effects.
+reduceSelectionWith :: Monad m => Fresh.Source m -> InspectionOptions
+  -> [Parser.ContextFrame] -> Syntax.Expression
+  -> m (Either InspectionFailure (Syntax.Expression, Bool))
+reduceSelectionWith allocator options frames expression
+  | not (validInspectionOptions options) = pure (Left invalidOptionsFailure)
+  | not (null (queryIntroductionNames expression)) = pure (Left
+      (InspectionFailure UnsupportedEvaluation
+        "Core reduction retains this introduction in its enclosing source scope." [] False))
+  | otherwise = runEvaluationWith allocator options $ do
+      State.modify' (\state -> state { coreSelectionOnly = True })
+      environment <- foldM enter emptyEnvironment frames
+      -- Extraction metadata may expose known leaves of unfinished bindings.
+      -- Such leaves do not prove that looking up the name returns only them.
+      let observedBindings = inspectionBindings environment
+          bindings = [(path,values) | (Source path,values) <- envToList environment,
+            Map.notMember (Source path) (pendingBindings environment)]
+          references = Map.fromList
+            [(identifier,reference) | (path,[Logical identifier]) <- bindings,
+              Right reference <- [referenceSource path]]
+          external = Set.fromList (concatMap (concatMap logicalIds . snd) observedBindings)
+      State.modify' (\state -> state
+        { externalLogicalReferences = references
+        , externalLogicalIdentifiers = external })
+      registerBindings bindings
+      (queryScope, query) <- prepareQuery environment expression
+      result <- inspectTail queryScope query >>= reifyInspection
+      case result of
+        CallInspection {} -> rejectWith ImplementationError "call context escaped reduction reification"
+        CompleteInspection values -> do
+          expanded <- mapM materialize values >>= concatMapM (observeRefinements queryScope)
+            >>= concatMapM (normalizeContext emptyEnvironment)
+          output <- reconstructValuesInAction bindings (List.nub (map project expanded))
+          pure (output, True)
+        StoppedInspection residual -> do
+          output <- reconstructLookupInAction bindings residual
+          pure (output, False)
+        MixedInspection _ residual -> do
+          output <- reconstructLookupInAction bindings residual
+          pure (output, False)
+  where
+    enter environment frame = case frame of
+      Parser.Declarations declarations -> fst <$> bindDeclarations environment declarations
+      Parser.ModuleScope _ -> pure (envInsert ModuleScope [] environment)
+      Parser.PreparationScope body -> fst <$> prepareQuery environment body
+      Parser.AssociationInput (Syntax.Introduce name) -> do
+        -- A formal parameter is unknown, not a fresh source expression. Shadow
+        -- the outer spelling exactly as the enclosing association does.
+        values <- evaluateBare environment Core.Free
+        pure (envInsert (Source [name]) values (envDelete (Source [name]) environment))
+      Parser.CollectScope -> rejectStop UnsupportedNormalization
+        "Core reduction inside a collection retains its joint scope in the original expression."
+      Parser.AssociationInput _ -> rejectStop UnsupportedNormalization
+        "Core reduction inside this association input pattern retains the original expression."
+
+-- | Observe only already completed current-module declarations. An empty
+-- output list proves absence; a returned empty cloud and pending work do not.
+-- This traversal never enters captured dependencies or evaluates a binding.
+-- Retention is bounded by the report entry budget and no proof is replayed.
+completedBindingLosses :: Environment -> [InspectionDiagnostic]
+completedBindingLosses environment =
+  [ (stopDiagnostic ProvedMismatch ("binding " ++ name ++ " has no surviving alternatives"))
+      { diagnosticCode = "binding_refuted", diagnosticPath = ["binding",name] }
+  | (Source [name],[]) <- envToList environment ]
 
 -- | Resume the exact paused computation with an additional reduction allowance.
 -- The immutable continuation establishes the rollback floor; prior instructions
@@ -672,18 +855,18 @@ resumeInspectionWith allocator options (InspectionCheckpoint saved)
   | otherwise = driveInspection allocator options (retagSteps (saved options))
 
 driveInspection :: Monad m => Fresh.Source m -> InspectionOptions
-  -> EvaluationSteps m (Either EvaluationFault (InspectionReport, EvaluationState))
+  -> EvaluationSteps m (Either EvaluationFault (InspectionReport, EvaluationState), Observation)
   -> m (Either InspectionFailure InspectionReport)
 driveInspection allocator options step = case step of
-  Finished result -> pure (case result of
+  Finished (result,_) -> pure (case result of
     Left (EvaluationFault failure _) -> Left (limitFailureDiagnostics options failure)
     Right (report,state) -> Right (attachDiagnostics options (report
-      { reportDiagnostics = reverse (proofDiagnostics state) ++ [diagnostic | (work,diagnostic) <- reverse (diagnosticEvents state)
+      { reportDiagnostics = reportDiagnostics report ++ reverse (proofDiagnostics state) ++ [diagnostic | (work,diagnostic) <- reverse (diagnosticEvents state)
           , liveDiagnosticWork options (reportInspection report) work]
-      , reportDiagnosticsTruncated = diagnosticEventsTruncated state || proofDiagnosticsTruncated state
+      , reportDiagnosticsTruncated = reportDiagnosticsTruncated report || diagnosticEventsTruncated state || proofDiagnosticsTruncated state
           || any (\(work,_) -> diagnosticWorkKey 8 work == Nothing) (diagnosticEvents state) })))
   AllocateIdentity continue -> allocator >>= driveInspection allocator options . continue
-  Checkpoint reason _ source continue -> do
+  Checkpoint reason _ _ source continue -> do
     let diagnostic = stopDiagnostic reason "evaluation paused at the configured reduction limit"
         visible = take (max 0 (diagnosticLimit options)) [diagnostic]
         -- Unsupported frame families remain explicitly unavailable; never
@@ -753,7 +936,7 @@ recordProof reason message = do
       entries = proofDiagnostics state
       diagnostic = (stopDiagnostic reason message)
         { diagnosticPath = take frames ["application"] }
-  if not (proofDiagnosticsEnabled state) then pure ()
+  if not (traceRequested state && proofDiagnosticsEnabled state) then pure ()
   else if length entries < limit then State.put state
     { proofDiagnostics = diagnostic : entries }
   else State.put state { proofDiagnosticsTruncated = True }
@@ -795,6 +978,7 @@ attemptUnsupported action = State.StateT $ \initial -> Reader.ReaderT $ \reader 
 -- structural search never enters captured environments or private caches.
 liveDiagnosticWork :: InspectionOptions -> Inspection -> Work -> Bool
 liveDiagnosticWork options result needle = case result of
+  CallInspection _ target -> liveDiagnosticWork options target needle
   CompleteInspection _ -> False
   StoppedInspection (SavedLookup work _) -> contains (diagnosticFrameLimit options) work
   MixedInspection _ (SavedLookup work _) -> contains (diagnosticFrameLimit options) work
@@ -863,7 +1047,9 @@ attachDiagnostics options report = report
     sampled = take (limit + 1) entries
     cutoff Nothing = True
     cutoff _ = False
-    nodes = case reportInspection report of
+    nodes = outcomeNodes (reportInspection report)
+    outcomeNodes (CallInspection _ result) = outcomeNodes result
+    outcomeNodes result = case result of
       CompleteInspection _ -> []
       StoppedInspection (SavedLookup work _) -> walk [] work
       MixedInspection _ (SavedLookup work _) -> walk [] work
@@ -1046,7 +1232,7 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
         arguments <- withSourceFrame (Application (inspectionWork functions)) futureArgument
           (inspectTail environment argument)
         withSourceLeaf (Application (inspectionWork functions) (inspectionWork arguments)) $ do
-          case arguments of
+          case withoutCallWorlds arguments of
             CompleteInspection values -> checkCallAllocation environment function values
             MixedInspection values _ -> checkCallAllocation environment function values
             _ -> pure ()
@@ -1057,18 +1243,20 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
       let targetWork = Deferred target environment
           conditionWork = Deferred condition environment
       admitted <- withSourceFrame (Guarded targetWork) conditionWork
-        (inspectTail environment condition)
-      withSourceLeaf (Guarded targetWork (inspectionWork admitted)) $ case admitted of
-        CompleteInspection values -> inspectGuard environment target values
-        _ -> do
-          deferred <- suspendAllocations environment target
-          inspectPendingGuard environment deferred admitted
+        (inspectTail environment condition >>= reifyInspection)
+      withSourceLeaf (Guarded targetWork (inspectionWork admitted)) $ do
+        result <- case admitted of
+          CompleteInspection values -> inspectGuard environment target values
+          _ -> do
+            deferred <- suspendAllocations environment target
+            inspectPendingGuard environment deferred admitted
+        reifyInspection result
     Core.Share identifier computation body -> do
       result <- withSourceFrame (\hole -> Shared [(identifier,hole)] body environment)
         (Deferred computation environment) (inspectTail environment computation)
-      case result of
+      mapCallInspection (\outcome -> case outcome of
         CompleteInspection values -> inspectTail (envInsert (Generated identifier) values environment) body
-        _ -> inspectSharing environment [(identifier,inspectionWork result)] body
+        _ -> inspectSharing environment [(identifier,inspectionWork outcome)] body) result
     Core.Choice members -> do
       works <- inspectCloudMembers environment [] members
       withSourceLeaf (ConstructCloud works) (constructCloud works)
@@ -1171,12 +1359,73 @@ inspectBinding :: Monad m => Environment -> Key -> Evaluation m Inspection
 inspectBinding environment key = case Map.lookup key (pendingBindings environment) of
   Just work -> specializeWork environment work
   Nothing -> case envLookup key environment of
-    Just values -> CompleteInspection <$> concatMapM (refineStored environment . resolve environment) values
+    Just values -> do
+      refined <- concatMapM (refineStored environment) values
+      mapM (retainCallableWork environment) refined >>= combineInspection
     Nothing -> pure (CompleteInspection [])
+
+-- | Retain the finite declaration context of an already existing operand.
+-- Pending declarations restrict a callee's possibilities without asserting that
+-- the lookup has an output. In particular, an empty relation is callable.
+retainCallableWork :: Monad m => Environment -> Value -> Evaluation m Inspection
+retainCallableWork environment value = pure (CompleteInspection
+  [withApplicationContexts (callableContext environment value) value])
+
+callableContext :: Environment -> Value -> [Work]
+callableContext _ ContextualValue {} = []
+callableContext environment (Solved _ value) = callableContext environment value
+callableContext environment (Restricted _ value) = callableContext environment value
+callableContext environment value =
+  let identifiers = case bare value of Logical identifier -> [identifier]; _ -> []
+      pending = applicationContexts environment
+        ++ [work | (Source _,work) <- Map.toList (pendingBindings environment)]
+  in List.nub [work | work <- pending,
+    any (`elem` identifiers) (concatMap logicalIds (necessaryCallableOperands emptyEnvironment work))]
+
+-- Conditional contributions cannot establish a necessary operand restriction.
+-- Alternative branches contribute only their common obligations; this never
+-- unions independent possibilities into an invented callable value.
+necessaryCallableOperands :: Environment -> Work -> [Value]
+necessaryCallableOperands scope work = case work of
+  BindingOccurrence _ _ target -> necessaryCallableOperands scope target
+  Scoped captured target -> necessaryCallableOperands (envUnion scope captured) target
+  Application (Evaluated function) _ -> [resolve scope (bare function)]
+  Alternatives (first:rest) -> foldl List.intersect
+    (necessaryCallableOperands scope first) (map (necessaryCallableOperands scope) rest)
+  _ -> []
+
+applicationContexts :: Environment -> [Work]
+applicationContexts scope = case Map.lookup ApplicationContexts (pendingBindings scope) of
+  Just (ConstructCloud contexts) -> contexts
+  _ -> []
+
+withApplicationContexts :: [Work] -> Value -> Value
+withApplicationContexts [] value = value
+withApplicationContexts contexts (ContextualValue prior value) =
+  ContextualValue (List.nub (contexts ++ prior)) value
+withApplicationContexts contexts value = ContextualValue contexts value
+
+-- Derived from retained work, never a chosen callable representation or an
+-- assertion that a pending lookup has an output. Classification visits finite
+-- saved syntax and uses the same mandatory budget as ordinary unification.
+noncallableOperand :: Value -> Bool
+noncallableOperand value = case bare value of
+  Symbol {} -> True
+  StringValue {} -> True
+  IntegerValue {} -> True
+  _ -> False
+
+unresolvedOperand :: Value -> Bool
+unresolvedOperand value = case bare value of Logical {} -> True; _ -> False
+
+remainingApplicationContexts :: Environment -> [Work]
+remainingApplicationContexts scope =
+  [resolveWork scope work | work <- applicationContexts scope,
+    any unresolvedOperand (necessaryCallableOperands scope work)]
 
 specializeWork :: Monad m => Environment -> Work -> Evaluation m Inspection
 specializeWork environment occurrence@(BindingOccurrence origin support work) = case Map.lookup origin (completedBindings environment) of
-  Just values -> CompleteInspection <$> concatMapM (refineStored environment . resolve environment) values
+  Just values -> CompleteInspection <$> concatMapM (refineStored environment) values
   Nothing -> case work of
     ModuleExports {} -> specializeWork environment work >>= retainOccurrence origin support
     _ -> do
@@ -1259,6 +1508,7 @@ interfaceMembers value = case value of
   rule@Rule {} -> pure [rule]
   Cloud members -> pure members
   Sealed interface -> interfaceMembers interface
+  ContextualValue contexts interface -> map (ContextualValue contexts) <$> interfaceMembers interface
   Solved assignments interface -> map (Solved assignments) <$> interfaceMembers interface
   Restricted conditions interface -> map (Restricted conditions) <$> interfaceMembers interface
   _ -> reject "namespace spread requires an interface relation"
@@ -1294,8 +1544,8 @@ refreshSpread environment = case Map.lookup SpreadExports (pendingBindings envir
   Nothing -> pure environment
   Just work -> do
     result <- specializeWork environment work
-    pure (case result of
-      CompleteInspection values -> envInsert SpreadExports values environment
+    pure (case withoutCallWorlds result of
+      CompleteInspection _ -> envInsert SpreadExports (reifiedKnownValues result) environment
       _ -> envPending SpreadExports (inspectionWork result) environment)
 
 -- A module member can have explicit and spread contributions. The latter stay
@@ -1309,6 +1559,8 @@ moduleMemberWork keys captured argument = alternativeWork
 -- Only successful previews are transformed; incomplete membership remains in
 -- its saved checkpoint. No proof witness replaces a result or pending work.
 mapKnownInspection :: Monad m => (Value -> Evaluation m [Value]) -> Inspection -> Evaluation m Inspection
+mapKnownInspection transform wrapped@(CallInspection _ _) =
+  mapCallInspection (mapKnownInspection transform) wrapped
 mapKnownInspection transform result = do
   values <- fmap List.nub (concatMapM transform (knownValues result))
   pure (case result of
@@ -1316,15 +1568,23 @@ mapKnownInspection transform result = do
     StoppedInspection saved -> StoppedInspection saved
     MixedInspection _ saved -> if null values then StoppedInspection saved else MixedInspection values saved)
 
+reifiedKnownValues :: Inspection -> [Value]
+reifiedKnownValues result = case result of
+  CallInspection worlds target -> List.nub
+    [scopeResult scope value | world <- worlds, scope <- contextsPure world,
+      value <- reifiedKnownValues target]
+  _ -> knownValues result
+
 storeInspection :: Key -> Inspection -> Environment -> Environment
-storeInspection key result environment = case result of
-  CompleteInspection values -> envInsert key values environment
+storeInspection key result environment = case withoutCallWorlds result of
+  CompleteInspection _ -> envInsert key (reifiedKnownValues result) environment
   _ -> envPending key (inspectionWork result) environment
 
 refineResult :: Monad m => Environment -> String -> Value -> Evaluation m [Value]
 refineResult environment key value = map result <$> refineExport environment (Row (StringValue key) value)
   where
     result (Row _ output) = output
+    result (ContextualValue contexts output) = ContextualValue contexts (result output)
     result (Solved assignments output) = Solved assignments (result output)
     result (Restricted conditions output) = Restricted conditions (result output)
     result output = output
@@ -1381,8 +1641,8 @@ refreshNamed keys initial = foldM refresh initial
       Nothing -> pure environment
       Just work -> do
         result <- specializeWork environment work
-        pure (case result of
-          CompleteInspection values -> envInsert (Source [name]) values environment
+        pure (case withoutCallWorlds result of
+          CompleteInspection _ -> envInsert (Source [name]) (reifiedKnownValues result) environment
           _ -> envPending (Source [name]) (inspectionWork result) environment)
 
 declarationKeys :: [Syntax.Declaration] -> [String]
@@ -1412,6 +1672,7 @@ withoutOccurrence (BindingOccurrence _ _ work) = withoutOccurrence work
 withoutOccurrence work = work
 
 importInspection :: Monad m => Inspection -> Evaluation m Inspection
+importInspection wrapped@(CallInspection _ _) = reifyInspection wrapped >>= importInspection
 importInspection result = case result of
   CompleteInspection values -> CompleteInspection <$> mapM importClosed values
   StoppedInspection (SavedLookup work scope) -> do
@@ -1450,6 +1711,7 @@ allEnvironmentIds environment = concatMap keyIds (map fst (envToList environment
 allValueIds :: Value -> [Int]
 allValueIds value = logicalIds value ++ case value of
   Rule _ _ captured -> allEnvironmentIds captured
+  ContextualValue contexts result -> allValueIds result ++ concatMap allWorkIds contexts
   Solved bindings result -> allValueIds result ++ concatMap (allValueIds . snd) bindings
   Restricted conditions result -> allValueIds result ++ concat [allValueIds a ++ allValueIds b | (a,b) <- conditions]
   Row key result -> allValueIds key ++ allValueIds result
@@ -1489,6 +1751,7 @@ renameEnvironment renaming environment = Environment
 renameValue :: Map.Map Int Int -> Value -> Value
 renameValue renaming value = case value of
   Logical old -> Logical (identifier old)
+  ContextualValue contexts result -> ContextualValue (map (renameWork renaming) contexts) (recur result)
   Solved bindings result -> Solved [(identifier old,recur target) | (old,target) <- bindings] (recur result)
   Restricted conditions result -> Restricted [(recur a,recur b) | (a,b) <- conditions] (recur result)
   Row key result -> Row (recur key) (recur result)
@@ -1538,10 +1801,11 @@ inspectSharing environment bindings body = case body of
         result <- withSourceFrame
           (\hole -> Shared (bindings ++ [(identifier,hole)]) rest environment)
           (Deferred computation environment) (inspectTail environment computation)
-        let next = case result of
-              CompleteInspection values -> envInsert (Generated identifier) values environment
+        let next = case withoutCallWorlds result of
+              CompleteInspection _ -> envInsert (Generated identifier) (reifiedKnownValues result) environment
               _ -> environment
         inspectSharing next (bindings ++ [(identifier,inspectionWork result)]) rest
+          >>= withCallWorlds (callWorlds result)
   _ -> do
     let snapshot = Shared bindings body environment
     impossible <- withSourceFrame (const snapshot) snapshot (sharedConjunctionAbsent environment body)
@@ -1608,28 +1872,50 @@ definitelyAbsent environment expression = definition expression == Just False
 
 inspectApply :: Monad m => Value -> Value -> Evaluation m Inspection
 inspectApply function argument = do
-  tick
+  tickFor Profile.Lookup
   scopes <- admit emptyEnvironment function >>= concatMapM (`admit` argument)
   let application = Application (Evaluated function) (Evaluated argument)
   inspectSourceAlternatives
     [(scopedWork scope application, withSourceFrame (Scoped scope) application
-      (inspectBare (resolve scope (bare function)) (resolve scope (bare argument))
-        >>= attachInspection scope)) | scope <- scopes]
+      (do
+        -- Keep operand constraints in the enclosing immutable scope. Embedding
+        -- those wrappers again inside their own new use grows contexts on every
+        -- refresh even though no information changed.
+        safe <- admit emptyEnvironment (ContextualValue [Application
+          (Evaluated (bare function)) (Evaluated (bare argument))] (Cloud []))
+        result <- inspectBare scope (matchingView scope function) (bare argument)
+          >>= attachInspection scope
+        demanded <- if null (knownValues result) then pure result else
+          withCallWorlds [matchingRequirement (case bare function of
+            Logical identifier -> [identifier]; _ -> []) scope] result
+        withCallWorlds [scopeResult world (Cloud []) | world <- safe] demanded)) | scope <- scopes]
   where
-    inspectBare target actual = case target of
+    inspectBare caller target actual = case target of
+      ContextualValue {} -> inspectConditional caller target actual
+      Solved {} -> inspectConditional caller target actual
+      Restricted {} -> inspectConditional caller target actual
       Logical identifier -> do
         recordDiagnostic (Application (Evaluated target) (Evaluated actual)) ((stopDiagnostic UnresolvedApplication "callee is an unresolved logical variable")
           { diagnosticVariables = [identifier]
           , diagnosticObligations = ["refine the callee to a callable relation"] })
         pure (StoppedInspection (SavedLookup (Application (Evaluated target) (Evaluated actual)) emptyEnvironment))
-      Sealed interface -> inspectApply interface actual
+      Sealed interface -> inspectBare caller interface actual
       Cloud [] -> do
         recordProof AbsentLookup "the empty relation has no matching association"
         pure (CompleteInspection [])
       Cloud members -> do
         distinct <- literalUnique members
         inspectSourceAlternatives
-          [(Application (Evaluated member) (Evaluated actual), inspectApply member actual) | member <- distinct]
+          [(Application (Evaluated member) (Evaluated actual),
+            if noncallableOperand member
+              then pure (CompleteInspection [])
+              else inspectBare caller member actual) | member <- distinct]
+      Row key output -> do
+        attempts <- unifyMatch (MatchAttempt caller [Cloud []] True) key actual
+        result <- inspectSourceAlternatives
+          [(Evaluated (scopeResult scope output),
+            pure (CompleteInspection [scopeResult scope output])) | scope <- matchedScopes attempts]
+        withCallWorlds (matchedRequirements attempts) result
       Rule input output captured -> do
         let lexical = activateRule input captured
             localInverse = unsupportedLocalInverse lexical input
@@ -1642,7 +1928,8 @@ inspectApply function argument = do
                 { diagnosticVariables = logicalIds actual
                 , diagnosticObligations = ["match symbolic association structure"] }
           pure (Left (InspectionFailure UnsupportedEvaluation message [diagnostic] False))
-          else attemptUnsupported (match lexical input actual)
+          else attemptUnsupported (admitSaved lexical (contextEnvironment caller)
+            >>= concatMapM (\scope -> matchAttempts (MatchAttempt scope [Cloud []] True) input actual))
         case attempted of
           Left failure -> do
             case failureDiagnostics failure of
@@ -1655,10 +1942,11 @@ inspectApply function argument = do
             if allocatingPattern then raiseFailure failure
               else pure (StoppedInspection (SavedLookup
                 (Application (Evaluated target) (Evaluated actual)) emptyEnvironment))
-          Right scopes -> do
+          Right attempts -> do
+            let scopes = matchedScopes attempts
             if null scopes then recordProof ProvedMismatch "the association input does not match the supplied argument" else pure ()
             allocating <- if length scopes > 1 then mayAllocate lexical output else pure False
-            if allocating then do
+            result <- if allocating then do
               let readsParameters = referencesParameters (localNames input) output
               if readsParameters then rejectStop AllocationDependency "allocation under distinct parameter matches requires structural occurrence sharing"
                 else inspectTail (envInsert Required [scopeResult scope (Cloud []) | scope <- scopes] lexical) output
@@ -1671,13 +1959,24 @@ inspectApply function argument = do
                 (inspectTail scope output
                   >>= mapKnownInspection (\value -> (:[]) <$> materialize value)
                   >>= attachInspection scope)) | scope <- scopes]
-      _ -> CompleteInspection <$> applyBare target actual
+            withCallWorlds (matchedRequirements attempts) result
+      _ -> CompleteInspection <$> applyBare target (resolve caller actual)
+    inspectConditional caller target actual = do
+      scopes <- admit caller target
+      inspectSourceAlternatives
+        [(Application (Evaluated target) (Evaluated actual),
+          inspectBare scope (matchingView scope target) actual >>= attachInspection scope)
+        | scope <- scopes]
 
 -- | Build the remaining application around a pending operand. Obtaining no
 -- values at either position proves absence; a pending operand supplies no value
 -- that could be passed to an ignoring function. Multiple alternative worlds need
 -- a separate outcome-combination representation and remain an honest refusal.
 inspectApplication :: Monad m => Inspection -> Inspection -> Evaluation m Inspection
+inspectApplication wrapped@(CallInspection _ _) arguments =
+  mapCallInspection (\functions -> inspectApplication functions arguments) wrapped
+inspectApplication functions wrapped@(CallInspection _ _) =
+  mapCallInspection (inspectApplication functions) wrapped
 inspectApplication (CompleteInspection []) _ = pure (CompleteInspection [])
 inspectApplication _ (CompleteInspection []) = pure (CompleteInspection [])
 inspectApplication (CompleteInspection functions) (CompleteInspection arguments) = do
@@ -1714,7 +2013,7 @@ structuralRelation _ = False
 -- output. This is relation lookup, not completion of the containing cloud.
 demandRelation :: Monad m => Environment -> Work -> Value -> Evaluation m Inspection
 demandRelation scope work argument = withSourceFrame (const lookupWork) lookupWork $ do
-  tick
+  tickFor Profile.Lookup
   case work of
     BindingOccurrence _ _ target -> demandRelation scope target argument
     ModuleExports boundary name keys captured -> do
@@ -1733,7 +2032,7 @@ demandRelation scope work argument = withSourceFrame (const lookupWork) lookupWo
               members <- concatMapM (refineExport current . Row (StringValue key)) (knownValues raw)
               previews <- mapM (\member -> inspectApply
                 (scopeResult current member) (scopeResult current argument)) members
-              let pending = case raw of
+              let pending = case withoutCallWorlds raw of
                     CompleteInspection _ -> []
                     _ -> [StoppedInspection (SavedLookup
                       (Application (ConstructRow (Evaluated (StringValue key))
@@ -1753,7 +2052,7 @@ demandRelation scope work argument = withSourceFrame (const lookupWork) lookupWo
       -- Retain the specialized raw member checkpoints, including already
       -- allocated leaves. Resumption re-enters this export boundary rather than
       -- bypassing its joint-context normalization or replaying original source.
-      pure (case combined of
+      pure (case withoutCallWorlds combined of
         CompleteInspection _ -> combined
         _ | structuralRelation (inspectionWork combined), Just result <- scoped -> result
         _ -> let saved = SavedLookup (Application
@@ -1764,11 +2063,11 @@ demandRelation scope work argument = withSourceFrame (const lookupWork) lookupWo
       >>= mapM (\member -> demandRelation scope member argument) >>= combineInspection
     ConstructRow key result -> do
       keys <- resumeWork scope key
-      case keys of
+      mapCallInspection (\outcome -> case outcome of
         CompleteInspection values -> do
           matches <- concatMapM (\value -> unify scope value argument) values
           mapM (\next -> resumeWork next result >>= attachInspection next) matches >>= combineInspection
-        _ -> pure (StoppedInspection (SavedLookup (Application work (Evaluated argument)) scope))
+        _ -> pure (StoppedInspection (SavedLookup (Application work (Evaluated argument)) scope))) keys
     Scoped saved target -> do
       scopes <- admitSaved scope saved
       mapM (\next -> demandRelation next target argument) scopes >>= combineInspection
@@ -1781,6 +2080,8 @@ demandRelation scope work argument = withSourceFrame (const lookupWork) lookupWo
 
 inspectionWork :: Inspection -> Work
 inspectionWork result = case result of
+  CallInspection worlds target -> alternativeWork
+    [scopedWork scope (inspectionWork target) | world <- worlds, scope <- contextsPure world]
   CompleteInspection [value] -> Evaluated value
   CompleteInspection values -> alternativeWork (map Evaluated values)
   StoppedInspection (SavedLookup work scope) -> scopedWork scope work
@@ -1802,6 +2103,7 @@ alternativeMembers target = [target]
 
 inspectionBranches :: Monad m => Inspection -> Evaluation m [Inspection]
 inspectionBranches result = case result of
+  CallInspection worlds target -> inspectionBranches target >>= mapM (withCallWorlds worlds)
   CompleteInspection values -> pure [CompleteInspection [value] | value <- values]
   StoppedInspection (SavedLookup work scope) -> split work >>= mapM (attachInspection scope)
   MixedInspection _ (SavedLookup work scope) -> split work >>= mapM (attachInspection scope)
@@ -1812,17 +2114,20 @@ inspectionBranches result = case result of
     split work = pure [StoppedInspection (SavedLookup work emptyEnvironment)]
 
 knownValues :: Inspection -> [Value]
+knownValues (CallInspection _ result) = knownValues result
 knownValues (CompleteInspection values) = values
 knownValues (MixedInspection values _) = values
 knownValues (StoppedInspection _) = []
 
 inspectRow :: Monad m => Inspection -> Inspection -> Evaluation m Inspection
+inspectRow wrapped@(CallInspection _ _) values = mapCallInspection (\keys -> inspectRow keys values) wrapped
+inspectRow keys wrapped@(CallInspection _ _) = mapCallInspection (inspectRow keys) wrapped
 inspectRow (CompleteInspection []) _ = pure (CompleteInspection [])
 inspectRow _ (CompleteInspection []) = pure (CompleteInspection [])
 inspectRow (CompleteInspection keys) (CompleteInspection values) = do
   rows <- concatMapM (\(key,value) -> do
     scopes <- admit emptyEnvironment key >>= concatMapM (`admit` value)
-    pure [scopeResult scope (Row (resolve scope (bare key)) (resolve scope (bare value)))
+    pure [scopeResult scope (Row (bare key) (bare value))
       | scope <- scopes]) [(key,value) | key <- keys, value <- values]
   pure (CompleteInspection (List.nub rows))
 inspectRow keys values = do
@@ -1845,10 +2150,12 @@ constructCloud works = do
       let frame hole = ConstructCloud (map inspectionWork completed ++ [hole] ++ remaining)
       result <- withSourceFrame frame member (resumeWork emptyEnvironment member)
       collect (completed ++ [result]) remaining
+    complete (CallInspection _ target) = complete target
     complete (CompleteInspection _) = True
     complete _ = False
 
 inspectPrecipitation :: Monad m => Inspection -> Evaluation m Inspection
+inspectPrecipitation wrapped@(CallInspection _ _) = mapCallInspection inspectPrecipitation wrapped
 inspectPrecipitation (CompleteInspection values) =
   CompleteInspection . List.nub <$> concatMapM (precipitate emptyEnvironment) values
 inspectPrecipitation result = case inspectionWork result of
@@ -1871,9 +2178,24 @@ inspectPrecipitation result = case inspectionWork result of
       _ -> pure []
 
 inspectComplement :: Monad m => Environment -> Inspection -> Evaluation m Inspection
-inspectComplement scope (CompleteInspection values) = do
-  scopes <- negateResults scope values
-  pure (CompleteInspection [scopeResult branch (Cloud []) | branch <- scopes])
+inspectComplement scope (CallInspection _ target) = inspectComplement scope target
+inspectComplement scope result@(CompleteInspection values) = do
+  -- The caller's directed requirements are assumptions of negation. Use only
+  -- a neutral dependency carrier to obtain their worlds: admitting an answer
+  -- here would incorrectly promote that answer's local guard to an assumption.
+  let identifiers = List.nub (concatMap logicalIds values)
+      carrier = Cloud (map Logical identifiers)
+  ambient <- refineContexts (contextEnvironment scope) (refinementEntries scope) carrier
+  bases <- concatMapM (\world -> concatMapM (admitSaved scope) (contextsPure world)) ambient
+  attempted <- attemptUnsupported (concatMapM (`negateResults` values) bases)
+  case attempted of
+    Right scopes -> do
+      let answers = [scopeResult branch (Cloud []) | branch <- scopes]
+      pure (if null answers then CompleteInspection [] else setCallWorlds answers (CompleteInspection answers))
+    Left failure -> do
+      let work = Complement (inspectionWork result)
+      mapM_ (recordDiagnostic work) (failureDiagnostics failure)
+      pure (StoppedInspection (SavedLookup work scope))
 inspectComplement scope result = do
   covered <- knownExistence scope result
   pure (if covered then CompleteInspection []
@@ -1883,6 +2205,8 @@ inspectComplement scope result = do
 -- whole guarded checkpoint as well: uncovered worlds may still produce answers.
 -- Frozen allocation occurrences are shared between previews and that checkpoint.
 inspectPendingGuard :: Monad m => Environment -> Work -> Inspection -> Evaluation m Inspection
+inspectPendingGuard scope target wrapped@(CallInspection _ _) =
+  mapCallInspection (inspectPendingGuard scope target) wrapped
 inspectPendingGuard scope target admitted = do
   let snapshot = scopedWork scope (Guarded target (inspectionWork admitted))
   covered <- withSourceFrame (const snapshot) snapshot (knownExistence scope admitted)
@@ -1932,6 +2256,7 @@ unsupportedLocalInverse environment expression = case expression of
       Rule _ output _ -> containsLocalDeclarations output
       Cloud members -> any localOutput members
       Sealed interface -> localOutput interface
+      ContextualValue _ target -> localOutput target
       Solved _ target -> localOutput target
       Restricted _ target -> localOutput target
       _ -> False
@@ -1942,13 +2267,14 @@ unsupportedLocalInverse environment expression = case expression of
 -- step descends finite syntax/value/capture data and consumes reduction fuel.
 matchingMayAllocate :: Monad m => Environment -> Core.Expression -> Evaluation m Bool
 matchingMayAllocate environment expression = do
-  tick
+  tickFor Profile.Matching
   let children nodes = or <$> mapM (matchingMayAllocate environment) nodes
       value candidate = case candidate of
         Rule input output captured -> (||) <$> matchingMayAllocate captured input
           <*> matchingMayAllocate captured output
         Cloud members -> or <$> mapM value members
         Row key output -> (||) <$> value key <*> value output
+        ContextualValue _ _ -> pure True
         Solved assignments output -> (||) <$> (or <$> mapM (value . snd) assignments) <*> value output
         Restricted exclusions output -> (||) <$> (or <$> mapM (\(a,b) -> (||) <$> value a <*> value b) exclusions) <*> value output
         Sealed output -> value output
@@ -1994,6 +2320,7 @@ knownExistence :: Monad m => Environment -> Inspection -> Evaluation m Bool
 knownExistence scope result = do
   covered <- proofCoverage scope (knownValues result)
   if covered then pure True else case result of
+    CallInspection _ target -> knownExistence scope target
     CompleteInspection _ -> pure False
     StoppedInspection (SavedLookup work saved) -> savedExistence scope (Scoped saved work)
     MixedInspection _ (SavedLookup work saved) -> savedExistence scope (Scoped saved work)
@@ -2005,8 +2332,9 @@ proofCoverage :: Monad m => Environment -> [Value] -> Evaluation m Bool
 proofCoverage _ answers | any (not . contextual) answers = pure True
 proofCoverage scope answers
   | proofContextSupported scope
-      && all (all proofContextSupported . contextsPure) answers =
-      null <$> negateResults scope answers
+      && all (all proofContextSupported . contextsPure) answers = do
+      attempted <- attemptUnsupported (negateResults scope answers)
+      pure (case attempted of Right branches -> null branches; Left _ -> False)
   | otherwise = pure False
 
 proofContextSupported :: Environment -> Bool
@@ -2087,12 +2415,12 @@ continueApplication position (SavedLookup work saved) value = do
         assemble pending operand = case position of
           FunctionPosition -> Application pending (Evaluated operand)
           ArgumentPosition -> Application (Evaluated operand) pending
-    case refreshed of
+    mapCallInspection (\outcome -> case outcome of
       StoppedInspection (SavedLookup pending next) -> pure (StoppedInspection
         (SavedLookup (assemble pending (resolve next actual)) next))
       result -> case position of
         FunctionPosition -> inspectApplication result (CompleteInspection [scopeResult scope actual])
-        ArgumentPosition -> inspectApplication (CompleteInspection [scopeResult scope actual]) result) scopes
+        ArgumentPosition -> inspectApplication (CompleteInspection [scopeResult scope actual]) result) refreshed) scopes
     >>= combineInspection
 
 -- A later operand can refine a previously unknown callee. Resume only if the
@@ -2139,24 +2467,25 @@ resumeWork scope work = withSourceLeaf (scopedWork scope work) $ do
     Guarded target condition -> do
       admitted <- withSourceFrame (Guarded (scopedWork scope target))
         (scopedWork scope condition) (resumeWork scope condition)
-      withSourceLeaf (Guarded (scopedWork scope target) (inspectionWork admitted)) $ case admitted of
-        CompleteInspection values -> do
-          scopes <- concatMapM (admit scope) values
-          inspectSourceAlternatives
-            [(scopedWork next target, resumeWork next target >>= attachInspection next) | next <- scopes]
-        _ -> do
-          inspectPendingGuard scope target admitted
+      withSourceLeaf (Guarded (scopedWork scope target) (inspectionWork admitted)) $
+        mapCallInspection (\outcome -> case outcome of
+          CompleteInspection values -> do
+            scopes <- concatMapM (admit scope) values
+            inspectSourceAlternatives
+              [(scopedWork next target, resumeWork next target >>= attachInspection next) | next <- scopes]
+          _ -> inspectPendingGuard scope target outcome) admitted
     Scoped saved target -> do
       scopes <- admitSaved scope saved
       inspectSourceAlternatives [(scopedWork next target, resumeWork next target) | next <- scopes]
     Shared bindings body captured -> do
       results <- collectBindings [] bindings
-      let environment = foldl (\current (identifier,result) -> case result of
-            CompleteInspection values -> envInsert (Generated identifier) values current
+      let environment = foldl (\current (identifier,result) -> case withoutCallWorlds result of
+            CompleteInspection _ -> envInsert (Generated identifier) (reifiedKnownValues result) current
             _ -> current) (resolveEnvironment scope captured) results
-      if all (\(_,result) -> case result of CompleteInspection _ -> True; _ -> False) results then
+      result <- if all (\(_,outcome) -> case withoutCallWorlds outcome of CompleteInspection _ -> True; _ -> False) results then
         inspectTail environment body
-      else inspectSharing environment [(identifier,inspectionWork result) | (identifier,result) <- results] body
+        else inspectSharing environment [(identifier,inspectionWork outcome) | (identifier,outcome) <- results] body
+      foldM (\outcome (_,prior) -> withCallWorlds (callWorlds prior) outcome) result results
       where
         collectBindings completed [] = pure completed
         collectBindings completed ((identifier,computation):remaining) = do
@@ -2178,6 +2507,8 @@ occurrenceSupport work = case work of
   _ -> concatMap logicalIds (workValues work)
 
 retainOccurrence :: Monad m => Int -> [Int] -> Inspection -> Evaluation m Inspection
+retainOccurrence origin support wrapped@(CallInspection _ _) =
+  mapCallInspection (retainOccurrence origin support) wrapped
 retainOccurrence origin support result = pure (case result of
   CompleteInspection _ -> result
   StoppedInspection _ -> StoppedInspection (SavedLookup (BindingOccurrence origin support (inspectionWork result)) emptyEnvironment)
@@ -2223,6 +2554,9 @@ workValues work = case work of
 
 attachInspection :: Monad m => Environment -> Inspection -> Evaluation m Inspection
 attachInspection scope result = case result of
+  CallInspection worlds target -> do
+    specialized <- filterM (fmap (not . null) . admit scope) worlds
+    attachInspection scope target >>= withCallWorlds specialized
   CompleteInspection values -> CompleteInspection <$> concatMapM (attach scope) values
   StoppedInspection (SavedLookup work saved) -> do
     scopes <- admitSaved scope saved
@@ -2232,19 +2566,26 @@ attachInspection scope result = case result of
     mapM (\next -> resumeWork next work) scopes >>= combineInspection
 
 combineInspection :: Monad m => [Inspection] -> Evaluation m Inspection
-combineInspection results = do
-  values <- literalUnique (concatMap knownValues results)
-  case [saved | StoppedInspection saved <- results] of
-    [] | all complete results -> pure (CompleteInspection values)
-    [saved] | null values, length results == 1 -> pure (StoppedInspection saved)
-    _ -> do
-      works <- literalUniqueWorks (concatMap (alternativeMembers . inspectionWork) results)
-      let saved = SavedLookup (alternativeWork works) emptyEnvironment
-      pure (if null values then StoppedInspection saved else MixedInspection values saved)
+combineInspection inputs = do
+  result <- combineOutcomes (map withoutCallWorlds inputs)
+  let contributing = filter (\input -> case withoutCallWorlds input of
+        CompleteInspection [] -> False
+        _ -> True) inputs
+      required = if null contributing then inputs else contributing
+  pure (setCallWorlds (if null required then [Cloud []] else concatMap callWorlds required) result)
   where
-    complete (CompleteInspection _) = True
-    complete _ = False
-
+  combineOutcomes results = do
+    values <- literalUnique (concatMap knownValues results)
+    case [saved | StoppedInspection saved <- results] of
+      [] | all complete results -> pure (CompleteInspection values)
+      [saved] | null values, length results == 1 -> pure (StoppedInspection saved)
+      _ -> do
+        works <- literalUniqueWorks (concatMap (alternativeMembers . inspectionWork) results)
+        let saved = SavedLookup (alternativeWork works) emptyEnvironment
+        pure (if null values then StoppedInspection saved else MixedInspection values saved)
+    where
+      complete (CompleteInspection _) = True
+      complete _ = False
 
 -- Module binders are public keys, so hygiene must rename enclosing generated
 -- binders rather than alter those declarations. This finite traversal reserves
@@ -2268,6 +2609,7 @@ workBinderNames work = case work of
     valueNames value = case value of
       Rule input output captured -> expressionNames input ++ expressionNames output
         ++ concatMap valueNames (environmentValues (usedCapture input output captured))
+      ContextualValue contexts result -> valueNames result ++ concatMap workBinderNames contexts
       Solved _ result -> valueNames result
       Restricted _ result -> valueNames result
       Row key result -> valueNames key ++ valueNames result
@@ -2332,6 +2674,7 @@ prepareSourceSharing work = State.modify' (\state -> state
       identifier < 0 && saved == emptyEnvironment
     privateAllocation _ _ = False
     valueOccurrences value = case value of
+      ContextualValue contexts result -> valueOccurrences result ++ concatMap occurrences contexts
       Solved bindings result -> valueOccurrences result ++ concatMap (valueOccurrences . snd) bindings
       Restricted conditions result -> valueOccurrences result ++ concat [valueOccurrences a ++ valueOccurrences b | (a,b) <- conditions]
       Rule input output saved -> capturedOccurrences (usedCapture input output saved)
@@ -2369,8 +2712,53 @@ wrapSourceThunks body = do
     (Syntax.Associate (Syntax.Introduce name) result) definition) body definitions)
 
 reconstructLookupIn :: [([String], [Value])] -> SavedLookup -> Either String Syntax.Expression
-reconstructLookupIn bindings (SavedLookup work scope) = bounded $ do
+reconstructLookupIn bindings saved = bounded (reconstructLookupInAction bindings saved)
+
+reconstructLookupInProfiled :: [([String], [Value])] -> SavedLookup -> (Either String Syntax.Expression, Profile.Profile)
+reconstructLookupInProfiled bindings saved = boundedProfiled (reconstructLookupInAction bindings saved)
+
+-- | Source scopes are conjunctions. Once an enclosing source scope emits an
+-- application obligation, repeating that identical obligation in a descendant
+-- adds no information. This is relative entailment, not ownership inference:
+-- evaluation and independently demanded requirements remain untouched.
+-- Each branch receives its own immutable ancestor list. Captures and sharing
+-- boundaries are left intact because their source can execute outside that
+-- ancestry. Only outer value wrappers are simplified, never fields or captures.
+-- The traversal descends finite Work and consumes the common budget.
+reconstructionWork :: Monad m => [Work] -> Work -> Evaluation m Work
+reconstructionWork inherited work = do
+  tick
+  let recur = reconstructionWork inherited
+      value current = case current of
+        ContextualValue contexts result -> withApplicationContexts
+          (filter (`notElem` inherited) contexts) (value result)
+        Solved bindings result -> Solved bindings (value result)
+        Restricted conditions result -> Restricted conditions (value result)
+        _ -> current
+  case work of
+    Evaluated current -> pure (Evaluated (value current))
+    Scoped saved target -> do
+      let contexts = remainingApplicationContexts saved
+          retained = filter (`notElem` inherited) contexts
+          stripped = if null retained then envDelete ApplicationContexts saved
+            else envPending ApplicationContexts (ConstructCloud retained) saved
+      Scoped stripped <$> reconstructionWork (List.nub (inherited ++ contexts)) target
+    Application function argument -> Application <$> recur function <*> recur argument
+    Alternatives members -> Alternatives <$> mapM recur members
+    ConstructCloud members -> ConstructCloud <$> mapM recur members
+    ConstructRow key result -> ConstructRow <$> recur key <*> recur result
+    Precipitation target -> Precipitation <$> recur target
+    Complement target -> Complement <$> recur target
+    Guarded target condition -> do
+      result <- recur target
+      predicate <- recur condition
+      pure (case predicate of Evaluated (Cloud []) -> result; _ -> Guarded result predicate)
+    _ -> pure work
+
+reconstructLookupInAction :: Monad m => [([String], [Value])] -> SavedLookup -> Evaluation m Syntax.Expression
+reconstructLookupInAction bindings (SavedLookup originalWork scope) = do
   registerBindings bindings
+  work <- reconstructionWork (remainingApplicationContexts scope) originalWork
   State.modify' (\state -> state { reservedNames = Set.union (reservedNames state)
     (Set.fromList (workBinderNames work)) })
   -- This package is reconstruction machinery, not a conjunction of operands.
@@ -2382,23 +2770,26 @@ reconstructLookupIn bindings (SavedLookup work scope) = bounded $ do
           | (index,value) <- zip [0..] (workValues work)])
   names <- logicalScope packaged
   prepareSourceSharing work
-  body <- workSource names packaged >>= wrapSourceThunks
+  body <- workSource work names packaged >>= wrapSourceThunks
   pure (bindLogicalScope names body)
   where
-    workSource occupied value = case value of
+    workSource targetWork occupied value = case value of
+      ContextualValue contexts result -> do
+        body <- workSource targetWork occupied result
+        retainedContextSource occupied contexts body
       Solved equations result -> do
-        body <- workSource occupied result
+        body <- workSource targetWork occupied result
         tests <- mapM (\(identifier,target) -> equalitySource occupied (Logical identifier,target)) equations
         pure (Syntax.Guard body (Syntax.Not (Syntax.Select (Syntax.Choice (map Syntax.Not tests)))))
       Restricted conditions result -> do
-        body <- workSource occupied result
+        body <- workSource targetWork occupied result
         tests <- mapM (equalitySource occupied) conditions
         pure (Syntax.Guard body (Syntax.Not (Syntax.Select (Syntax.Choice tests))))
       Cloud members -> do
         let operands = [operand | Row _ operand <- members]
-            expected = [IntegerValue index | index <- [0..toInteger (length (workValues work)) - 1]]
+            expected = [IntegerValue index | index <- [0..toInteger (length (workValues targetWork)) - 1]]
         if rowKeys members /= Just expected then reject "invalid stopped computation operand representation" else do
-          (source,remaining) <- emit occupied work operands
+          (source,remaining) <- emit occupied targetWork operands
           if null remaining then pure source else reject "unused stopped computation operands"
       _ -> reject "invalid stopped computation context"
     emit occupied node operands = case (node,operands) of
@@ -2504,7 +2895,13 @@ reconstructLookupIn bindings (SavedLookup work scope) = bounded $ do
 -- | Reconstruction is relative to the extraction scope. Existing nominal names
 -- are references, never UUID literals or fresh allocation replay.
 reconstructValueIn :: [([String], [Value])] -> Value -> Either String Syntax.Expression
-reconstructValueIn bindings value = bounded $ do
+reconstructValueIn bindings value = bounded (reconstructValueInAction bindings value)
+
+reconstructValueInProfiled :: [([String], [Value])] -> Value -> (Either String Syntax.Expression, Profile.Profile)
+reconstructValueInProfiled bindings value = boundedProfiled (reconstructValueInAction bindings value)
+
+reconstructValueInAction :: Monad m => [([String], [Value])] -> Value -> Evaluation m Syntax.Expression
+reconstructValueInAction bindings value = do
   registerBindings bindings
   valueSource value
 
@@ -2533,14 +2930,16 @@ sourceIdentifier name = case Parser.parseExpression "source-identifier" name of
   _ -> False
 
 registerBindings :: Monad m => [([String], [Value])] -> Evaluation m ()
-registerBindings bindings = State.modify' (\state -> state { symbolNames = Map.fromList
-  (concat [concatMap (namedSymbols path) members | (path, members) <- bindings]),
+registerBindings bindings = State.modify' (\state -> state { symbolNames = if coreSelectionOnly state
+      then Map.fromList [(identifier,path) | (path,[Symbol identifier]) <- bindings]
+      else Map.fromList (concat [concatMap (namedSymbols path) members | (path, members) <- bindings]),
     reservedNames = Set.union (reservedNames state) (Set.fromList [root | (root:_,_) <- bindings]) })
   where
     namedSymbols path (Symbol identifier) = [(identifier, path)]
     namedSymbols path (Sealed interface) = namedSymbols path interface
     namedSymbols path (Cloud members) = concat
       [namedSymbols (path ++ [name]) member | Row (StringValue name) member <- members]
+    namedSymbols path (ContextualValue _ result) = namedSymbols path result
     namedSymbols path (Solved _ result) = namedSymbols path result
     namedSymbols path (Restricted _ result) = namedSymbols path result
     namedSymbols _ _ = []
@@ -2567,6 +2966,8 @@ inspectionBindings environment = [(name,values) | (Source name,values) <- envToL
       Row (StringValue key) result -> [(path ++ [key],[result])]
       Cloud members -> concatMap (spreadPaths path) members
       Sealed interface -> spreadPaths path interface
+      ContextualValue contexts interface -> [(name,map (ContextualValue contexts) values)
+        | (name,values) <- spreadPaths path interface]
       Solved assignments interface -> [(name,map (Solved assignments) values)
         | (name,values) <- spreadPaths path interface]
       Restricted conditions interface -> [(name,map (Restricted conditions) values)
@@ -2579,7 +2980,13 @@ inspectionBindings environment = [(name,values) | (Source name,values) <- envToL
 -- | Reconstruct alternative results inside one lexical allocation scope.
 -- This preserves correlations carried by variables shared between alternatives.
 reconstructValuesIn :: [([String], [Value])] -> [Value] -> Either String Syntax.Expression
-reconstructValuesIn bindings values = bounded $ do
+reconstructValuesIn bindings values = bounded (reconstructValuesInAction bindings values)
+
+reconstructValuesInProfiled :: [([String], [Value])] -> [Value] -> (Either String Syntax.Expression, Profile.Profile)
+reconstructValuesInProfiled bindings values = boundedProfiled (reconstructValuesInAction bindings values)
+
+reconstructValuesInAction :: Monad m => [([String], [Value])] -> [Value] -> Evaluation m Syntax.Expression
+reconstructValuesInAction bindings values = do
   registerBindings bindings
   names <- logicalScope (Cloud values)
   prepareSourceSharing (Evaluated (Cloud values))
@@ -2641,18 +3048,14 @@ bindDeclarationsFrom initial priorNames declarations = do
                 { bindingOrigins = Map.insert (Source [name]) origin (bindingOrigins environment) }
           State.put state { nextLogical = origin + 1 }
           let next = envInsert (Source [name]) combined originated
-              contexts = [scopeResult scope (Cloud []) | value <- values,
-                scope <- contextsPure value]
               inputs = expressionLogicalIds environment (Core.lower expression)
               dependencies = List.nub (if null inputs then concatMap logicalIds values else inputs)
-              required
-                | CompleteInspection _ <- result,
-                  not (null dependencies) && (null values || any contextual values) =
-                    retainRefinement dependencies contexts next
-                | otherwise = next
+              required = case result of
+                CallInspection worlds _ | not (null dependencies) -> retainRefinement dependencies worlds next
+                _ -> next
               support = List.nub (dependencies ++ occurrenceSupport (inspectionWork result)
                 ++ concatMap occurrenceSupport earlier)
-              stored = case result of
+              stored = case withoutCallWorlds result of
                 CompleteInspection _ | not (any pending earlier) -> required
                 _ -> envPending (Source [name]) (BindingOccurrence origin support
                   (alternativeWork (earlier ++ [inspectionWork result]))) required
@@ -2695,8 +3098,8 @@ bindDeclarationsFrom initial priorNames declarations = do
               originated = environment { bindingOrigins = Map.insert SpreadExports origin (bindingOrigins environment) }
           State.put state { nextLogical = origin + 1 }
           resumed <- resumeWork environment combined
-          let stored = case resumed of
-                CompleteInspection values -> envInsert SpreadExports (List.nub values) originated
+          let stored = case withoutCallWorlds resumed of
+                CompleteInspection _ -> envInsert SpreadExports (reifiedKnownValues resumed) originated
                 _ -> envPending SpreadExports (BindingOccurrence origin support (inspectionWork resumed)) originated
           pure (stored, names)
         Syntax.AnnotatedDeclaration _ target -> bind (environment, names) target
@@ -2778,6 +3181,7 @@ sharedConstruction environment lexical contexts expression = do
 -- quantified expression suspended, rather than packaging an existential witness.
 evaluateCollect :: Monad m => Environment -> Core.Expression -> [Core.Expression] -> Evaluation m [Value]
 evaluateCollect environment headExpression conditions = do
+  checkCollectionHead headExpression
   let whole = Core.Collect headExpression conditions
   -- Pending captures may hide allocation even when no successful value is
   -- visible yet. Reuse the matching traversal, which follows those captures
@@ -2787,8 +3191,6 @@ evaluateCollect environment headExpression conditions = do
   let captures = environmentValues (usedCapture (Core.Choice []) whole environment)
   if all (null . logicalIds . bare . resolve environment) captures then pure () else
     rejectStop UnsupportedNormalization "collection depends on unresolved outer parameters"
-  if null (expressionLocalNames headExpression) then pure () else
-    reject "collection head cannot introduce local parameters"
   (prepared, lexical) <- foldM prepare ([],environment) conditions
   worlds <- foldM require [lexical] prepared
   members <- concatMapM projectWorld worlds
@@ -2826,6 +3228,14 @@ evaluateCollect environment headExpression conditions = do
             then (:[]) <$> materialize projected
             else rejectStop UnsupportedNormalization "collection image is not proved finite") branches) values
 
+-- | Projection reads comprehension locals; only body clauses introduce them.
+-- Validate before reconstruction too, so malformed deferred source cannot escape
+-- as an internal missing-binder error. Nested callable binders remain local.
+checkCollectionHead :: Monad m => Core.Expression -> Evaluation m ()
+checkCollectionHead headExpression =
+  if null (expressionLocalNames headExpression) then pure () else
+    reject "collection head cannot introduce local parameters; introduce ?name in the body and reference name in the head"
+
 evaluateBare :: Monad m => Environment -> Core.Expression -> Evaluation m [Value]
 evaluateBare environment expression = do
   tick
@@ -2843,7 +3253,7 @@ evaluateBare environment expression = do
     Core.Name (root:members@(_:_)) | Map.member (Source [root]) (pendingBindings environment) ->
       inspectBinding environment (Source [root]) >>= inspectMembers environment members >>= strictInspection
     Core.Name name -> case envLookup (Source name) environment of
-      Just values -> concatMapM (refineStored environment . resolve environment) values
+      Just values -> concatMapM (refineStored environment) values
       Nothing | root:_:_ <- name, envMember (Source [root]) environment -> qualifiedName environment name
       Nothing -> maybe (qualifiedName environment name) (pure . pure) (builtinOperation name)
     Core.Let declarations body -> inspectTail environment (Core.Let declarations body) >>= strictInspection
@@ -2886,14 +3296,17 @@ evaluateBare environment expression = do
           results <- evaluate environment outputExpression >>= mapM materialize
           fmap concat $ sequence [do
             scopes <- admit environment key >>= concatMapM (`admit` result)
-            pure [scopeResult scope (Row (resolve scope (bare key)) (resolve scope (bare result))) | scope <- scopes]
+            pure [scopeResult scope (Row (bare key) (bare result)) | scope <- scopes]
             | key <- keys, result <- results]
     Core.Apply function argument -> do
       functions <- evaluate environment function >>= literalUnique
       arguments <- evaluate environment argument >>= literalUnique
       checkCallAllocation environment function arguments
       fmap (List.nub . concat) $ sequence [apply f a | f <- functions, a <- arguments]
-    _ -> reject "unresolved expression: the I/O prototype is not the general family evaluator"
+    Core.Introduce name -> reject ("parameter introduction ?" ++ name
+      ++ " cannot be evaluated as a value; use " ++ name
+      ++ " to reference an existing parameter, or free to create a fresh logical variable")
+    Core.Unsupported _ -> reject "expression form is not supported by the current evaluator"
 
 -- | Existing bootstrap names denote ordinary inert operation values. Shared
 -- lookup lets literal comparison recognize the same value through a direct
@@ -2910,6 +3323,7 @@ builtinOperation name = case name of
     operations = ["done", "readLine", "readText", "readFile", "write", "writeLine", "writeError", "writeFile", "appendFile", "transaction", "fail"]
 
 strictInspection :: Monad m => Inspection -> Evaluation m [Value]
+strictInspection wrapped@(CallInspection _ _) = reifyInspection wrapped >>= strictInspection
 strictInspection (CompleteInspection values) = pure values
 strictInspection _ = reject "strict value-only API cannot execute pending work"
 
@@ -2959,7 +3373,11 @@ applyBare function argument =
       scopes <- unify emptyEnvironment key argument
       if null scopes then recordProof ProvedMismatch "the association input does not match the supplied argument" else pure ()
       pure [scopeResult scope (resolve scope result) | scope <- scopes]
-    Operation operation arguments -> construct operation (arguments ++ [argument])
+    Operation operation arguments -> do
+      coreOnly <- coreSelectionOnly <$> State.get
+      if coreOnly then rejectStop UnsupportedNormalization
+        ("Core reduction leaves specialist operation " ++ operation ++ " opaque.")
+        else construct operation (arguments ++ [argument])
     Rule inputPattern outputExpression environment -> do
       let lexical = activateRule inputPattern environment
       scopes <- match lexical inputPattern argument
@@ -3080,12 +3498,18 @@ character _ = reject "expected a single-character text value"
 -- These names are source binders, whereas reserved roots denote existing values.
 logicalScope :: Monad m => Value -> Evaluation m [String]
 logicalScope value = do
-  reserved <- reservedNames <$> State.get
+  state <- State.get
+  let reserved = reservedNames state
+  if any (\identifier -> Set.member identifier (externalLogicalIdentifiers state)
+        && Map.notMember identifier (externalLogicalReferences state)) (logicalIds value)
+    then reject "Core reconstruction cannot name a captured logical variable in the selected source scope."
+    else pure ()
   let reservedAll = Set.union reserved (Set.fromList (workBinderNames (Evaluated value)))
-      ids = List.nub (logicalIds value)
-      candidates = ["free" ++ show n | n <- [(0::Int)..]]
+      allIds = List.nub (logicalIds value)
+      ids = filter (`Map.notMember` externalLogicalReferences state) allIds
+      candidates = [(if coreSelectionOnly state then "goal_" else "free") ++ show n | n <- [(0::Int)..]]
       names = take (length ids) (filter (`Set.notMember` reservedAll) candidates)
-  State.modify' (\state -> state { logicalNames = Map.fromList (zip ids names) })
+  State.modify' (\current -> current { logicalNames = Map.fromList (zip ids names) })
   pure names
 
 bindLogicalScope :: [String] -> Syntax.Expression -> Syntax.Expression
@@ -3108,6 +3532,9 @@ sourceIn :: Monad m => [String] -> Value -> Evaluation m Syntax.Expression
 sourceIn occupied value = do
   tick
   case value of
+    ContextualValue contexts result -> do
+      body <- sourceIn occupied result
+      retainedContextSource occupied contexts body
     Solved bindings result -> do
       body <- sourceIn occupied result
       tests <- mapM (\(identifier, target) -> do
@@ -3116,8 +3543,11 @@ sourceIn occupied value = do
         pure (Syntax.Apply (Syntax.Associate left (Syntax.Choice [])) right)) bindings
       pure (Syntax.Guard body (Syntax.Not (Syntax.Select (Syntax.Choice (map Syntax.Not tests)))))
     Logical identifier -> do
-      names <- logicalNames <$> State.get
-      maybe (rejectWith ImplementationError "logical variable escaped reconstruction scope") (pure . Syntax.Name . pure) (Map.lookup identifier names)
+      state <- State.get
+      case Map.lookup identifier (externalLogicalReferences state) of
+        Just reference -> pure reference
+        Nothing -> maybe (rejectWith ImplementationError "logical variable escaped reconstruction scope")
+          (pure . Syntax.Name . pure) (Map.lookup identifier (logicalNames state))
     Restricted conditions result -> do
       body <- sourceIn occupied result
       tests <- mapM (\(a,b) -> do
@@ -3135,7 +3565,10 @@ sourceIn occupied value = do
     -- merging source strings which may conceal unsupported contextual worlds.
     Cloud members -> literalUnique members >>= fmap Syntax.Choice . mapM (sourceIn occupied)
     Row key result -> Syntax.Associate <$> sourceIn occupied key <*> sourceIn occupied result
-    Operation _ _ -> reject "use the source plan to reconstruct symbolic runtime operations"
+    Operation _ _ -> do
+      coreOnly <- coreSelectionOnly <$> State.get
+      reject (if coreOnly then "Core reduction leaves specialist descriptions opaque; retain the original expression."
+        else "use the source plan to reconstruct symbolic runtime operations")
     Sealed (Cloud members) -> Syntax.Module "Reconstructed" <$> mapM memberSource (groupMembers members)
     Sealed _ -> reject "invalid sealed interface"
     Rule input output captured -> do
@@ -3169,6 +3602,7 @@ sourceIn occupied value = do
         ++ [member | member <- members, memberName member == Nothing]
     memberName memberValue = case memberValue of
       Row (StringValue name) _ | sourceIdentifier name -> Just name
+      ContextualValue _ result -> memberName result
       Solved _ result -> memberName result
       Restricted _ result -> memberName result
       _ -> Nothing
@@ -3176,6 +3610,7 @@ sourceIn occupied value = do
       Just _ -> memberWrapped id memberValue
       Nothing -> Syntax.Spread . Syntax.Choice . pure <$> sourceIn occupied memberValue
     memberWrapped wrapper (Row (StringValue name) result) = Syntax.Bind name <$> sourceIn occupied (wrapper result)
+    memberWrapped wrapper (ContextualValue contexts result) = memberWrapped (wrapper . ContextualValue contexts) result
     memberWrapped wrapper (Solved bindings result) = memberWrapped (wrapper . Solved bindings) result
     memberWrapped wrapper (Restricted conditions result) = memberWrapped (wrapper . Restricted conditions) result
     memberWrapped wrapper memberValue = Syntax.Spread . Syntax.Choice . pure <$> sourceIn occupied (wrapper memberValue)
@@ -3209,6 +3644,7 @@ futureSource occupied captured renaming shared expression = do
       pure (Syntax.Name (renamed:rest))
     Core.New -> pure Syntax.New
     Core.Collect headExpression conditions -> do
+      checkCollectionHead headExpression
       reserved <- reservedNames <$> State.get
       let binders = List.nub (concatMap expressionLocalNames conditions)
           fresh = sourceNames (Set.toList reserved ++ Map.elems renaming ++ occupied) (length binders)
@@ -3326,6 +3762,23 @@ sourceWork occupied work = do
         target (zip names sources))
 
 
+-- Ordinary nonrecursive declarations retain pending work without demanding
+-- that it has an output. Shared logical binders are allocated by the caller.
+retainedContextSource :: Monad m => [String] -> [Work] -> Syntax.Expression
+  -> Evaluation m Syntax.Expression
+retainedContextSource occupied contexts body = do
+  sources <- mapM (sourceWork occupied) contexts
+  let operands = List.nub (concatMap (necessaryCallableOperands emptyEnvironment) contexts)
+  observed <- mapM (sourceIn occupied) operands
+  reserved <- reservedNames <$> State.get
+  let names = sourceNames (Set.toList reserved ++ occupied) (length sources + length observed)
+      (declarations,parameters) = splitAt (length sources) names
+      dependent = foldr (\(name,operand) target -> Syntax.Apply
+        (Syntax.Associate (Syntax.Introduce name) target) operand) body (zip parameters observed)
+  pure (Syntax.Let [Syntax.Bind name source | (name,source) <- zip declarations sources] dependent)
+
+
+
 registerSourceOccurrence :: Monad m => Environment -> String -> Evaluation m ()
 registerSourceOccurrence captured key = case Map.lookup (Source [key]) (bindingOrigins captured) of
   Nothing -> pure ()
@@ -3361,10 +3814,13 @@ coreSource occupied captured renaming shared patternContext expression = do
   tick
   let recur = coreSource occupied captured renaming shared patternContext
       capturedSource values = case values of
-        [value] -> sourceIn occupied value
+        [value] -> case callableContext captured value of
+          [] -> sourceIn occupied value
+          contexts -> sourceIn occupied (ContextualValue contexts value)
         _ -> Syntax.Select . Syntax.Choice <$> mapM (sourceIn occupied) values
   case expression of
-    Core.Name [name] | Just renamed <- Map.lookup name renaming -> pure (Syntax.Name [renamed])
+    Core.Name (root:rest) | Just renamed <- Map.lookup root renaming ->
+      pure (Syntax.Name (renamed:rest))
     Core.Name name | Just work <- Map.lookup (Source name) (pendingBindings captured) -> sourceWork occupied (resolveWork captured work)
     Core.Name (root:members@(_:_))
       | Map.member (Source [root]) (pendingBindings captured) ->
@@ -3372,7 +3828,16 @@ coreSource occupied captured renaming shared patternContext expression = do
             (resolveWork captured (bindingWork captured (Source [root]))) members)
     Core.Name name -> case envLookup (Source name) captured of
       Just values -> capturedSource values
-      Nothing -> qualifiedName captured name >>= capturedSource
+      Nothing -> case name of
+        root:_ | not (envMember (Source [root]) captured),
+          Just _ <- builtinOperation name -> do
+            -- Bootstrap operations are lexical references, not module fields.
+            -- Refuse if the extraction scope would redirect that reference.
+            reserved <- reservedNames <$> State.get
+            if root `elem` occupied || Set.member root reserved
+              then reject "builtin operation source reference is shadowed in the extraction scope"
+              else pure (Syntax.Name name)
+        _ -> qualifiedName captured name >>= capturedSource
     Core.Local identifier | Just work <- Map.lookup (Generated identifier) (pendingBindings captured) ->
       sourceWork occupied (resolveWork captured work)
     Core.Local identifier -> case Map.lookup identifier shared of
@@ -3387,6 +3852,7 @@ coreSource occupied captured renaming shared patternContext expression = do
     Core.New -> reject "cannot replay nominal allocation during reconstruction"
     Core.Free -> pure Syntax.Free
     Core.Collect headExpression conditions -> do
+      checkCollectionHead headExpression
       reserved <- reservedNames <$> State.get
       let binders = List.nub (concatMap expressionLocalNames conditions)
           fresh = sourceNames (Set.toList reserved ++ Map.elems renaming ++ occupied) (length binders)
@@ -3429,7 +3895,7 @@ invoke machine entry argument = do
 
 drive :: Monad m => Value -> Value -> Evaluation m [Value]
 drive machine request = do
-  tick
+  tickFor Profile.RequestExecution
   case request of
     Operation "Rec.return" [value] -> pure [value]
     Operation "Rec.call" [entry, argument] -> invoke machine entry argument
@@ -3444,47 +3910,118 @@ drive machine request = do
 -- candidate member; all finite correspondences are explored. Binders in row
 -- outputs extend the same scope as binders in keys. The recursion decreases the
 -- remaining pattern/member count; the shared budget also bounds permutations.
-match :: Monad m => Environment -> Core.Expression -> Value -> Evaluation m [Environment]
-match environment patternExpression value = do
-  tick
-  case value of
-    Solved {} -> admit environment value >>= concatMapM (\scope -> match scope patternExpression (resolve scope (bare value)))
-    Restricted {} -> admit environment value >>= concatMapM (\scope -> match scope patternExpression (resolve scope (bare value)))
-    _ -> matchBare environment patternExpression value
+-- A failed logical equation is still a demanded obligation. Keeping failed
+-- attempts distinct from structurally inapplicable correspondences prevents a
+-- later contradiction from resurrecting an earlier substitution. These finite
+-- branch records remain internal to matching; callers receive ordinary scoped
+-- requirement worlds and the successful environments separately.
+data MatchAttempt = MatchAttempt Environment [Value] Bool
 
-matchBare :: Monad m => Environment -> Core.Expression -> Value -> Evaluation m [Environment]
-matchBare environment patternExpression value =
-  case patternExpression of
+matchedScopes :: [MatchAttempt] -> [Environment]
+matchedScopes attempts = [scope | MatchAttempt scope _ True <- attempts]
+
+matchedRequirements :: [MatchAttempt] -> [Value]
+matchedRequirements [] = [Cloud []]
+matchedRequirements attempts = List.nub (concat
+  [worlds | MatchAttempt _ worlds complete <- attempts, not anyComplete || complete])
+  where anyComplete = any (\(MatchAttempt _ _ complete) -> complete) attempts
+
+match :: Monad m => Environment -> Core.Expression -> Value -> Evaluation m [Environment]
+match environment patternExpression value = matchedScopes <$>
+  matchAttempts (MatchAttempt environment [Cloud []] True) patternExpression value
+
+matchAttempts :: Monad m => MatchAttempt -> Core.Expression -> Value -> Evaluation m [MatchAttempt]
+matchAttempts attempt@(MatchAttempt _ _ False) _ _ = pure [attempt]
+matchAttempts attempt@(MatchAttempt environment worlds True) patternExpression value = do
+  tickFor Profile.Matching
+  if contextual value then do
+    scopes <- admit environment value
+    concatMapM (\scope -> matchAttempts (MatchAttempt scope worlds True) patternExpression (bare value)) scopes
+  else case patternExpression of
     Core.Introduce name
       | envMember (Source [name]) environment -> reject ("parameter would shadow an existing name: " ++ name)
-      | otherwise -> pure [envInsert (Source [name]) [value] environment]
+      | otherwise -> pure [MatchAttempt (envInsert (Source [name]) [value] environment) worlds True]
     Core.Apply function inputPattern -> do
       relations <- evaluate environment function
       candidates <- fmap (List.nub . concat) (mapM (`preimages` value) relations)
-      fmap concat (mapM (match environment inputPattern) candidates)
+      finishShape attempt value =<< concatMapM (matchAttempts attempt inputPattern) candidates
     Core.Share identifier computation body -> do
       values <- evaluate environment computation
-      match (envInsert (Generated identifier) values environment) body value
-    Core.Choice patterns -> case resolve environment value of
+      matchAttempts (MatchAttempt (envInsert (Generated identifier) values environment) worlds True) body value
+    Core.Choice patterns -> case matchingView environment value of
       Cloud members -> do
         expanded <- fmap concat (mapM (expandPattern environment) patterns)
-        matchMembers environment (List.nub expanded) (List.nub members)
-      _ -> pure []
-    Core.Associate key result -> case resolve environment value of
+        finishShape attempt value =<< matchMemberAttempts attempt (List.nub expanded) (List.nub members)
+      Logical _ -> rejectStop UnsupportedMatching "matching an unresolved cloud shape remains unresolved"
+      _ -> finishShape attempt value []
+    Core.Associate key result -> case matchingView environment value of
       Row actualKey actualResult -> do
-        scopes <- match environment key actualKey
-        fmap concat (mapM (\scope -> match scope result actualResult) scopes)
+        keys <- matchAttempts attempt key actualKey
+        finishShape attempt value =<< concatMapM (\next -> matchAttempts next result actualResult) keys
       Rule {} -> rejectStop UnsupportedMatching "matching symbolic association structure remains unresolved"
-      _ -> pure []
+      Logical _ -> rejectStop UnsupportedMatching "matching an unresolved association shape remains unresolved"
+      _ -> finishShape attempt value []
     Core.Guard target condition -> do
       (prepared,guardScope) <- preparePatternGuard environment condition
-      scopes <- match guardScope target value
-      fmap concat $ mapM (\scope -> do
+      targets <- matchAttempts (MatchAttempt guardScope worlds True) target value
+      concatMapM (\next@(MatchAttempt scope requirements complete) -> if not complete then pure [next] else do
         admitted <- evaluate scope prepared
-        fmap concat (mapM (admit scope) admitted)) scopes
+        let identifiers = logicalIds (bare value) ++ expressionLogicalIds scope prepared
+        if null admitted then pure (if null identifiers then [] else [MatchAttempt scope [] False])
+        else do
+          scopes <- concatMapM (admit scope) admitted
+          mapM (\branch -> addMatchRequirement (matchingGuardRequirement identifiers branch)
+            (MatchAttempt branch requirements True)) scopes) targets
     _ -> do
       expected <- evaluate environment patternExpression
-      fmap concat (mapM (unify environment value) expected)
+      concatMapM (unifyMatch attempt value) expected
+
+-- | Resolve only the outer reference needed for dispatch. Row members and
+-- captured references retain their identity for subsequent required matching.
+-- Logical substitutions are acyclic by the occurs check.
+matchingView :: Environment -> Value -> Value
+matchingView scope value = case bare value of
+  reference@(Logical identifier) -> case envLookup (LogicalBinding identifier) scope of
+    Just (target:_) -> matchingView scope target
+    _ -> reference
+  target -> target
+
+matchingRequirement :: [Int] -> Environment -> Value
+matchingRequirement identifiers scope =
+  let assignments = [(identifier,resolve scope (Logical identifier))
+        | identifier <- List.nub identifiers,
+          resolve scope (Logical identifier) /= Logical identifier]
+  in if null assignments then Cloud [] else Solved assignments (Cloud [])
+
+matchingGuardRequirement :: [Int] -> Environment -> Value
+matchingGuardRequirement identifiers scope = restrict
+  [(left,right) | (left,right) <- contextRestrictions scope,
+    any (`elem` identifiers) (logicalIds left ++ logicalIds right)]
+  (matchingRequirement identifiers scope)
+
+addMatchRequirement :: Monad m => Value -> MatchAttempt -> Evaluation m MatchAttempt
+addMatchRequirement requirement (MatchAttempt scope worlds complete) = do
+  joint <- withCallWorlds [requirement] (setCallWorlds worlds (CompleteInspection []))
+  pure (MatchAttempt scope (callWorlds joint) complete)
+
+-- Preserve the outer caller reference when a structural view was used. A
+-- fixed structural mismatch contributes no requirement; a mismatch of a caller
+-- logical variable refutes that variable's current world.
+finishShape :: Monad m => MatchAttempt -> Value -> [MatchAttempt] -> Evaluation m [MatchAttempt]
+finishShape (MatchAttempt scope _ _) value attempts = case bare value of
+  Logical identifier -> if null attempts then pure [MatchAttempt scope [] False]
+    else mapM (\attempt@(MatchAttempt next _ complete) -> if complete
+      then addMatchRequirement (matchingRequirement [identifier] next) attempt
+      else pure attempt) attempts
+  _ -> pure attempts
+
+unifyMatch :: Monad m => MatchAttempt -> Value -> Value -> Evaluation m [MatchAttempt]
+unifyMatch (MatchAttempt scope worlds _) left right = do
+  let identifiers = logicalIds (bare left) ++ logicalIds (bare right)
+  scopes <- unify scope left right
+  if null scopes then pure (if null identifiers then [] else [MatchAttempt scope [] False])
+  else mapM (\next -> addMatchRequirement (matchingRequirement identifiers next)
+    (MatchAttempt next worlds True)) scopes
 
 -- | Guard-local introductions denote fresh logical parameters of the current
 -- association, even though the guard is evaluated in expression position.
@@ -3531,16 +4068,26 @@ preparePatternGuard = visit
       pure (constructor first second,final)
 
 -- Finite relational inversion explores all stored associations. Symbolic rules
--- reverse their output pattern, then evaluate the now-determined input. Cases
--- whose inputs remain undetermined refuse; no arbitrary witness is selected.
+-- reverse their output pattern, then retain their complete symbolic input domain.
+-- Unsupported existential restrictions suspend; no arbitrary witness is selected.
 -- Every recursive preimage and match consumes the common finite budget.
 preimages :: Monad m => Value -> Value -> Evaluation m [Value]
 preimages relation result = do
   tick
+  scopes <- admit emptyEnvironment relation >>= concatMapM (`admit` result)
+  fmap (List.nub . concat) $ mapM (\scope -> do
+    candidates <- preimagesBare (resolve scope (bare relation)) (resolve scope (bare result))
+    concatMapM (attach scope) candidates) scopes
+
+-- Inverse matching has the same joint-context boundary as forward application.
+-- In particular, an open association output constrains its caller variable;
+-- literal comparison would lose that solution space before negation sees it.
+preimagesBare :: Monad m => Value -> Value -> Evaluation m [Value]
+preimagesBare relation result =
   case relation of
     Row key output -> do
-      equal <- literalEqual output result
-      pure (if equal then [key] else [])
+      scopes <- unify emptyEnvironment output result
+      pure [scopeResult scope (resolve scope key) | scope <- scopes]
     Cloud members -> fmap (List.nub . concat) (mapM (`preimages` result) members)
     Sealed interface -> preimages interface result
     Rule input output captured -> do
@@ -3550,15 +4097,49 @@ preimages relation result = do
       let names = localNames input
           reversed = referencesToParameters names output
       scopes <- match (activateRule input captured) reversed result
-      fmap (List.nub . concat) (mapM (\scope -> evaluate scope (parametersToReferences input)) scopes)
+      fmap (List.nub . concat) (mapM (\scope ->
+        completeInput input names scope) scopes)
     StringValue _ -> pure []
     IntegerValue _ -> pure []
     Symbol _ -> pure []
+    Logical _ -> rejectStop UnsupportedInverse "inverse matching through an unresolved relation remains unresolved"
     _ -> reject "reverse solving requires a relation"
+  where
+    -- Formals absent from the output describe the entire remaining input
+    -- domain, rather than one chosen witness. Allocate ordinary logical IDs
+    -- only after output matching, so introductions in the reversed output keep
+    -- their normal scope. This finite fold allocates at most once per formal;
+    -- evaluation and unification retain their existing mandatory budgets.
+    completeInput :: Monad m => Core.Expression -> [String] -> Environment -> Evaluation m [Value]
+    completeInput input names scope = do
+      (prepared,fresh) <- foldM (\(current,identifiers) name ->
+        if envMember (Source [name]) current then pure (current,identifiers) else do
+          values <- evaluate current Core.Free
+          pure (envInsert (Source [name]) values current,
+            identifiers ++ concatMap logicalIds values)) (scope,[]) (List.nub names)
+      candidates <- map (scopeResult prepared) <$> evaluate prepared (parametersToReferences input)
+      -- Negation may complement caller constraints, but not existential search
+      -- constraints. Until those can be projected exactly, keep the original
+      -- inverse suspended. Unrestricted fresh variables in returned data are
+      -- the complete symbolic domain and require no existential restriction.
+      if any (any (`elem` fresh) . contextIds) candidates
+        then rejectStop UnsupportedInverse "inverse input constraints require existential projection"
+        else pure candidates
+    contextIds :: Value -> [Int]
+    contextIds value = case value of
+      ContextualValue contexts target -> concatMap (concatMap logicalIds . workValues) contexts ++ contextIds target
+      Solved bindings target -> concat [identifier:logicalIds bound | (identifier,bound) <- bindings]
+        ++ contextIds target
+      Restricted conditions target -> concat [logicalIds left ++ logicalIds right | (left,right) <- conditions]
+        ++ contextIds target
+      Row key target -> contextIds key ++ contextIds target
+      Cloud members -> concatMap contextIds members
+      Sealed target -> contextIds target
+      _ -> []
 
--- | Inverse templates must not execute a lexical body with undetermined
--- formals. Until scope-aware inverse substitution is implemented, retain the
--- original application as reusable stopped work instead of reporting bad input.
+-- | Inverse matching through local declarations still needs scope-aware
+-- substitution beyond ordinary rule formals. Retain that original application
+-- as reusable stopped work instead of reporting bad input.
 containsLocalDeclarations :: Core.Expression -> Bool
 containsLocalDeclarations expression = case expression of
   Core.Let {} -> True
@@ -3727,19 +4308,22 @@ expandPattern scope patternExpression
       Core.Unsupported _ -> False
       _ -> True
 
-matchMembers :: Monad m => Environment -> [Core.Expression] -> [Value] -> Evaluation m [Environment]
-matchMembers scope [] members = negateResults scope members
-matchMembers _ _ [] = pure []
-matchMembers scope (patternExpression:patterns) members = do
-  tick
+matchMemberAttempts :: Monad m => MatchAttempt -> [Core.Expression] -> [Value] -> Evaluation m [MatchAttempt]
+matchMemberAttempts attempt@(MatchAttempt _ _ False) _ _ = pure [attempt]
+matchMemberAttempts (MatchAttempt scope worlds True) [] members = do
+  scopes <- negateResults scope members
+  mapM (\next -> addMatchRequirement (matchingGuardRequirement (concatMap logicalIds members) next)
+    (MatchAttempt next worlds True)) scopes
+matchMemberAttempts _ _ [] = pure []
+matchMemberAttempts attempt (patternExpression:patterns) members = do
+  tickFor Profile.Matching
   if not (any contextual members) && length patterns + 1 /= length members then pure [] else
-    fmap concat $ mapM (\(candidate, rest) -> do
-      scopes <- match scope patternExpression candidate
-      fmap concat (mapM (\next -> matchMembers next patterns rest) scopes)) (picks members)
+    concatMapM (\(candidate, rest) -> do
+      next <- matchAttempts attempt patternExpression candidate
+      concatMapM (\branch -> matchMemberAttempts branch patterns rest) next) (picks members)
   where
     picks [] = []
     picks (x:xs) = (x,xs) : [(y,x:ys) | (y,ys) <- picks xs]
-
 
 -- | Materialize only rules with a proved finite candidate domain. Candidate
 -- sets may overapproximate the domain: ordinary application removes unsuccessful
@@ -3781,6 +4365,7 @@ materialize value = withoutProofDiagnostics $
         _ -> pure (False, [member])) members
       pure (if any fst expanded then Cloud (List.nub (concatMap snd expanded)) else Cloud members)
     Sealed interface -> Sealed <$> materialize interface
+    ContextualValue contexts result -> ContextualValue contexts <$> materialize result
     Solved bindings result -> Solved bindings <$> materialize result
     Restricted conditions result -> Restricted conditions <$> materialize result
     _ -> pure value
@@ -3820,6 +4405,7 @@ stableExpression captured expression = do
     stableValue (Cloud members) = and <$> mapM stableValue members
     stableValue (Row key result) = (&&) <$> stableValue key <*> stableValue result
     stableValue (Sealed interface) = stableValue interface
+    stableValue (ContextualValue _ _) = pure False
     stableValue (Solved _ _) = pure False
     stableValue (Restricted _ _) = pure False
     stableValue (Operation _ arguments) = and <$> mapM stableValue arguments
@@ -3998,6 +4584,8 @@ structuralMatches scope left right = do
       continue matched (\next -> subset next others members)
     (Rule {}, _) -> pure Nothing
     (_, Rule {}) -> pure Nothing
+    (ContextualValue {}, _) -> pure Nothing
+    (_, ContextualValue {}) -> pure Nothing
     (Solved {}, _) -> pure Nothing
     (_, Solved {}) -> pure Nothing
     (Restricted {}, _) -> pure Nothing
@@ -4153,10 +4741,11 @@ literalRule rigid captured outer locals depth input output = do
     else pure (Just (literalSet "context" []))
   let authority tree = if capturedModuleAuthority input output captured
         then literalNode "moduleAuthority" [tree] else tree
-  pure $ case (sequence alternatives, context) of
-    (Just trees@(_:_), Just (LiteralTree _ [])) -> Just (authority (minimum trees))
-    (Just trees@(_:_), Just records) -> Just (literalNode "contextualClosure" [authority (minimum trees),records])
-    _ -> Nothing
+  pure $ if not (Map.null (pendingBindings (usedCapture input output captured))) then Nothing
+    else case (sequence alternatives, context) of
+      (Just trees@(_:_), Just (LiteralTree _ [])) -> Just (authority (minimum trees))
+      (Just trees@(_:_), Just records) -> Just (literalNode "contextualClosure" [authority (minimum trees),records])
+      _ -> Nothing
 
 -- Captured names are substituted as already constructed values. No environment
 -- traversal is performed beyond references actually present in the expression.
@@ -4383,6 +4972,7 @@ containsRule :: Value -> Bool
 containsRule Rule {} = True
 containsRule (Row key result) = containsRule key || containsRule result
 containsRule (Cloud members) = any containsRule members
+containsRule (ContextualValue contexts result) = containsRule result || any (any containsRule . workValues) contexts
 containsRule (Solved assignments result) = containsRule result || any (containsRule . snd) assignments
 containsRule (Restricted conditions result) = containsRule result
   || any (\(left,right) -> containsRule left || containsRule right) conditions
@@ -4555,6 +5145,7 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
   _ -> value
   where
     visit current = case current of
+      ContextualValue contexts result -> ContextualValue (map (resolveWork scope) contexts) (visit result)
       Solved bindings x ->
         let remaining = [(i, visit v) | (i,v) <- bindings, visit (Logical i) /= visit v]
             result = visit x
@@ -4580,6 +5171,7 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
     -- Discharging them against today's caller would collapse independent
     -- alternatives and lose the facts needed by later importer refinements.
     capturedValue current = case current of
+      ContextualValue contexts result -> ContextualValue (map (mapWork visit) contexts) (capturedValue result)
       Solved bindings result -> Solved [(i,visit target) | (i,target) <- bindings]
         (capturedValue result)
       Restricted conditions result -> Restricted [(visit a,visit b) | (a,b) <- conditions]
@@ -4588,10 +5180,13 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
       Cloud members -> Cloud (List.nub (map capturedValue members))
       Sealed interface -> Sealed (capturedValue interface)
       Operation name arguments -> Operation name (map capturedValue arguments)
+      Logical identifier -> let target = visit current
+        in if target == current then current else Solved [(identifier,target)] current
       _ -> visit current
 
 logicalIds :: Value -> [Int]
 logicalIds value = case value of
+  ContextualValue contexts result -> logicalIds result ++ concatMap (concatMap logicalIds . workValues) contexts
   Solved bindings result -> logicalIds result ++ concat [i:logicalIds v | (i,v) <- bindings]
   Logical identifier -> [identifier]
   Row a b -> logicalIds a ++ logicalIds b
@@ -4617,8 +5212,8 @@ unifyBare scope a b = do
         | identifier `elem` logicalIds value = pure []
         | otherwise = validate (envInsert (LogicalBinding identifier) [value] scope)
   case (a,b) of
-    (Logical identifier, value) -> tick >> bind identifier value
-    (value, Logical identifier) -> tick >> bind identifier value
+    (Logical identifier, value) -> tickFor Profile.Unification >> bind identifier value
+    (value, Logical identifier) -> tickFor Profile.Unification >> bind identifier value
     (Row k v, Row l w) -> unify scope k l >>= concatMapM (\next -> unify next v w)
     (Cloud xs, Cloud ys)
       | null (logicalIds a ++ logicalIds b) -> closed
@@ -4639,7 +5234,7 @@ unifyMembers scope xs ys = do
     -- members. Two finite inclusion proofs preserve idempotence and symmetry.
     subset next [] _ = pure [next]
     subset next (value:rest) candidates = do
-      tick
+      tickFor Profile.Unification
       absent <- negateResults next [value]
       skipped <- concatMapM (\branch -> subset branch rest candidates) absent
       matched <- concatMapM (\candidate -> do
@@ -4662,6 +5257,10 @@ admitSaved current saved = admit current
 -- They are never installed in a mutable substitution store.
 admit :: Monad m => Environment -> Value -> Evaluation m [Environment]
 admit scope value = case value of
+  ContextualValue contexts result -> do
+    let retained = List.nub (applicationContexts scope ++ contexts)
+        next = envPending ApplicationContexts (ConstructCloud retained) scope
+    validate next >>= concatMapM (`admit` result)
   Solved bindings result -> do
     scopes <- foldM (\branches (identifier,target) ->
       concatMapM (\next -> unify next (Logical identifier) target) branches) [scope] bindings
@@ -4678,7 +5277,14 @@ contextRestrictions scope = concatMap restrictionsOf (envFind [] Conditions scop
 validate :: Monad m => Environment -> Evaluation m [Environment]
 validate scope = do
   possible <- and <$> mapM check (contextRestrictions scope)
-  pure (if possible then [scope] else [])
+  if null (applicationContexts scope) then pure (if possible then [scope] else []) else do
+    tick
+    let operands = concatMap (necessaryCallableOperands scope) (applicationContexts scope)
+        callable = not (any noncallableOperand operands)
+        retained = remainingApplicationContexts scope
+        next = if null retained then envDelete ApplicationContexts scope
+          else envPending ApplicationContexts (ConstructCloud retained) scope
+    pure (if possible && callable then [next] else [])
   where
     check (a,b) = do
       let left = resolve scope a
@@ -4691,20 +5297,23 @@ scopeResult :: Environment -> Value -> Value
 scopeResult scope value =
   let assignments = [(identifier, resolve scope target) | (LogicalBinding identifier,[target]) <- envToList scope]
       result = restrict (contextRestrictions scope) value
-  in if null assignments then result else Solved assignments result
+  in withApplicationContexts (remainingApplicationContexts scope)
+      (if null assignments then result else Solved assignments result)
 
 attach :: Monad m => Environment -> Value -> Evaluation m [Value]
 attach scope value = do
   scopes <- admit scope value
-  pure [scopeResult next (resolve next (bare value)) | next <- scopes]
+  pure [scopeResult next (bare value) | next <- scopes]
 
 
 restrictionsOf :: Value -> [(Value, Value)]
+restrictionsOf (ContextualValue _ x) = restrictionsOf x
 restrictionsOf (Solved _ x) = restrictionsOf x
 restrictionsOf (Restricted cs x) = cs ++ restrictionsOf x
 restrictionsOf _ = []
 
 bare :: Value -> Value
+bare (ContextualValue _ x) = bare x
 bare (Solved _ x) = bare x
 bare (Restricted _ x) = bare x
 bare x = x
@@ -4747,7 +5356,18 @@ capturedModuleAuthority input output captured = envMember ModuleScope captured
 -- | Only references used by a closure are semantic captures; an unrelated
 -- lexical variable must not trigger an occurs check or appear in inspection.
 usedCapture :: Core.Expression -> Core.Expression -> Environment -> Environment
-usedCapture input output = envFilter wanted
+usedCapture input output environment =
+  let direct = envFilter wanted environment
+      identifiers = List.nub (concatMap logicalIds (environmentValues direct))
+      relevant work = any (`elem` identifiers)
+        (concatMap logicalIds (necessaryCallableOperands emptyEnvironment work))
+      retained key _ = case key of
+        Source _ -> maybe False relevant (Map.lookup key (pendingBindings environment))
+        _ -> False
+      captured = envUnion direct (envFilter retained environment)
+      contexts = filter relevant (applicationContexts environment)
+  in if null contexts then captured else envPending ApplicationContexts (ConstructCloud contexts) captured
+
   where
     locals = localNames input
     references = names input ++ names output
@@ -4796,6 +5416,7 @@ usedCapture input output = envFilter wanted
 -- members and all variables that still occur in successful result data.
 project :: Value -> Value
 project value = case value of
+  ContextualValue contexts result -> ContextualValue contexts (project result)
   Solved bindings result ->
     let scope = envFromList [(LogicalBinding i,[v]) | (i,v) <- bindings]
         resolved = project (resolve scope result)
@@ -4810,12 +5431,14 @@ project value = case value of
   where
     -- A member's substitution may constrain variables elsewhere in its cloud.
     -- Keep it until the cloud is specialized by an actual lookup or match.
+    projectMember x@(ContextualValue _ _) = x
     projectMember x@(Solved _ _) = x
     projectMember x@(Restricted _ _) = x
     projectMember (Row a b) = Row (project a) (project b)
     projectMember x = project x
 
 contextual :: Value -> Bool
+contextual ContextualValue {} = True
 contextual Solved {} = True
 contextual Restricted {} = True
 contextual _ = False
@@ -4823,6 +5446,9 @@ contextual _ = False
 contextsPure :: Value -> [Environment]
 contextsPure value = [collect value]
   where
+    collect (ContextualValue contexts result) =
+      let scope = collect result
+      in envPending ApplicationContexts (ConstructCloud (List.nub (contexts ++ applicationContexts scope))) scope
     collect (Solved bindings result) = envUnion
       (envFromList [(LogicalBinding identifier,[target]) | (identifier,target) <- bindings]) (collect result)
     collect (Restricted conditions result) = envInsert Conditions [Restricted conditions (Cloud [])] (collect result)
@@ -4845,6 +5471,14 @@ negateAnswer scope answer = do
   -- nested context before complementing it; a raw map union could overwrite an
   -- inconsistent older assignment and turn an impossible witness into success.
   contexts <- admit scope answer
+  -- Negation is relative to the caller's world. A retained obligation already
+  -- present there is an assumption, not a new predicate to complement. Exact
+  -- work membership is a conservative entailment check; novel obligations
+  -- still require reusable stopped work at the inspection boundary.
+  let inherited = remainingApplicationContexts scope
+  if any (any (`notElem` inherited) . remainingApplicationContexts) contexts
+    then rejectStop UnsupportedMatching "complement of unresolved application context remains unresolved"
+    else pure ()
   let negateContext branch context = do
         let eqs = [(resolve branch (Logical i), resolve branch v)
               | (LogicalBinding i,[v]) <- envToList context,
@@ -4880,7 +5514,9 @@ expressionLogicalIds environment expression = List.nub (dependencies expression)
       Core.Associate p r -> dependencies p ++ dependencies r
       Core.Collect h cs -> concatMap dependencies (h:cs)
       Core.Choice members -> concatMap dependencies members
-      Core.Guard target condition -> dependencies target ++ dependencies condition
+      Core.Guard target condition
+        | definitelyAbsent environment condition -> dependencies condition
+        | otherwise -> dependencies target ++ dependencies condition
       Core.Not condition -> dependencies condition
       Core.Select operand -> dependencies operand
       _ -> concatMap logicalIds (environmentValues (usedCapture (Core.Choice []) node environment))
@@ -4904,6 +5540,7 @@ expressionLogicalIds environment expression = List.nub (dependencies expression)
     descend work _ = workValues work
     selectValue value [] = [value]
     selectValue (Sealed interface) members = selectValue interface members
+    selectValue (ContextualValue _ result) members = selectValue result members
     selectValue (Solved bindings result) members =
       selectValue (resolve (envFromList [(LogicalBinding i,[v]) | (i,v) <- bindings]) result) members
     selectValue (Restricted _ result) members = selectValue result members
@@ -4955,7 +5592,7 @@ refineStored environment value = do
       results <- refineStored environment result
       concatMapM (\(left,right) -> do
         scopes <- admit environment left >>= concatMapM (`admit` right)
-        pure [scopeResult scope (Row (resolve scope (bare left)) (resolve scope (bare right)))
+        pure [scopeResult scope (Row (bare left) (bare right))
           | scope <- scopes]) [(left,right) | left <- keys, right <- results]
     Rule input output captured -> do
       let updated = envUnion refinements captured
@@ -4991,6 +5628,7 @@ mayAllocate environment expression = do
       value (Cloud xs) = or <$> mapM value xs
       value (Row a b) = (||) <$> value a <*> value b
       value (Sealed x) = value x
+      value (ContextualValue _ x) = value x
       value (Solved _ x) = value x
       value (Restricted _ x) = value x
       value (Operation _ arguments) = or <$> mapM value arguments
@@ -5040,6 +5678,7 @@ callMayAllocate environment expression = case expression of
       Rule _ output captured -> mayAllocate captured output
       Cloud members -> or <$> mapM callable members
       Sealed x -> callable x
+      ContextualValue _ x -> callable x
       Solved _ x -> callable x
       Restricted _ x -> callable x
       Logical _ -> pure True
@@ -5049,6 +5688,7 @@ callMayAllocate environment expression = case expression of
       Rule input output captured -> (||) <$> mayAllocate captured input <*> mayAllocate captured output
       Cloud members -> or <$> mapM argumentMayAllocate members
       Row a b -> (||) <$> argumentMayAllocate a <*> argumentMayAllocate b
+      ContextualValue _ x -> argumentMayAllocate x
       Solved _ x -> argumentMayAllocate x
       Restricted _ x -> argumentMayAllocate x
       Sealed x -> argumentMayAllocate x
@@ -5114,4 +5754,62 @@ contextDelta inherited scope value =
           not (null (logicalIds left ++ logicalIds right)),
           (left,right) `notElem` before, (right,left) `notElem` before]
       result = restrict conditions value
-  in if null assignments then result else Solved assignments result
+      contexts = [work | work <- remainingApplicationContexts scope,
+        work `notElem` remainingApplicationContexts inherited]
+  in withApplicationContexts contexts
+      (if null assignments then result else Solved assignments result)
+
+-- | Mode, phase and counters have one owner below the fault layer. Each
+-- successful existing tick updates a strict fixed-size record directly: no
+-- per-tick continuation instruction is copied through the free instruction tree.
+-- Disabled ticks take one flag branch and preserve the same Observation value.
+-- Additional work is constant per tick, so the evaluator termination argument
+-- remains its finite existing reduction budget. No source or scope is retained.
+disabledObservation :: Observation
+disabledObservation = Observation False Profile.SourceLoading Profile.emptyProfile
+
+recordReduction :: Profile.Operation -> Observation -> Observation
+recordReduction operation observation@(Observation enabled phase profile)
+  | enabled = Observation True phase (Profile.record phase operation profile)
+  | otherwise = observation
+
+beginPhase :: Monad m => Profile.Phase -> Evaluation m ()
+beginPhase phase = Trans.lift (Trans.lift (Trans.lift (State.modify' change)))
+  where
+    change observation@(Observation enabled _ profile)
+      | enabled = Observation True phase profile
+      | otherwise = observation
+
+inspectionSteps :: Monad m => Observation -> InspectionOptions -> Syntax.Program -> Syntax.Expression
+  -> EvaluationSteps m (Either EvaluationFault (InspectionReport, EvaluationState), Observation)
+inspectionSteps observation options program expression = State.runStateT (Except.runExceptT (Reader.runReaderT
+  (State.runStateT (inspectionAction program expression) (initialEvaluationState options)) UnavailableSource)) observation
+
+-- The snapshot on Checkpoint is read immediately before yielding; continuing
+-- retains this same inner StateT state and cannot replay earlier observations.
+collectProfile :: Monad m => Fresh.Source m
+  -> (EvaluationSteps m (a, Observation) -> m b) -> EvaluationSteps m (a, Observation) -> m (b, Profile.Profile)
+collectProfile allocator finish step = case step of
+  AllocateIdentity continue -> allocator >>= collectProfile allocator finish . continue
+  Finished (_,Observation _ _ profile) -> done profile
+  Checkpoint _ _ (Observation _ _ profile) _ _ -> done profile
+  where
+    done profile = do
+      answer <- finish step
+      pure (answer,profile)
+
+inspectValuesDetailedProfiledWith :: Monad m => Fresh.Source m -> InspectionOptions
+  -> Syntax.Program -> Syntax.Expression -> m (Either InspectionFailure InspectionReport, Profile.Profile)
+inspectValuesDetailedProfiledWith allocator options program expression
+  | not (validInspectionOptions options) = pure (Left invalidOptionsFailure, Profile.emptyProfile)
+  | otherwise = collectProfile allocator (driveInspection allocator options)
+      (inspectionSteps (Observation True Profile.SourceLoading Profile.emptyProfile) options program expression)
+
+boundedProfiled :: Evaluation Identity.Identity a -> (Either String a, Profile.Profile)
+boundedProfiled action = Identity.runIdentity $ collectProfile Fresh.unavailable finish
+  (State.runStateT (Except.runExceptT (Reader.runReaderT
+    (State.evalStateT action (initialEvaluationState defaultInspectionOptions)) UnavailableSource))
+      (Observation True Profile.Reconstruction Profile.emptyProfile))
+  where
+    finish (Finished (answer,_)) = pure (either (\(EvaluationFault failure _) -> Left (failureMessage failure)) Right answer)
+    finish _ = pure (Left (failureMessage resourceFailure))

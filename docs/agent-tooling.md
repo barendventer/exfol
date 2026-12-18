@@ -7,10 +7,18 @@ or application algorithm belongs in these adapters.
 
 ## Available now
 
+For build/test evidence, use the summary-first commands in
+[the contributor workflow](agent-workflow.md#token-efficient-execution):
+`./scripts/dev agent-check test -- ./scripts/dev next-test`, followed by
+`./scripts/dev agent-log test --match TEXT` or a run-specific line range when
+more detail is needed. Full logs stay on disk; do not paste passing-test streams
+into worker handoffs. This does not alter the pure probe protocol below.
+
 | Command | Purpose |
 | --- | --- |
 | `./scripts/dev next-parse FILE` | Syntax validation and unambiguous source reconstruction |
 | `./scripts/dev next-probe FILE EXPRESSION` | Pure evaluation in sequential source scope, with versioned JSON |
+| `./scripts/dev next-profile [--limit N] FILE EXPRESSION` | Bounded pure probe with phase/reduction profiling JSON; [contract](profiling.md) |
 | `./scripts/dev next-test` | Frontend, parser, pure-probe and runtime regression suites |
 | `./scripts/dev next-run FILE` | Explicit external I/O execution; not a pure probe |
 
@@ -65,14 +73,29 @@ The probe compiles source bindings sequentially, needs no `main`, and evaluates
 the query in the same lexical environment. Source and query share the existing
 finite evaluation budget. Each closed-data reconstruction also has a finite
 budget. No external effect handlers run, even if `main` describes file writes or
-input. Unsupported refusal discards any partial results and reports a message. The
-separate stopped-lookup slice exposes reusable work; broader continuations and
-budget checkpoints are not implemented. Neither status certifies unsatisfiability.
-Annotations are not checked. Closed namespaces/modules and ordinary imports now
-execute; logical export contexts and generative imports remain unsupported.
-The default pure CLI probe has no fresh allocator; the browser probe supplies
-cryptographic freshness without running external I/O handlers.
+input. Stopped work and constrained results retain their separate protocol
+statuses; see the linked support records for reconstruction/checkpoint gaps.
+Probe annotations remain unexecuted. The native CLI supplies fresh nominal
+allocation for `new`, without realizing external I/O; browser probes use
+cryptographic freshness. Module import support follows the shared evaluator.
 File-read errors and parse errors are not failed relational lookups.
+
+## Diagnostic collection
+
+Ordinary failed branches are quiet by default. Already completed empty outer
+bindings receive bounded `binding_refuted` summaries; returned empty clouds and
+pending work do not. Stops, invalid input and reconstruction limitations still
+have diagnostics. For a deliberately detailed bounded trace:
+
+```sh
+./scripts/dev next-probe --trace-refutations FILE EXPRESSION
+./scripts/dev next-profile --trace-refutations --limit 100000 FILE EXPRESSION
+```
+
+Agents should use default probes first and request traces for a focused question.
+Raw JSON no longer repeats normal control-flow mismatch events by default.
+Exporter expectation/importer acknowledgement metadata remains a separate planned
+extension; see [diagnostic policy](diagnostics-policy.md).
 
 ## Agent use
 
@@ -104,6 +127,17 @@ adapters. A debug adapter should consume a bounded evaluator trace/checkpoint AP
 when that exists. Editor UI automation is not required to expose those facts to
 agents. No MCP server, LSP server or DAP adapter has been installed by this change.
 
+## Development-efficiency priority
+
+Bounded profiling is the next tooling task, before further speculative evaluator
+optimization. The [work plan](agents/work/evaluator-profiling.md) is authoritative
+for ordering and acceptance. Begin with CLI/JSON phase and reduction counters;
+use native GHC measurements for host allocation/time. Follow with controlled
+workload comparisons and useful binding attribution. Reuse the shared report in
+editors later, before adding a separate visualization or debugger transport.
+The first shared counter/CLI slice is implemented; see [profiling](profiling.md)
+for boundaries and the work record for validation evidence.
+
 ## Commissioned follow-up work
 
 These are queued tooling assignments, not implemented capabilities. They support
@@ -120,3 +154,46 @@ the parser/solver priority rather than replacing it.
 
 Follow [role ownership](agent-workflow.md) for each assignment. No new persistent
 agent processes, cloud tasks or scheduled jobs are implied by this queue.
+
+## Explicit replacement with partial evaluation
+
+The accepted [core reduction and replacement contract](core-reduction-and-replacement.md)
+allows an editor to replace a selected expression with certified reusable full
+work, retaining the partial extension and unfinished remainder. This can preserve
+completed work between bounded invocations. Existing desktop selection probes,
+freshness checks, source cards and undo support supply much of the UI plumbing;
+a source-location-aware core replacement action now uses parser-derived lexical
+frames. Shared logical references are preserved. There is no general equivalence
+certificate or complete enclosing-goal context API yet. See the
+[code-action implementation record](agents/work/editor-code-actions.md). Never use
+a known-output preview as the complete replacement. Stale selections, unsupported
+reconstruction, lost dependencies or unproved equivalence prevent an equivalent
+edit. Candidate selection is a separate narrowing operation.
+
+Native contextual APIs (half-open Unicode character offsets):
+
+```sh
+exfol-next expression-range FILE START END
+exfol-next code-actions --selection-start START --selection-end END --limit 10000 FILE EXPRESSION
+```
+
+Both return versioned JSON without executing described I/O. Code actions require
+an exact parser-recognized evaluation position and use its lexical declarations
+and simple association parameters. Core evaluation leaves specialist descriptions
+opaque; unchanged and stopped cases are explicit non-edit results. Staged/input
+positions and complex context families remain separate acceptance work. The desktop source menu and command palette expose
+these requests and apply reviewed replacements as one undo action.
+
+Generated probe source and core-action replacements use the shared Next formatter:
+short expressions remain compact, while long structures wrap at a target of 88
+columns with two-space indentation. Indivisible string/name tokens can exceed the
+target. Formatting preserves the parsed syntax, including literal quotations;
+it does not evaluate or simplify values. This is not yet a comment-preserving
+whole-file formatting action.
+
+`./scripts/dev next-callable-test` runs the required unknown-callable narrowing
+acceptance suite separately from regressions. The active runtime revision must
+retain callee restrictions through reconstruction, captures and imports without
+turning an existing callee into stopped work. Expanded acceptance and nominal
+regression validation remain outstanding. These are required solver capabilities,
+not expected refusals. See [the audit](agents/work/unknown-callable-narrowing.md).

@@ -56,6 +56,11 @@ flatpak build --runtime --env=exfol_datadir=/app/share/exfol "$build" /app/bin/e
   probe /app/share/exfol/smoke.exfol x +RTS -M256m -RTS > "$output/probe.json"
 nix shell "path:$root#flatpak-tools" --command python3 -c \
   'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"] == "success", r' "$output/probe.json"
+# Exercise the expression path used by editor selections, not just name lookup.
+flatpak build --runtime --env=exfol_datadir=/app/share/exfol "$build" /app/bin/exfol-next \
+  probe /app/share/exfol/smoke.exfol '5 => 3' +RTS -M256m -RTS > "$output/association-probe.json"
+nix shell "path:$root#flatpak-tools" --command python3 -c \
+  'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"] == "success" and r["values"][0]["source"] == "(5 => 3)", r' "$output/association-probe.json"
 cp "$root/desktop/flatpak/smoke-io.exfol" "$build/files/share/exfol/smoke-io.exfol"
 printf 'Flatpak I/O smoke\n' > "$output/io.expected"
 flatpak build --runtime --env=exfol_datadir=/app/share/exfol "$build" /app/bin/exfol-next \

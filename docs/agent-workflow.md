@@ -96,6 +96,25 @@ time or message count. Preserve independent review and meaningful tests.
   Do not repeatedly run a broad suite merely to rediscover recorded feature gaps.
   Run process-boundary suites through Cabal so declared executable dependencies
   are on PATH; directly invoking their test binaries omits that harness setup.
+- Capture build/test output with `./scripts/dev agent-check LABEL -- COMMAND...`
+  by default. Agents receive its bounded summary, exit status and saved log path,
+  not the stream of passing test names. For example, use
+  `./scripts/dev agent-check test -- ./scripts/dev next-test`. This presentation
+  wrapper preserves the command's status and does not replace resource limits.
+  Full combined stdout/stderr and invocation metadata remain in ignored
+  `.agent-logs/`. Keep the run-specific path in evidence; `latest`/label pointers
+  may change when another check runs. Do not send raw logs to every worker.
+- Request additional evidence explicitly by failure name, diagnostic or line
+  range: `./scripts/dev agent-log test --match 'Heap exhausted'` or
+  `./scripts/dev agent-log --file LOG_PATH --start 120 --lines 30`.
+  The coordinator can answer the request with that bounded excerpt and path;
+  shared-filesystem workers can read it themselves. Do not rerun a check just to
+  recover its output. Summaries select evidence rather than proving exhaustive
+  coverage; inspect relevant omitted diagnostics before drawing conclusions.
+  Preserve known acceptance failures, compiler warnings, interrupted checks and
+  resource exhaustion in handoffs. An exit-zero command with no recognized test
+  totals is not evidence that tests ran. Use a small tool output budget for the
+  summary/excerpt too; terminal collapse and truncation do not summarize tests.
 - Escalate a confirmed design gap with a minimal reproducer, the relevant
   invariant and the decision needed. Park dependent work while continuing
   independent work. Do not spend repeated turns inventing workarounds that weaken

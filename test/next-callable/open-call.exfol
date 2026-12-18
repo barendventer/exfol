@@ -1,0 +1,5 @@
+# Application constrains the callee, not the result's kind.
+eq = ?value => value => value;
+f = free;
+foo = f 5;
+independent = 99;

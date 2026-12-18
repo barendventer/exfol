@@ -63,8 +63,10 @@ as a correctness defect and correction, not a permitted precision improvement. T
 literal-key implementation includes one such correction: table diagnostic equality
 previously treated differing nested symbolic relation representations as semantic
 inequality. Those cases now return unproven, with regression coverage for symbolic
-keys, outputs and cofinite exceptions. Ordinary key matching remains literal and
-decisive; it does not use this diagnostic comparison.
+keys, outputs and cofinite exceptions. Ordinary key matching uses its core equality contract. Its current structural
+shortcuts do not complete the accepted extensional comparison requirement; core
+reductions may establish equality, and unfinished obligations must suspend. See
+[core reduction and replacement](core-reduction-and-replacement.md).
 
 ## Downstream consumers
 

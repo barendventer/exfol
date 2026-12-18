@@ -60,11 +60,18 @@
   successful parse set rather than selecting one arbitrary parse.
 - Application acceptance case: all `self-parser-tests`, including own-source
   parsing, pass under the existing bounds and through the actual Exfol program.
-- Runtime owner and writable scope: coordinator to assign after measurement plan.
+- Runtime owner and writable scope: coordinator to assign under the prioritized
+  [profiling plan](evaluator-profiling.md); no runtime changes made by this request.
 - Independent reviewer: coordinator to assign; grammar optimizations already
   received independent static review, which is not execution acceptance.
-- Status: requested.
+- Status: first profiling slice implemented; parser acceptance remains open.
 
-Implementation evidence: no runtime implementation assigned; grammar-only
-optimizations and their latest execution evidence are recorded above.
-Application retry: failed as above; no host substitute was introduced.
+Implementation evidence: the shared profiling API/CLI is implemented and tested;
+see [current measurements](evaluator-profiling.md). Full 20M pure self-parser
+probe spends 27,477 reductions loading, 3 preparing the query and 19,972,520
+evaluating, then reports stopped. Large cumulative allocation with low residency
+points toward repeated transient work. The coarse operation buckets do not yet
+identify the expensive Haskell functions. Native function profiling or justified
+subdivision should precede further grammar changes. No host parser was added.
+Application retry: no successful self-parse; acceptance remains failing. The
+profile command reports a cooperative stop, not completion or semantic absence.

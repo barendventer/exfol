@@ -17,10 +17,13 @@ extra-source-files:
   library/next/*.exfol
   test/next-nominal-io/*.exfol
   test/next-constraints/*.exfol
+  test/next-callable/*.exfol
   test/next-residuals/*.exfol
   test/next-modules/*.exfol
   test/next-prelude/*.exfol
   test/next-probe/*.exfol
+  test/next-profile/*.exfol
+  test/next-code-actions/*.exfol
   test/next-feedback/*.exfol
   test/next-evaluation/*.exfol
   test/next-io/*.exfol
@@ -38,15 +41,32 @@ extra-source-files:
   test/next-invalid.exfol
   test/next-annotation-invalid.exfol
 
+-- Random sampling is deliberately separate from deterministic regression checks.
+flag randomized-tests
+  description: Enable opt-in QuickCheck sampling (supports seed replay)
+  default: False
+  manual: True
+
 common warnings
   default-language: Haskell2010
   ghc-options: -Wall -Wcompat
+
+test-suite randomized-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Randomized.hs
+  ghc-options: -rtsopts
+  build-depends: base >=4.17 && <5, exfol, QuickCheck >=2.14 && <2.16
+  if !flag(randomized-tests)
+    buildable: False
+
 
 library
   import: warnings
   hs-source-dirs: src
   other-modules: Exfol.Next.Evaluation, Exfol.Evaluator.Nominal, Exfol.Evaluator.Modules, Exfol.Evaluator.Table, Exfol.Evaluator.Types, Exfol.Evaluator.Value, Exfol.Evaluator.Result, Exfol.Evaluator.Runtime, Exfol.Evaluator.Context, Exfol.Evaluator.Resume, Exfol.Evaluator.Guard, Exfol.Evaluator.Operation, Exfol.Evaluator.Reduction, Exfol.Evaluator.Expression, Exfol.Evaluator.Bindings, Exfol.Pattern
-  exposed-modules: Exfol.Next.Feedback, Exfol.Next.Probe, Exfol.Next.Core, Exfol.Next.XML, Exfol.Next.XMLCommand, Exfol.Next.IO, Exfol.Next.NativeIO, Exfol.Next.Check, Exfol.Next.Syntax, Exfol.Next.Parser, Exfol.ModuleArtifact, Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Evaluator, Exfol.Fresh, Exfol.Fresh.Source
+  exposed-modules: Exfol.Next.Format, Exfol.Next.CodeActions, Exfol.Next.Profile, Exfol.Next.Feedback, Exfol.Next.Probe, Exfol.Next.Core, Exfol.Next.XML, Exfol.Next.XMLCommand, Exfol.Next.IO, Exfol.Next.NativeIO, Exfol.Next.Check, Exfol.Next.Syntax, Exfol.Next.Parser, Exfol.ModuleArtifact, Exfol.Constraint, Exfol.Core, Exfol.Syntax, Exfol.Parser, Exfol.Evaluator, Exfol.Fresh, Exfol.Fresh.Source
   build-depends: directory >=1.3 && <1.4, filepath >=1.4 && <1.6, base >=4.17 && <5, containers >=0.6 && <0.9, parsec >=3.1 && <3.2, transformers >=0.5 && <0.7, uuid >=1.3 && <1.4, uuid-types >=1.0 && <1.1
 
 executable exfol
@@ -380,5 +400,88 @@ test-suite next-residual-tests
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: NextResiduals.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7
+
+-- Opt-in nonsemantic counters and their process boundary.
+test-suite next-profiling-tests
+  import: warnings
+  ghc-options: -rtsopts
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextProfiling.hs
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, containers >=0.6 && <0.9, transformers >=0.5 && <0.7, uuid-types >=1.0 && <1.1
+
+test-suite next-profile-cli-tests
+  import: warnings
+  ghc-options: -rtsopts
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextProfileCLI.hs
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7, aeson >=2.2 && <2.3, text >=2.0 && <2.2
+
+-- Nonsemantic diagnostic policy regressions.
+test-suite next-diagnostics-tests
+  import: warnings
+  ghc-options: -rtsopts
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextDiagnostics.hs
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3
+
+-- Conservative pure equivalent source replacements.
+test-suite next-code-actions-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextCodeActions.hs
+  ghc-options: -rtsopts
+  build-tool-depends: exfol:exfol-next
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7, uuid-types >=1.0 && <2
+
+-- Authoritative parser expression selection ranges.
+test-suite next-selection-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextSelection.hs
+  ghc-options: -rtsopts
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3
+
+-- Parser-derived lexical contexts for source code actions.
+test-suite next-selection-context-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextSelectionContext.hs
+  ghc-options: -rtsopts
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3
+
+-- Meaning-preserving layout of generated surface syntax.
+test-suite next-format-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextFormat.hs
+  ghc-options: -rtsopts
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3
+
+-- General absence constraints expressed entirely with inline Exfol converse.
+test-suite next-exclusion-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextExclusions.hs
+  ghc-options: -rtsopts
+  build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3
+
+-- Required callable-narrowing acceptance; missing support must fail normally.
+test-suite next-callable-acceptance-tests
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: NextCallableAcceptance.hs
+  ghc-options: -rtsopts
   build-tool-depends: exfol:exfol-next
   build-depends: base >=4.17 && <5, exfol, hspec >=2.11 && <3, process >=1.6 && <1.7

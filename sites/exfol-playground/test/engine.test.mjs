@@ -1140,10 +1140,10 @@ test('next structural query checkpoints retain constructors and shared variables
     assert.ok(progressed > 0, `expected a progressed checkpoint for ${query}`);
   }
 });
-test('next proved mismatch diagnostics stay separate from stopped work', () => {
+test('next routine failed lookups are quiet and separate from stopped work', () => {
   const result = nextProbe('accept={3=>7};', 'accept(5)');
   assert.equal(result.status, 'no_outputs', JSON.stringify(result));
-  assert.ok(result.diagnostics.some(item => item.code === 'proved_mismatch'), JSON.stringify(result));
+  assert.deepEqual(result.diagnostics, [], JSON.stringify(result));
 });
 
 // Quantified collection uses the shared Haskell implementation in the browser.

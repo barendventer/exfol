@@ -1,5 +1,13 @@
 # Next canonical literal equality
 
+The structural implementation recorded below is incomplete against the accepted
+[extensional core comparison contract](../../core-reduction-and-replacement.md).
+Its lack of comparison-time materialization is an implementation fact, not a
+policy limit. Redundant associations cannot justify inequality under set semantics;
+core reductions and constraint-context comparison may prove equality, otherwise
+retain the obligation symbolically. No key-position reduction restriction applies.
+
+
 Status: complete. Native and actual WebAssembly acceptance pass; independently reviewed.
 
 ## Ownership
@@ -12,23 +20,19 @@ Status: complete. Native and actual WebAssembly acceptance pass; independently r
 
 ## Contract
 
-Compare constructed core relational structure, not arbitrary symbolic reductions.
-Clouds are unordered idempotent sets. Association-local alpha-renaming preserves
-equality; tuple positions, repeated-variable sharing, lexical captures and nominal
-identities remain meaningful. Capture names and irrelevant environment bindings
-are not value identity. Nested binders have independent scopes. Compare supported
-closed representations totally; do not treat syntactic differences as unproven
-semantic equivalence. Caller logical variables still unify, and retained contexts
-must never be erased by comparison. Bare assertions and ordinary keys use this
-literal contract, not an extensional/program equivalence claim.
+Canonical relation comparison targets extensional set representations and respects
+core association reduction, scoped alpha-renaming, joint constraints and nominal
+identity. Structural canonicalization is a supported proof technique, not the
+semantic boundary. Sound materialization is permitted during comparison and in
+keys. Redundant associations do not distinguish identical behavior. An unfinished
+comparison suspends rather than deriving inequality from unreduced syntax.
+Specialist descriptions remain literal data unless explicitly interpreted.
 
-Acceptance: alpha-renamed callable keys and eq operands; reordered/deduplicated
-associations; nested scope and captures; shared versus independent variables;
-changed tuple positions and tags; reverse/forward uses; reconstruction and stable
-second reconstruction. No speculative allocation, execution or specialist
-normalization during comparison. Preserve unsupported scoped contexts symbolically
-rather than declaring false equality. Document termination by finite structural
-comparison and bounded finite correspondence search.
+Acceptance includes alpha-renamed/reordered keys, nested captures, shared versus
+independent variables, nominal distinctions, reconstruction stability, immediate
+core reduction, redundant coverage and symbolic-context equality. The structural
+slice below does not complete these broader requirements. No speculative nominal
+allocation or external effect execution is permitted as a comparison shortcut.
 
 Coordinator owns all bounded pinned-Nix test/probe invocations; worker must freeze
 before builds. Require independent review and actual native/browser evidence.
@@ -41,8 +45,9 @@ traversal; nested output binders and generated sharing binders have lexical scop
 Cloud trees sort and deduplicate members. Captured names refer only to their used,
 already constructed values, rather than the whole environment or source spelling.
 Nominal identities and ordered application/association positions remain visible.
-No comparison invokes `evaluate`, `materialize`, recursion specialists or external
-handlers. The existing machinery `Eq Value` remains a separate identity check for
+This implementation path currently does not invoke `evaluate` or `materialize`;
+that is a support limitation, not a prohibition. Recursion specialists and external
+handlers are not implicitly executed. The existing machinery `Eq Value` remains a separate identity check for
 internal stores; ordinary literal matching uses the new comparator.
 
 Reconstruction uses ordinary source expressions for shared computations and

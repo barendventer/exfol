@@ -80,18 +80,39 @@ def render(box, response, expansion=None):
         section(box, title if available else 'Stopped expression; reconstruction unavailable',
                 residual.get('source') or residual.get('message'),
                 residual.get('source') if available else None, expansion=expansion, key=('residual',))
-    for item in response.get('diagnostics', []):
-        lines = [item.get('message', '')]
+    diagnostics = response.get('diagnostics', [])
+    groups = []
+    # Compare complete payloads, not only codes or rendered text. Grouping is
+    # presentation only: the response retained by the raw view stays unchanged.
+    for item in diagnostics:
+        for group in groups:
+            if group[0] == item:
+                group[1] += 1
+                break
+        else:
+            groups.append([item, 1])
+    entries = []
+    for item, count in groups:
+        heading = 'Diagnostic · ' + item.get('code', '')
+        if count > 1:
+            heading += f' (repeated {count} times)'
+        lines = [heading, item.get('message', '')]
         if item.get('path'):
             lines.append(' → '.join(item['path']))
         if item.get('variables'):
             lines.append('Unresolved variables: ' + ', '.join(map(str, item['variables'])))
         lines.extend(item.get('obligations', []))
-        section(box, 'Diagnostic · ' + item.get('code', ''), '\n'.join(lines), expansion=expansion, key=('diagnostic', item.get('code', '')))
+        entries.append('\n'.join(lines))
+    count = len(diagnostics)
+    if response.get('message') and not diagnostics:
+        entries.append(response['message'])
+        count = 1
     if response.get('diagnostics_truncated'):
-        section(box, 'Diagnostic limit', 'Additional diagnostic entries or path frames were omitted.', expansion=expansion, key=('truncated',))
-    if response.get('message') and not response.get('diagnostics'):
-        section(box, 'Diagnostic', response['message'], expansion=expansion, key=('message',))
+        entries.append('Additional diagnostic entries or path frames were omitted.')
+    if entries:
+        section(box, f'Diagnostics ({count})', '\n\n'.join(entries),
+                expanded=status not in ('success', 'constrained'),
+                expansion=expansion, key=('diagnostics',))
     if status == 'no_outputs':
         section(box, 'No outputs', '∅', expansion=expansion, key=('empty',))
     return LABELS.get(status, 'Unknown response')

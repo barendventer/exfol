@@ -46,6 +46,17 @@ main = hspec $ do
       refused "collect x from { ?x; ?x; }"
     it "rejects direct head introductions" $
       refused "collect ?x from {}"
+    it "explains a head introduction when reconstructing a deferred callable" $ do
+      let result = Probe.probe "collect" prelude "?island => collect ?outcome from { eq outcome island; }"
+      case result of
+        Probe.Success [Probe.Unavailable message] -> do
+          message `shouldSatisfy` List.isInfixOf "collection head cannot introduce"
+          message `shouldSatisfy` List.isInfixOf "in the body"
+        other -> expectationFailure (show other)
+    it "reconstructs the corresponding callable with a body-owned binder" $ do
+      source <- successfulSource "?island => collect outcome from { ?outcome : eq outcome island; }"
+      Probe.probe "restored-collect" prelude ("(" ++ source ++ ") 3")
+        `shouldBe` Probe.Success [Probe.Reusable "{3}"]
     it "rejects shadowing a visible outer name" $
       Probe.probe "collect" (prelude ++ "x=3;") "collect x from { ?x; }"
         `shouldSatisfy` isRefused

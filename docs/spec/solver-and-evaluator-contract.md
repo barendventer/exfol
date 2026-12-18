@@ -105,6 +105,35 @@ remainder representation must justify its subset semantics, scope, correlations
 and terminating transformations; freshness alone does not provide that proof.
 See [the synthesis decision and reasoning](../relation-synthesis.md#accepted-direction-constrained-symbolic-remainders).
 
+### Refinement of suspended obligations
+
+Pending work remains part of its enclosing refinement context, including within a
+single module. Shared variables, joint constraints and justified information from
+the pending obligation must remain available to other uses. A later refinement may
+permit resumption, reduce the remaining obligation or establish dependent absence.
+Suspension is neither a barrier to propagation nor permission to retain a stale
+answer after a supported deduction establishes otherwise. Preserve independent
+contributions when refuting one dependency.
+
+Reconsider affected work when supported rules can exploit a changed context,
+subject to the mandatory termination/resource contract. No particular worklist,
+scheduling order, exhaustive reasoning or repeated retry without progress is
+required. If work still cannot finish, export its updated symbolic obligation and
+correlated context, not hidden live state or diagnostic-only restrictions. The
+same requirement governs local solving and resumed imported contexts; crossing a
+module boundary adds sealing/freshening, not the ability to refine for the first time.
+
+Refinement-aware budget replenishment is permitted but optional. A policy may
+increase an affected obligation's allowance after genuine semantic refinement,
+while honoring explicit enclosing hard limits and mandatory termination. Strict
+narrowing alone does not prove that replenishment terminates; infinite descending
+constraint chains are possible. Bound automatic grants, retain a finite total
+ceiling, supply another termination argument, or use separately requested resume
+invocations. Global and per-obligation accounting are implementation choices.
+Resource policy must not change which conclusions are justified; unresolved work
+may still be returned at any exhausted allowance. See
+[the implementation and policy notes](../core-reduction-and-replacement.md#optional-refinement-aware-resource-allowances).
+
 ## 2. Truth, existence and completion
 
 Implementations must distinguish these observations, whether or not represented
@@ -284,9 +313,23 @@ proof that a mandatory static obligation has been discharged.
 
 ## 7. Equality, normalization and proof stability
 
-Literal comparison checks the specified representation equality, including
-unordered association structure where specified, alpha-renaming, nested scope,
-sharing, product order and nominal identity. It is distinct from interpreted
+Core association computation is not an opaque specialist interpretation.
+Comparison must respect justified core reductions; unresolved association
+application, matching or reverse solving retains its obligation rather than
+failing solely because it could not be evaluated. This does not implicitly
+interpret quotation, arithmetic, I/O, induction or recursion descriptions.
+See the accepted [core reduction and interactive replacement direction](../core-reduction-and-replacement.md)
+for the boundary and current implementation gaps.
+
+Canonical literal comparison of core relations targets their extensional
+representation, including set semantics, alpha-renaming, nested scope, sharing,
+product order and nominal identity. Materialization is always permitted when sound,
+including during comparison and in key positions. Resource limits may cause refusal;
+seeking further refinements may justify deferral. Neither is a prohibition on
+association reduction or proof of inequality. Redundant associations contributing
+no new behavior cannot distinguish relations under set semantics. Joint symbolic
+constraint contexts may establish equality without finite base-value enumeration;
+otherwise unfinished core comparison retains a symbolic suspension. It is distinct from interpreted
 semantic equality. A profile must specify both rather than presenting derived
 host structural equality as either one without justification.
 

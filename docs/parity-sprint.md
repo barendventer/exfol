@@ -183,13 +183,14 @@ shortcut. The acceptance checks removal of this specific redex and stable reusab
 reconstruction. Additional capture/correlation behavior checks are required when
 implementing the reduction; this test alone is not a proof of the transformation.
 
-This is a known failing normalization acceptance case, not a regression or a
-completed feature. No original-prototype equivalent or currently blocked parity
-example has been established: the prototype uses a primitive converse, while
-Next expresses converse through a nested association. Schedule the general
-reduction with post-parity normalization unless a required prelude/materialization
-case demonstrates that it is a parity dependency. Do not broaden literal equality
-into evaluation to address it.
+This remains a required failing normalization acceptance case, not a completed
+feature. It is now an immediate core-reduction priority following unknown-callable
+narrowing, under the clarified extensional comparison contract. The prototype uses
+a primitive converse while Next expresses converse through a nested association;
+absence of an identical prototype case does not defer this core requirement.
+Sound materialization and association reduction are permitted during comparison
+and in keys; unsupported proof must retain its obligation rather than derive
+inequality from the unreduced structure.
 
 Validation: the focused pinned-Nix test compiles and fails on the retained
 immediate application, as intended for the missing capability (one case, one
@@ -214,8 +215,8 @@ the acceptance group `island finite-domain inference and materialization`:
 Materialization must prove that its inferred domain is exhaustive; observing eight
 successful inputs is not permission to drop other possible inputs or unresolved
 remainders. Simplifying captures/applications beneath binders and deriving a finite
-domain from the subset guard are distinct capabilities. Literal equality must not
-execute the rule to conceal the missing construction step.
+domain from the subset guard are distinct capabilities. Comparison may soundly materialize the rule, but must not conceal an unfinished
+construction or infer exhaustiveness from a selected sample of inputs.
 
 Focused validation: `./scripts/dev next-prelude-test --test-options='--match island'`
 has 13 cases, 12 pass and one fails on the still-symbolic representation instead

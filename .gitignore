@@ -19,3 +19,9 @@
 # Local Flatpak staging, repository and bundle
 /.flatpak/
 /desktop/__pycache__/
+
+# Full local build/test evidence; summaries are shared, raw logs stay on disk.
+/.agent-logs/
+/test/agent_tools/__pycache__/
+
+/test/desktop/__pycache__/

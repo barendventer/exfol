@@ -1,0 +1,31 @@
+# Constraint observations that might make some good tests:
+
+Contexts in outer scopes can absorb constraints so long as the bindings that constraint is on exists in the outer scope (although I'm not sure it's even possible to express constraints in the outer scope if the bindings that would be constrained aren't in scope there anyway).
+
+{a: x; b}: x --> {a; b}: x
+
+NOT ALLOWED: {a: x} --> {a}: x
+
+A constraint that always succeeds can be erased. Kept constraints are contingencies. Contradictions eliminate the whole expression, tautologies eliminate that constraint.
+Note that a variable that that has a discovered assignment can still be refuted by further solving.
+
+a: {} --> a
+
+The unification of two constraint contexts creates the intersection of those contexts
+
+(?x => x => x) (a: x: y) (b: y: z) --> (ab: x: y: z)
+
+Disjoint constraints result in a refutation
+
+(a: x: (y: not x)) --> ...{}
+
+# Observations on monotonic refinement of a variable:
+
+The following states are strictly ordered. Solving can only move down on this hierarchy, not up:
+
+Given a = free
+a #Unconstrained free variable
+a: not x: not y: not z #Complement set
+...{g, h, i} #Known extension
+h #Known assignment
+...{} #Refutation

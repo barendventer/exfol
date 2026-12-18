@@ -33,6 +33,29 @@ in `test/desktop/check.py`; actual check results belong in the active
 large-text and high-contrast interaction require hands-on validation before
 claiming full accessibility coverage.
 
+## Diagnostic density
+
+Keep diagnostics in one disclosure rather than one card per emitted entry. Combine
+only exact duplicate payloads, label their observed repetition counts, preserve
+distinct paths/variables/obligations and keep the complete raw response available.
+Put truncation notices inside that disclosure. Start successful/constrained
+results with diagnostics collapsed; surface them for unsuccessful/stopped results.
+Retain the user's expansion choice across probes using a presentation-role key,
+not a diagnostic code shared by multiple independent expanders. Test high-volume
+repetition, same-code differing details, truncation, preferences and actual
+wide/narrow geometry. Diagnostic counts describe reported entries, not the number
+of semantic alternatives or proofs.
+
+## Source editing actions
+
+Line-oriented editing acts on the selected lines, or the current line without a
+selection. A selection ending exactly at the next line's start excludes that
+line. Preserve indentation, blank lines and selection direction; group the edit
+as one undo step. Source-specific shortcuts must not change source while another
+input has focus. Expose the action and shortcut in the source context menu and
+command list. Validate actual GtkSource buffers, selection boundaries, reversed
+selections, undo and focus routing alongside existing wide/narrow integration.
+
 ## Design references
 
 The [GNOME HIG accessibility guidance](https://developer.gnome.org/hig/guidelines/accessibility.html)
@@ -80,3 +103,74 @@ assistance is not a semantic rejection mechanism. Comprehension work validated
 `collect`/`from` in GTK and TextMate and corrected stale prototype keyword flags
 found by the full-example highlighter checks. The later shared Haskell grammar
 milestone should reduce these manually synchronized vocabulary lists.
+
+## Authoring continuity
+
+Remember only successfully opened or saved file paths; startup restoration must
+fail gracefully without replacing existing edits. Session preferences are not
+unsaved-buffer recovery. A save-and-exit action continues closing only after
+successful saving; cancellation and write failure retain the window and edits.
+Test preferences in an isolated state directory so GUI checks cannot change the
+user's next startup file.
+
+Prefer native GtkSource indentation and lexical completion before custom editor
+rendering. Completion suggestions do not imply solver knowledge or validity.
+Keep indentation available when no completion is active, preserve one-step undo
+for selected-line edits, and use the native completion interaction rather than
+silently overriding Right Arrow navigation. Inline ghost completion remains a
+separate enhancement requiring cursor, accessibility and acceptance testing.
+
+## Contextual source actions
+
+Discover source actions through the context menu and action palette. Use shared
+parser ranges for expression selection; do not infer syntax or variable scope
+from bracket heuristics. Selection expansion does not certify semantic context.
+Code actions must refer to exact source and character offsets, with stale-source
+guards. Pin code-action targets when requested: GTK primary-selection ownership
+can clear source selection as menus or selectable previews gain focus. Cursor
+changes must still invalidate asynchronous selection-expansion replies. In particular, a reducible substring inside a
+quotation must not be treated as an ordinary evaluation position.
+
+Preview backend-authored replacements and require explicit Apply. Insert the
+backend's grouped expression verbatim to preserve token boundaries (replacing
+`(1)` in `f(1)` with bare `1` would create `f1`). Group deletion and insertion as
+one undo action. Cancellation does not edit. Keep equivalent replacement distinct
+from candidate selection/refinement; unsupported contexts should explain why no
+action is available, not silently fall back to a different operation.
+
+Core actions use the selected expression’s parser-derived lexical frames and
+retain existing variable identities. They never execute specialist effects or
+silently close open relations/modules. Native mouse/tree handles and source-aware goal
+contexts remain later work. Validate Unicode ranges, cursor/selection changes,
+quotation exclusions, adjacency, preview cancellation and undo/redo.
+
+Declaration binding names are code-action targets too: a cursor/name selection
+or whole declaration selection asks for actions on the full RHS. Backend responses
+must specify the actual replacement range; never assume it is the queried range.
+Show the original expression alongside its replacement. Validate target bounds
+against the immutable source revision before creating edit marks. Keep declaration
+names, annotations, `=` and terminators outside the edit. Scope-dependent RHSs
+remain unavailable until the semantic context API can certify them.
+
+Do not expose internal certification/fragment terminology as a product error.
+A valid expression can have a core evaluation result with no edit: distinguish
+“No further core reduction” from a specific suspended operation or resource stop.
+Unavailable specialist interpretation leaves symbolic descriptions opaque; it
+must not be conflated with invalid source. Keep an explicit non-edit result row
+and never enable Apply for null replacement data. The loaded source is the
+provider’s context; unresolved support for a particular scope is an implementation
+gap, not context the user must supply.
+
+## Generated source layout
+
+Use the shared syntax formatter for generated reusable expressions and replacement
+previews. Keep short expressions compact and break long structures with indentation.
+Formatting must preserve the parsed expression, including quotations and grouping;
+it must not reorder alternatives or substitute a display-only abbreviation for
+reusable source. Whole-document formatting must preserve comments before it can
+be offered as an authoring action.
+
+Preview text inside a selectable code-action row must not claim pointer or text
+selection: clicking the code should select the option. Original/replacement code
+labels are nonselectable and pass pointer targeting to the row. Retain explicit
+Apply and one-step undo; result views outside option rows may remain selectable.

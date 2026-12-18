@@ -1,0 +1,157 @@
+# Authored by Barend Venter on December 14, 2026. Available under the respository license (GPL v2 or higher)
+
+# Note on convention: Verb-Object-Subject syntax is preferred.
+# This helps facilitate partial application.
+
+# Define some basic constraints
+eq = ?x => x => x;
+inCloud = ?cloud => ?item => eq item ...cloud;
+notInCloud = ?cloud => ?item => not inCloud cloud item;
+subCloudOf = ?supercloud => ?subcloud => not (notInCloud supercloud ...subcloud);
+keysOf = ?cloud => (collect key from { cloud(?key); });
+# Basic control flow helpers
+else = ?fallback => ?happypath => ...{
+   fallback: not happypath;
+   happypath;
+   };
+unless = ?constraint => ?happypath => happypath: not constraint;
+if = ?constraint => ?happypath => happypath: constraint;
+ifThenElse = ?struct =>
+   else (struct "else") (if (struct "if") (struct "then"));
+
+# Basic higher-order helpers
+converse = ?f => f(?x) => x;
+then = ?f => ?g => ?x => g(f(x));
+overlay = ?f => ?g => ?x => ...{ f(x); g(x): not f(x) };
+union = ?f => ?g => { ?x => ...{ f(x); g(x) }};
+cloudCons = ?v => ?cloud => { v; ...cloud };
+# Define some extensions
+positions = { "west"; "east" };
+cargoTypes = { "wolf"; "goat"; "cabbage" };
+mapKeys = { "farmer"; ...cargoTypes };
+
+# Define how the cargo interacts when on an island
+eats = {
+   "cabbage" => "goat";
+   "goat" => "wolf"
+   };
+
+isEatenBy = ?c => ?d => eq c (eats d);
+
+# Define a constraint to eliminate failed map states
+conflicts = ?map => collect [v, u] from {
+      inCloud cargoTypes ?v;
+      inCloud cargoTypes ?u;
+      isEatenBy v u;
+      eq (map v) (map u);
+      not eq (map "farmer") (map v);
+    };
+
+conflictExists = ?map => ...(conflicts map);
+
+oppositeBank = {
+   "east" => "west";
+   "west" => "east";
+};
+
+# Swap the position of the boat
+swapWithoutCargo = ?map =>
+  let { 
+    diff = {
+      "farmer" => oppositeBank (map "farmer")
+      }; 
+    } in overlay diff map;
+    
+# Swap cargo from one shore to the other
+swapCargo = ?cargo => ?map => 
+  let { diff = {
+        "farmer" => oppositeBank (map "farmer");
+        cargo => oppositeBank (map cargo);
+        }; 
+      } in overlay diff map;
+# Positional relations
+
+startingMap = {
+   ...cargoTypes => "east";
+   "farmer" => "east";
+};
+
+# The final state we want
+desiredState = {
+   "farmer" => "west";
+   ...cargoTypes => "west";
+};
+
+# Move interpreter
+interpretMove = {
+    "farmer" => swapWithoutCargo;
+    let { cargo = ...cargoTypes; } in cargo => swapCargo cargo;
+};
+
+moveTypes = { "farmer"; ...cargoTypes };
+
+# Valid moves
+validMovesForTest = ?map => {
+  "farmer" => let { farmerMoved = swapWithoutCargo map; } 
+    in farmerMoved
+      : not conflictExists farmerMoved
+      : not eq (map "farmer") ("west");
+  ?cargo => let { 
+        cargoMoved = swapCargo cargo map; 
+      } in cargoMoved
+      : not conflictExists cargoMoved;
+};
+
+validMovesFor = ?map =>
+  (?move => (move => validMovesForTest map move)) ...{ "farmer"; ...cargoTypes };
+  
+# Peano arithmetic with successor function for fuel if needed
+zero = {};
+succ = ?n => {} => n;
+pred = converse succ;
+
+# Limit the problem to a depth of 8
+dblp = ?peano => then peano peano;
+mk2 = ?zero => succ (succ zero);
+mk4 = dblp mk2;
+eight = dblp mk4 zero;
+sixteen = dblp mk4 eight;
+
+ 
+smo = ?map => validMovesFor map ...moveTypes;
+mapSteppedOnce = smo startingMap;
+
+sevenSteps = (smo (smo (smo (smo (smo (smo (smo startingMap)))))));
+
+solutionExistsInSevenSteps = "yes" : eq sevenSteps desiredState;
+
+gatherBranches = ?mapsSeen => ?map => let { frontier = validMovesFor map; } 
+  in collect [moveName, nextMap] from {
+   eq ?nextMap frontier(?moveName);
+   not inCloud mapsSeen nextMap;
+};
+
+mkStepRequest = [?moveName, ?nextMap] => ?fuel => ?steps => 
+  Rec.bind (Rec.call("solve")(nextMap, cloudCons nextMap mapsSeen, fuel, moveName => steps))
+       (?recSteps => Rec.return(recSteps)): not inCloud mapsSeen nextMap;
+
+
+# requestStep = [?step, ?map] => ?fuel => ?steps => let {
+    # nextMap = interpretStep step map;
+  # } in (
+    # (Rec.bind
+      # (Rec.call("solve")(nextMap, fuel, steps => step))
+      # (?recSteps => Rec.return(recSteps)))
+  # ): nextMap;
+  
+solver = {
+    "solve" => {
+       (desiredState, free, free, ?steps) => Rec.return(steps);
+       (?map, mapsSeen, ({} => ?fuel), ?steps) =>
+          Rec.or({ mkStepRequest ...(gatherBranches mapsSeen map) fuel (steps)});
+       };
+       (free, ?mapSeen, {}, ?steps) => ["out of fuel", mapsSeen, steps];
+  };
+
+#supply "Rec.run" to runner
+solution = Rec.run solver "solve" (startingMap, eight, {});

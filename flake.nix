@@ -128,13 +128,16 @@
         let env = environment system;
         in {
           default = env.haskell.shellFor {
-            packages = _: [ env.package ];
+            # Include optional test dependencies in the shell without enabling
+            # randomized sampling in ordinary package checks.
+            packages = _: [ (env.pkgs.haskell.lib.enableCabalFlag env.package "randomized-tests") ];
             EXFOL_DEV_SHELL = "1";
             nativeBuildInputs = [
               env.haskell.cabal-install
               env.haskell.haskell-language-server
               env.haskell.doctest
               env.pkgs.coreutils
+              env.pkgs.python3
               env.pkgs.pkg-config
               env.pkgs.git
               env.pkgs.nil
