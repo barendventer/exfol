@@ -6,7 +6,13 @@ requirements for the evaluator, not a description of current behavior.
 Beta reduction here means applying an association to an argument and
 substituting the argument for the association's bound variable. The
 criteria below state when the evaluator must not residualize the redex,
-and what it must preserve when it reduces.
+and what it must preserve when it reduces. Resource exhaustion can still
+produce reusable stopped work; these are capability targets, not permission
+to exceed invocation limits. Strict application describes current behavior, not a final semantic commitment.
+Before implementing workflow builders, decide between an infallible parameter
+expression and non-strict default application; two pipeline forms remain an
+alternative. Criterion 7 must be revisited if application semantics changes.
+See [application and pipeline decisions](../docs/spec/application-and-construction.md#pipeline-decision-and-alternatives).
 
 ## Must-reduce cases
 
@@ -55,10 +61,14 @@ and what it must preserve when it reduces.
    Acceptance test: `(?x => [x, x]) ...{1; 2}` gives only `[1, 1]` and
    `[2, 2]`, never `[1, 2]` or `[2, 1]`.
 
-7. **No silent discarding.** Unused arguments are evaluated and can
-   cause a refutation. A zero-occurrence argument may be discarded only
-   after it is known to succeed; its multiplicity must also be accounted
-   for, even if duplicate results later collapse in a cloud.
+7. **No silent discarding of argument-existence obligations.** An unused
+   argument can still cause refutation if it has no results. This does not
+   mandate eager evaluation or full enumeration: an existence proof can
+   suffice where no remaining observation depends on its alternatives.
+   Unresolved existence remains a conditional obligation, not unconditional
+   success or proved failure. Preserve any correlations and alternatives
+   relevant to surrounding uses; set semantics does not require enumerating
+   duplicate derivations solely to count them.
 
    Acceptance test: `(?x => 5)` applied to a failing expression is
    refuted, not reduced directly to `5`.

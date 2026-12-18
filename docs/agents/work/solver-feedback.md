@@ -161,6 +161,17 @@ work. Do not replay completed allocations or execute program I/O during probes.
    separate from reusable expressions. Host kills remain resource interruption,
    not absence.
 
+## Accepted next module-checkpoint scope
+
+The next declaration/module checkpoint work also includes sequential fair work
+quanta, per-module-instance allowances and durable intermediate build artifacts.
+Finish shared-context/guard ownership correctness first. Deliver cooperative
+source reconstruction, then scheduler/allowance tests and restartable snapshots;
+do not equate opaque in-process checkpoints with persistence. Keep hard invocation
+limits independent of module requests. Explicit import/export fuel syntax and
+parallelism remain deferred until the scheduler/allowance experiments are reviewed.
+See [the current design and acceptance contract](../../build-scheduling.md).
+
 ## Maintenance and work cost
 
 The largest cost in this slice was finding child traversals that could replace

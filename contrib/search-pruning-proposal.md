@@ -267,6 +267,25 @@ Each of these is expressed as constraints, guards, or relation
 definitions in the program. The solver exploits them through the
 general mechanisms above; it does not need problem-specific code.
 
+## Demand-guided evaluation and argument strictness
+
+Retain strictness with respect to argument absence, but do not equate it with
+an eager scheduling policy. Evaluate useful constraints early, share results,
+and defer expensive argument work while carrying its existence obligation.
+Only proved absence eliminates a strict application; suspension does not.
+Full enumeration is unnecessary when an existence proof and retained joint
+context suffice for the demanded observation.
+
+The application decision is open until workflow builder implementation begins.
+An infallible parameter expression and non-strict default application are leading
+candidates; two pipeline forms remain an alternative. Workflow builders and
+symbolic programs are planned independently. These optimization targets currently
+assume strict application, not a final semantic commitment. It can avoid
+searches for unused arguments entirely, whereas strict semantics must at least
+establish their existence. Strictness can instead expose useful early refutations.
+Compare these costs on representative programs before treating either as faster.
+See [decision and alternatives](../docs/spec/application-and-construction.md#pipeline-decision-and-alternatives).
+
 ## Suggested order of work
 
 1. Beta reduction and finite-domain materialization (section 1).

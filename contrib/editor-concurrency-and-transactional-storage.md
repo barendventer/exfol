@@ -5,6 +5,17 @@ requirements for the editor integration Barend wants, and the storage
 semantics those requirements imply. It is not a description of current
 behavior.
 
+## Scheduling decision and staging
+
+The accepted first step is sequential fair scheduling, per-module allowances and
+versioned durable build checkpoints alongside the remaining module checkpoint work.
+A quantum bounds an evaluator invocation; it is not a global permanent ceiling on
+build complexity. Keep hard invocation limits independent. Implement allowances
+through driver configuration before adding explicit import/export fueling syntax.
+Test and review that scheduler first; parallel workers and editor storage follow.
+See [the accepted scope and acceptance criteria](../docs/build-scheduling.md).
+This does not imply that the current opaque checkpoint API supports persistence.
+
 ## Two separate problems
 
 Editor integration needs both of the following, and they have different
@@ -24,14 +35,16 @@ neither.
 
 Exfol's semantics is unusually well suited to both problems:
 
-- Refinements are monotone: evaluation only adds information, returned
-  values are never invalidated, and arrival order does not change the
-  final information state.
+- Refinements are monotone within a correlated branch: evaluation narrows
+  its solution space, and discovery order must not change its meaning.
+  Previously possible assignments may be refuted; provisional conditional
+  results must retain their applicability context.
 - Constraint sets are values. Parallel workers merge results by
   intersection rather than by locking mutable state. Intersection is
   commutative, associative, and idempotent, so the merge is CRDT-like:
-  workers proceed independently and reconcile afterward, and a conflict
-  surfaces as refutation rather than corruption.
+  compatible same-branch refinements may reconcile afterward, and a conflict
+  surfaces as refutation rather than corruption. Distinct alternative branches
+  must not be merged by intersection.
 - No state survives return. Unfinished work is reified as suspended
   bindings and residual constraint sets, which are exactly the units a
   scheduler suspends, resumes, and stores.

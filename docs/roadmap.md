@@ -28,15 +28,29 @@ Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
 
-## Optional refinement-aware budget policy
+## Resumable build scheduling and module allowances
 
-Research global versus per-obligation allowances and optional extra work grants
-when semantic refinements make pending work more tractable. Preserve hard limits,
-checkpoint identity and mandatory termination: strict narrowing can occur along
-infinite chains, so it cannot justify unlimited automatic budget resets. Current
-source/query work shares one invocation budget; explicit checkpoint resumption
-can grant another allowance. No automatic refinement-triggered grant is promised.
-See [resource-policy details](core-reduction-and-replacement.md#optional-refinement-aware-resource-allowances).
+Bring durable intermediate build artifacts, a sequential fair scheduler and
+per-module-instance allowances forward into the remaining declaration/module
+checkpoint milestone. Finite work quanta are resumable scheduling boundaries,
+not a permanent fixed reduction ceiling on the whole build. Complete the shared
+context/guard correctness prerequisite, then deliver scheduler and allowance
+experiments with atomic, versioned restartable artifacts. Independent bindings
+and modules must progress while expensive siblings remain pending.
+
+Keep work quanta, module allowances and hard user invocation limits distinct.
+Start allowances in build-driver configuration. Delay explicit import/export
+fueling and override syntax until scheduler and per-module experiments have been
+tested and reviewed. Parameter-dependent module requests need a terminating,
+bounded interpretation; they cannot override user limits. Parallelism is later.
+See [the implementation sequence and acceptance contract](build-scheduling.md).
+
+Refinement-aware prioritization remains an optional scheduling investigation;
+strict narrowing can occur along infinite chains and cannot justify unlimited
+budget resets. Each core invocation terminates. An automatically continuing build
+driver requires a separate explicit execution policy; finite quanta alone do not
+make an unbounded whole build terminate. Current shared source/query budgeting
+remains implemented behavior until replaced. See [existing resource-policy details](core-reduction-and-replacement.md#optional-refinement-aware-resource-allowances).
 
 ## Unknown-callable narrowing acceptance
 
@@ -160,7 +174,9 @@ not the whole evaluator in advance of evidence.
 [Solver feedback and reusable checkpoints](agents/work/solver-feedback.md) has
 completed the allocation-free query slice. Declaration/module/nominal source
 checkpoints remain required work; diagnostics and profiling must not be mistaken
-for completion of those semantic capabilities.
+for completion of those semantic capabilities. The milestone now also includes
+[sequential fair scheduling, module allowances and durable intermediate artifacts](build-scheduling.md).
+Do not wait for import/export fuel syntax or editor parallelism to begin it.
 
 The next focused solver objective is [core reduction and interactive refinement](core-reduction-and-replacement.md):
 capture-safe beta reduction, retained matching obligations, comparison consistent
@@ -1604,3 +1620,14 @@ rather than supplying application-specific host implementations.
 Both projects explore user-defined interpreters assembled from existing symbolic
 protocols. Associations express transition direction; explicit drivers specify
 strategy. They do not add implicit execution or expose private evaluator state.
+
+## Application semantics checkpoint before workflow builders
+
+Before beginning workflow builder implementation, decide between the leading
+infallible parameter expression and non-strict default application proposals.
+Evaluate recovery, correlated alternatives, symbolic programs, reverse solving,
+and time/space to reusable extensions, not pipelines alone. Workflow builders
+remain planned whichever semantics is chosen. Two pipeline forms are an alternative,
+not the selected solution. Preserve current strict behavior until this decision;
+do not maintain two speculative evaluation engines. A later substantial refactor
+is acceptable. See [design and implementation policy](spec/application-and-construction.md#pipeline-decision-and-alternatives).

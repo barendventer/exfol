@@ -102,6 +102,98 @@ application. This convention neither adds a pipeline primitive nor claims genera
 pipeline normalization or reverse-solving support. Revisit it if evidence shows
 a general tractability problem, rather than assuming one in advance.
 
+## Pipeline decision and alternatives
+
+Open decision (2026-12-18): the current implementation retains argument-existence
+strictness, but its long-term status is not settled. Decide when beginning workflow
+builder implementation, using examples of recovery, branching and symbolic program
+composition as well as pipelines. The leading alternatives are an infallible
+parameter expression and non-strict application by default. Two pipeline forms
+remain an alternative, not the selected direction: they may only work around a
+more general application problem. Workflow builders and symbolic programs are
+planned regardless of this choice, and may themselves benefit from either leading
+alternative. VOS remains the default convention pending evidence from those APIs.
+No new capture or pipeline syntax is implemented.
+
+A recovery relation can be expressed with existing cloud values:
+
+```exfol
+otherwise = ?fallback => ?primary => ...{
+  ...primary;
+  (...fallback): not (...primary);
+};
+```
+
+`otherwise {bar} {foo}` contains failure before application. This packages results;
+it does not promise delayed evaluation or suppress symbolic unresolved work.
+
+Retain these alternatives for reconsideration:
+
+| Alternative | Benefit | Trade-off / current disposition |
+| --- | --- | --- |
+| Two explicit pipeline forms | Ordinary flow and empty-result recovery without changing application | Retained alternative; may address only a symptom of general application strictness |
+| Infallible parameter/computation capture form | Callable interface can request the whole argument result space | Leading candidate; prefer an expression within ordinary associations, with application/matching and reverse-solving rules |
+| Non-strict application by default | Unused failing arguments do not eliminate results; supports ordinary curried recovery | Leading candidate; revises absence propagation, preserving shared choices and joint constraints |
+| Workflow builders or symbolic programs instead of pipelines | Explicit composition, demand and recovery policies | Planned independently; not a substitute for deciding application semantics |
+
+`collect` contains successful assignments as a cloud (or retains unresolved
+collection work), but a collection pattern does not intercept an absent argument
+before ordinary application. It is not an infallible parameter binder.
+
+### Infallible parameter expression: design obligations
+
+Prefer an explicit expression interpreted within ordinary associations over a
+second association constructor. It captures all results of an argument computation
+as a cloud before ordinary application distributes its results: zero results become
+an empty cloud, multiple results become members, and unresolved completeness stays
+symbolic. “Infallible” does not promise that collection finishes or that budget
+exhaustion establishes emptiness. It must preserve correlations with caller variables
+and the scope of captured alternatives, not merge unrelated caller worlds.
+
+This is more than an ordinary cloud pattern or `collect` pattern. The evaluator
+must recognize capture before argument absence eliminates the call. If recognition
+requires reduction, follows a binding, or remains unresolved, reduce or retain
+resumable dispatch work rather than silently choosing strict behavior. Expression
+placement and permitted nesting remain design questions; no spelling is selected.
+Inspection and callable transformations must preserve the capture contract.
+Reverse solving must retain obligations about the complete result cloud, including
+proof of absence for an empty cloud, when those obligations cannot yet be solved.
+
+A distinct association constructor, provisionally illustrated as `?=>`, is a fallback
+if concrete semantic or implementation obstacles justify it. Advantages include
+immediate dispatch, explicit transformation domains, and separately enforceable
+matching/converse restrictions. Its cost is another callable category that matching,
+inspection and transformations must handle. Do not introduce it merely in anticipation
+of implementation difficulty.
+
+### Implementation policy while the decision is open
+
+Implement and test current strict semantics, not two parallel semantic engines.
+Keep argument evaluation, matching, context ownership and reconstruction boundaries
+explicit where useful in their own right. Do not add speculative mode switches,
+dual test oracles or an abstraction framework solely to accommodate both choices.
+If non-strict application is chosen later, a substantial evaluator/solver refactor
+and revised semantic acceptance tests are acceptable. Existing strictness tests
+record current behavior, not a permanent compatibility commitment. Decide before
+implementing workflow builders; use their examples to judge the alternatives.
+
+Strictness is a semantic choice, not an instruction to evaluate every argument
+first or enumerate every alternative. Demand-guided scheduling, existence proofs,
+shared evaluation and early contradiction detection remain allowed when the
+argument-existence obligations and complete solution space are preserved.
+Non-strict semantics can avoid argument searches that strict semantics still
+requires to establish existence. It can also leave a projected result available
+while unrelated work is suspended. Conversely strict semantics can prune a whole
+application when argument absence is proved, even if the body ignores it. Neither
+is a general performance theorem: measure the demanded work and relevant domains,
+not merely the number of early failures.
+
+Needed narrowing provides a precedent for efficient demand-driven solving under
+non-strict functional-logic semantics, with optimality results for inductively
+sequential rewrite systems. Those hypotheses do not establish optimality for
+Exfol's overlapping, higher-order, constraint-carrying relations. See
+[Antoy, Echahed and Hanus, A Needed Narrowing Strategy](https://www.informatik.uni-kiel.de/~mh/papers/JACM00.pdf).
+
 ## Array relation sugar
 
 Tuple/array syntax has the semantics of a sum of indexed associations. Using
