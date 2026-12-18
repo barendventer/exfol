@@ -214,9 +214,13 @@ Out of scope (explicitly):
 - IO execution semantics. Effects remain request data until a driver
   executes them; §3.9 covers only how demand interacts with symbolic
   effect descriptions.
-- Surface syntax. No new syntax is proposed. If a strictness annotation
-  is ever wanted (an explicit "evaluate this now" form), that is a
-  separate proposal; §11 lists it as an open question.
+- Surface syntax. No new syntax is proposed. Obligations reify as
+  expressions with ownership recoverable from reconstructed structure
+  (§3.2); new syntax would be justified only if ownership cannot be
+  encoded faithfully and readably, which is a gate-G1 finding, not a
+  preemptive proposal. If a strictness annotation is ever wanted (an
+  explicit "evaluate this now" form), that is likewise a separate
+  proposal; §11 lists it as an open question.
 
 ---
 
@@ -462,6 +466,33 @@ must cover this expression before application semantics change
   boundary requires (§3.7). No obligation may exist only inside the
   evaluator after return. This is no-state-survives-return applied to
   undemanded work.
+- **Reification is as expressions; new syntax is a last resort**
+  (Barend, Dec 18, 2026). Obligations must be reified to cross a
+  boundary, but reification has three levels: the evaluator's
+  obligation record (internal), the serialization/probe format
+  (structured data, as stopped work already crosses), and source
+  reconstruction (rendering as Exfol source that re-reads with the
+  same meaning). Only the third could force new syntax. Most of an
+  obligation is already expressible: the undemanded expression is an
+  expression, its constraints are constraint expressions, a
+  value-governing guard renders attached to the value it governs, and
+  `collect`/symbolic expressions already represent deferred work
+  in-language. The hard part is ownership and support edges — what a
+  refutation eliminates — which a bare expression does not state.
+  The plan therefore requires, as a design invariant, that
+  **ownership be recoverable from reconstructed structure**: support
+  edges correspond to syntactic containment (guard on the value it
+  governs, required condition inside the constraint that requires
+  it), so reconstruction preserves ownership by construction and no
+  new syntax is needed. Encoding support with existing values (fresh
+  symbols as obligation identities, associations to dependents) is
+  the fallback. New syntax — an annotation or obligation form — is
+  justified only if neither encoding is faithful and readable, and
+  would signal that obligations are a semantic category the language
+  cannot already talk about. If Phase 1 finds a support pattern that
+  cannot be structured for reconstruction, that is a finding to bring
+  back to gate G1, not a syntax proposal to make preemptively. The
+  round-trip probes (§9) test this invariant.
 - **Satisfaction is not selection.** Proving an obligation satisfiable
   (by observation or speculation) does not choose a witness into the
   context. The solution space remains the constraint set, per the
