@@ -240,6 +240,16 @@ main = hspec $ do
       -- Reusing the source reference must not re-run its resolved new. A new
       -- probe prepares the source once, then inspects that same named identity.
       inspect "({tag => tag})(tag)" `shouldBe` (result, remaining)
+    it "does not allocate a normalized parameterized rule output during construction" $ do
+      let allocated = probeAllocation "make=(?ignored,((?x=>x)5))=>new;" "make"
+      fmap (length . snd) allocated `shouldBe` Right 10
+    it "keeps normalized parameterized rule outputs fresh per actual call" $ do
+      let allocated = probeAllocation "make=(?ignored,((?x=>x)5))=>new;" "(make(1,5),make(2,5))"
+      fmap (length . snd) allocated `shouldBe` Right 8
+    it "does not turn a parameterless rule into an eagerly allocated row" $ do
+      let source = "make=((?x=>x)5)=>new;"
+      fmap (length . snd) (probeAllocation source "make") `shouldBe` Right 10
+      fmap (length . snd) (probeAllocation source "(make(5),make(5))") `shouldBe` Right 8
     it "keeps allocations in separate actual calls independent" $ do
       let allocated = probeAllocation "make = ?ignored => new;" "(make(1), make(2))"
       fmap (length . snd) allocated `shouldBe` Right 8

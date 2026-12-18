@@ -7,9 +7,9 @@ stopped. Its result foo may still be an atom. Incompatible refinements refute
 only dependent contributions; independent bindings/branches survive. Stopped work
 remains refinable and reusable, never an unadorned compiler-error substitute.
 
-Coordinator owns tests, documentation, builds and integration. Current runtime
-owner: ownership_design, read-only design until its admission contract is reviewed.
-Independent reviewer: ownership_conformance (read-only). Reviewed completed slices may be committed and
+Coordinator owns tests, documentation, builds and integration. The guard-ownership source audit was authored by ownership_design and independently
+reviewed by ownership_conformance. Runtime activation is not authorized from joined
+contexts alone; its producer/consumer contract remains the next design gate. Reviewed completed slices may be committed and
 pushed; incomplete milestones must remain clearly identified. One source writer;
 source stays frozen throughout each root validation run.
 
@@ -101,7 +101,7 @@ being masked by the original member-activation failure. No compiler warnings or
 resource exhaustion. Independent conformance review approves the test split;
 no runtime change is included in this slice.
 
-## Remaining ownership work before beta reduction
+## Remaining ownership work and broader beta reduction
 
 Seven constraint acceptance failures remain: two disjunctive required-declaration
 cases, callee guard activation, selected-member guard activation, reconstructed
@@ -111,6 +111,8 @@ worlds disappear through cloud construction/precipitation, and captured negative
 conditions need correct activation at required uses. Do not promote all member
 guards globally: a guarded cloud element can fail without refuting its siblings.
 
+The independently reviewed [source audit](guard-ownership-audit.md) maps the
+current loss points in admission, attachment, capture and cloud construction.
 A general finite per-member ownership representation may be needed. It must
 separate member admissibility from independently required facts, survive names,
 applications and nested clouds, and reify using ordinary scoped source. An
@@ -118,7 +120,10 @@ immediate Select(Choice) syntax fusion is not a solution. Audit admission,
 freshening, captures, logical traversal, equality and reconstruction together.
 Inspection/source round trips and resolved allocation sharing remain invariants.
 
-After ownership correctness, implement the capture-safe construction beta-reduction
-acceptance in NextPrelude. It is still failing; neither this allocation repair nor
-scheduler/checkpoint planning completes it. Keep the existing nominal/module/
-residual/probe failures visible and rerun their slices after each semantic change.
+The broader capture-safe construction beta-reduction acceptance in NextPrelude
+remains failing and needs explicit preservation of formal-binder ownership across
+reductions. A separate bounded literal-only construction slice can advance without
+changing binder ownership or guard activation; see [construction beta](construction-beta.md).
+Neither the allocation repair nor scheduler/checkpoint planning completes broader
+beta support. Keep the existing nominal/module/residual/probe failures visible and
+rerun their slices after each semantic change.

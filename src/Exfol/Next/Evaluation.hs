@@ -3292,7 +3292,7 @@ evaluateBare environment expression = do
       values <- evaluate environment value
       evaluate (envInsert (Generated identifier) values environment) body
     Core.Guard {} | Just (input, output) <- guardedAssociation expression, binds input ->
-      pure [Rule input output environment]
+      constructRule environment input output
     Core.Guard target condition -> do
       admitted <- evaluate environment condition
       scopes <- concatMapM (admit environment) admitted
@@ -3311,7 +3311,7 @@ evaluateBare environment expression = do
       values <- evaluate environment operand
       fmap (List.nub . concat) $ mapM (precipitate environment) values
     Core.Associate inputPattern outputExpression
-      | binds inputPattern -> pure [Rule inputPattern outputExpression environment]
+      | binds inputPattern -> constructRule environment inputPattern outputExpression
       | otherwise -> do
           keys <- evaluate environment inputPattern >>= mapM materialize
           results <- evaluate environment outputExpression >>= mapM materialize
@@ -3456,6 +3456,75 @@ construct operation arguments = case (operation, arguments) of
       document <- either reject pure (XML.parse source)
       result <- either reject pure (transform document)
       pure [StringValue (XML.render result)]
+
+-- | Normalize a bounded literal beta fragment when constructing an already
+-- parameterized rule. Keeping the ordered formal list and the rule category
+-- unchanged is essential: an introduction moved across a callable boundary
+-- would change scope, and changing a rule into a row could run its output early.
+-- Unsupported applications retain their original syntax, rather than claiming
+-- that their reduction is semantically forbidden.
+constructRule :: Monad m => Environment -> Core.Expression -> Core.Expression
+  -> Evaluation m [Value]
+constructRule environment input output = do
+  let formals = localNames input
+  prepared <- if null formals then pure input else normalizeLiteralPattern input
+  let retained = if binds prepared && localNames prepared == formals then prepared else input
+  pure [Rule retained output environment]
+
+-- | One finite construction traversal, with no evaluation of captured code.
+-- Only pattern structure is descended; computation positions and quotations
+-- remain opaque unless they are the exact immediate application admitted here.
+-- Each visited eligibility/body node consumes the common reduction allowance.
+-- Replacements are not revisited. Substitution reuses the immutable argument
+-- tree, so repeated references neither replay work nor allocate fresh identity.
+--
+-- The argument and resulting body denote exactly one inert value, including
+-- when that value is an empty cloud. Thus strict argument existence is already
+-- established; this transformation cannot discard failure or nondeterminism.
+normalizeLiteralPattern :: Monad m => Core.Expression -> Evaluation m Core.Expression
+normalizeLiteralPattern expression = do
+  tick
+  case expression of
+    Core.Apply (Core.Associate (Core.Introduce parameter) body) argument -> do
+      inert <- inertLiteral argument
+      if inert then do
+        reduced <- literalBody parameter argument body
+        pure (maybe expression id reduced)
+      else pure expression
+    Core.Choice members -> Core.Choice <$> mapM normalizeLiteralPattern members
+    Core.Associate key result -> Core.Associate
+      <$> normalizeLiteralPattern key <*> normalizeLiteralPattern result
+    Core.Guard target condition ->
+      (`Core.Guard` condition) <$> normalizeLiteralPattern target
+    _ -> pure expression
+  where
+    inertLiteral :: Monad m => Core.Expression -> Evaluation m Bool
+    inertLiteral target = do
+      tick
+      case target of
+        Core.Number _ -> pure True
+        Core.Text _ -> pure True
+        Core.Choice members -> and <$> mapM inertLiteral members
+        Core.Associate key result -> do
+          keyInert <- inertLiteral key
+          resultInert <- inertLiteral result
+          pure (keyInert && resultInert)
+        _ -> pure False
+
+    literalBody :: Monad m => String -> Core.Expression -> Core.Expression
+      -> Evaluation m (Maybe Core.Expression)
+    literalBody parameter argument target = do
+      tick
+      case target of
+        Core.Name [name] | name == parameter -> pure (Just argument)
+        Core.Number _ -> pure (Just target)
+        Core.Text _ -> pure (Just target)
+        Core.Choice members -> fmap Core.Choice . sequence <$> mapM (literalBody parameter argument) members
+        Core.Associate key result -> do
+          preparedKey <- literalBody parameter argument key
+          preparedResult <- literalBody parameter argument result
+          pure (Core.Associate <$> preparedKey <*> preparedResult)
+        _ -> pure Nothing
 
 -- | Retain every whole-association guard inside its parameter scope. Peeling
 -- only one guard would evaluate the outer condition of a left-associated chain

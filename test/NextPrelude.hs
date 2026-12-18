@@ -29,7 +29,8 @@ main = hspec $ do
   converseLiteralCases
   computedLiteralCases
   comprehensionGroupingCases
-  describe "scope-preserving construction normalization" $
+  literalConstructionCases
+  describe "scope-preserving construction normalization" $ do
     it "beta-reduces an immediate association call in an enclosing input" $ do
       let query = "(((?q1 => ((q1 ?q2) => q2)) ?q0) => q0)"
           report = Probe.probe "beta-under-input" "" query
@@ -45,6 +46,48 @@ main = hspec $ do
           fail ("immediate association application remains unreduced: " ++ saved)
         _ -> pure ()
       Probe.probe "beta-reconstructed" "" saved `shouldBe` report
+    it "refutes a computed input whose unused argument has no results" $ do
+      let source = "f=(?outer, ((?ignored=>9) (...{})))=>outer;"
+      Probe.probe "beta-input-absence" source "f (7,9)" `shouldBe` Probe.NoOutputs
+
+-- These contractions have one inert argument value and no hidden effects or
+-- local binders in the replacement. Compare the constructed relation with an
+-- independently written normal form, then exercise matching and reconstruction.
+literalConstructionCases :: Spec
+literalConstructionCases = describe "literal-only construction beta reduction" $ do
+  mapM_ (\(label, argument, body, normal) -> it label $ do
+    let query = "((?outer, ((?x => " ++ body ++ ") (" ++ argument ++ "))) => outer)"
+        expected = "((?outer, " ++ normal ++ ") => outer)"
+        get expression = case Probe.probe "literal-beta-source" "" expression of
+          Probe.Success [Probe.Reusable source] -> pure source
+          other -> fail ("expected reusable relation for " ++ expression ++ "; got " ++ show other)
+    saved <- get query
+    reference <- get expected
+    saved `shouldBe` reference
+    again <- get saved
+    again `shouldBe` saved
+    Probe.probe "literal-beta-application" ("f=" ++ query ++ ";")
+      ("f (7, " ++ normal ++ ")") `shouldBe` Probe.Success [Probe.Reusable "7"]
+    Probe.probe "literal-beta-restored" ("f=" ++ saved ++ ";")
+      ("f (7, " ++ normal ++ ")") `shouldBe` Probe.Success [Probe.Reusable "7"])
+    [ ("reduces a literal identity application in the input", "5", "x", "5")
+    , ("duplicates one ground number without retaining the application", "5", "(x,x)", "(5,5)")
+    , ("keeps a singleton association distinct from a cloud of associations", "3=>5", "(x,x)", "((3=>5),(3=>5))")
+    , ("retains text inside literal row keys and outputs", "\"tag\"", "{x=>x}", "{\"tag\"=>\"tag\"}")
+    , ("duplicates a cloud as a value rather than precipitating its members", "{3;5}", "(x,x)", "({3;5},{3;5})")
+    , ("retains the successful empty cloud argument", "{}", "(x,x)", "({},{})")
+    , ("discharges an unused argument known to be an existing empty cloud", "{}", "9", "9")
+    ]
+  it "does not discard a failing unused argument" $ do
+    let source = "f=?outer=>((?ignored=>9) (...{}));"
+    Probe.probe "literal-beta-absence" source "f 7" `shouldBe` Probe.NoOutputs
+  it "keeps an outer binder distinct from the same-spelled inner parameter" $ do
+    let query = "((?x, ((?x => (x,x)) 5)) => x)"
+        expected = "((?outer, (5,5)) => outer)"
+    Probe.probe "literal-beta-shadow" "" query
+      `shouldBe` Probe.probe "literal-beta-shadow-reference" "" expected
+    Probe.probe "literal-beta-shadow-application" ("f=" ++ query ++ ";")
+      "f (7,(5,5))" `shouldBe` Probe.Success [Probe.Reusable "7"]
 
 -- Required library use beyond the currently solved inline nested collection.
 -- Keep this a real acceptance assertion while computed-key matching is incomplete.
