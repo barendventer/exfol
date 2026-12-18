@@ -10,6 +10,7 @@ import qualified Exfol.Next.Probe as Probe
 import qualified Exfol.Next.Syntax as Syntax
 import qualified System.Environment as Environment
 import qualified System.Exit as Exit
+import qualified System.IO as IO
 import qualified Test.QuickCheck as QC
 import qualified Test.QuickCheck.Random as Random
 import qualified Text.Read as Read
@@ -110,6 +111,8 @@ properties =
 -- QuickCheck version. A nonpositive sample count is rejected, never a vacuous pass.
 main :: IO ()
 main = do
+  -- Preserve the replay seed even if process containment interrupts a test.
+  IO.hSetBuffering IO.stdout IO.LineBuffering
   arguments <- Environment.getArgs
   (requestedSeed, count) <- either (\message -> putStrLn message >> Exit.exitFailure) pure (parseArguments arguments Nothing 100)
   seed <- maybe (QC.generate (QC.chooseInt (minBound, maxBound))) pure requestedSeed

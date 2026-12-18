@@ -7,6 +7,7 @@ Significant issues and decisions for human review: [review queue](review-queue.m
 
 | Capability | Current state | Record |
 | --- | --- | --- |
+| Randomized property testing | Opt-in QuickCheck suite; five bounded properties with seed replay, separate from deterministic checks | [Randomized tests](work/randomized-testing.md) |
 | Summary-first validation output | Implemented; full logs with bounded summaries and targeted excerpts; 8 pinned bounded process tests pass | [Check output](work/check-output-summaries.md) |
 | Unknown-callable narrowing | In progress: 26/29 focused and 82/87 nominal checks pass; local guard ownership, negative residuals and allocation reuse remain | [Callable narrowing](work/unknown-callable-narrowing.md) |
 | Inline converse output exclusions | Reviewed; 886 checks pass for inverse variable/context exclusions; installed engine verified | [Exclusions](work/inline-converse-exclusions.md) |
