@@ -90,6 +90,13 @@ remain clearly distinguished from implemented ones.
   contexts and refresh them at import boundaries as specified. See
   [binding inference](binding-inference.md) and
   [module boundaries](module-boundaries.md).
+  Constraint ownership may be internal bookkeeping, but every surviving
+  dependency must be expressible through ordinary scopes, sharing and constraints
+  in the reconstructed artifact. No private ownership identity may be required
+  to recover its meaning. Once a condition is proved refuted, its dependent
+  contributions may be erased without retaining their ownership; independent
+  contributions and shared uses must survive. Unresolved conditions cannot be
+  erased this way. Why-not provenance is separate from the semantic artifact.
 - **Suspended work remains refinable.** Suspension stops progress, not constraint
   propagation. Within one module or expression context, pending work stays linked
   to its shared variables, joint restrictions and dependent uses. Information

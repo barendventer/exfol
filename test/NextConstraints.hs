@@ -448,6 +448,30 @@ main = hspec $ do
       expect source "required" ["7"]
     it "does not activate a callee guard after a fixed nonmatching input" $
       expect "eq=?v=>v=>{};x=free;g=(1=>7):eq x 3;required=g 2;" "eq x 5" ["{}"]
+    it "keeps positive argument availability local through a captured closure" $ do
+      let source = "eq=?v=>v=>{};x=free;argument=99:eq x 3;" ++
+            "value=((?v=>?ignored=>v) argument) 0;"
+      expect source "eq x 5" ["{}"]
+      expect source "value:eq x 5" []
+      expect source "value:eq x 3" ["99"]
+    it "preserves positive argument ownership through joint reconstruction" $ do
+      let source = "eq=?v=>v=>{};x=free;argument=99:eq x 3;" ++
+            "value=((?v=>?ignored=>v) argument) 0;"
+      saved <- oneSource (Probe.probe "positive-argument-source" source "(x,value)")
+      let restored = "pair=" ++ saved ++ ";x=pair(0);value=pair(1);eq=?v=>v=>{};"
+      expect restored "eq x 5" ["{}"]
+      expect restored "value:eq x 5" []
+      expect restored "value:eq x 3" ["99"]
+      stableSource source "(x,value)"
+    it "erases only a refuted positive-guard contribution after reconstruction" $ do
+      let source = "eq=?v=>v=>{};x=free;value={99:eq x 3;123};"
+      saved <- oneSource (Probe.probe "positive-cloud-source" source "(x,value)")
+      let restored = "pair=" ++ saved ++ ";x=pair(0);value=pair(1);eq=?v=>v=>{};"
+      mapM_ (\program -> do
+        expect program "value:eq x 5" ["{123}"]
+        expect program "eq x 5" ["{}"])
+        [source,restored]
+      stableSource source "value:eq x 5"
     it "retains the selected cloud member's callee guard" $
       expect "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};required=r 1;" "eq x 9" []
     it "retains an allowed output under a selected cloud member's callee guard" $
