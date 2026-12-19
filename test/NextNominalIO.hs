@@ -213,6 +213,13 @@ main = hspec $ do
           allocated = probeAllocation source "tag"
       fmap (length . fst) allocated `shouldBe` Right 1
       fmap (length . snd) allocated `shouldBe` Right 9
+    it "allocates a whole-rule guarded output once across condition alternatives" $ do
+      let source = "eq=?v=>v=>{};x=free;y=free;g=(?ignored=>new):...{eq x 3;eq y 4};"
+          allocated = probeAllocation source "g 0"
+      fmap (length . fst) allocated `shouldBe` Right 1
+      fmap (length . snd) allocated `shouldBe` Right 9
+    it "does not allocate a whole-rule output before its parameter is supplied" $
+      noSpeculativeAllocation "eq=?v=>v=>{};g=(?n=>new):eq n 3;" "g"
     it "does not execute a finite rule's new while constructing or inspecting it" $
       noSpeculativeAllocation
         "domain = {1=>{}}; f = ?x => (new : domain(x));" "f"

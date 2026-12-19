@@ -81,5 +81,12 @@ Qualitative observations, not measured token accounting:
   condition before introducing another intermediate representation; source-frame
   and empty-support review should finish before starting a shared build.
 
+- A guard-fix feedback cycle stalled because follow-up implementation requests
+  were sent as messages after the worker had completed. Messaging an idle/completed
+  worker does not start another turn. Use an explicit follow-up task for resumed
+  implementation and check status before waiting for progress. This was observed
+  coordination delay, not a compiler/runtime performance issue or measured token
+  saving.
+
 Future handoffs should update these observations with concrete retry counts or
 elapsed-time evidence when available, and report only material changes.

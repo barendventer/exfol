@@ -2,9 +2,10 @@
 
 ## Status and owners
 
-The committed leaf-equation repair is implemented. The current positive guard
-ownership change is an uncommitted candidate under validation; do not infer
-completion of the whole parity milestone. Runtime writer: `branch_runtime`,
+The leaf-equation repair and bounded positive guard-evidence slice are implemented;
+the latter was independently reviewed, committed and pushed as `dc49e1f`. Do not
+infer completion of the whole parity milestone. The whole-rule correction now
+retains guard origin across stopped output and has independent integration approval. Runtime writer: `branch_runtime`,
 only `src/Exfol/Next/Evaluation.hs`. Coordinator owns tests, documentation,
 builds and integration. `branch_review` independently reviews the actual delta.
 Source is frozen during validation; existing dirty work is preserved.
@@ -107,12 +108,84 @@ are required gaps; six other constraint failures are inherited. Other suite
 failure names are unchanged from the recorded baseline. Browser/editor bundles
 were not rebuilt. Subsequent whole-rule changes require new validation.
 
+## Whole-association guard origin correction
+
+The independently reviewed follow-on retains a checked `RuleGuard` annotation over a `Rule`.
+Its positive count identifies the leading lowered output guards that originated
+around the whole association; condition syntax and captures remain in the one
+existing rule output. Construction validates the direct Rule payload and guard
+prefix bounds. Input matching precedes those conditions. Successful exact guard
+equations establish applicability even when output work stops; ordinary uncounted
+output guards retain their contribution-local meaning.
+
+Reconstruction hoists exactly the counted prefix using the same formal/capture
+renaming as the rule body. Finite literal-key normalization retains the origin
+marker for closed keys; it does not erase the semantic distinction with ordinary
+output guards. Unsupported literal normalization remains incomplete reasoning,
+not evidence of extensional inequality.
+
+Condition/output checkpoint frames use ordinary guarded constant-key applications,
+not re-execution of the original parameter pattern. One guarded binding occurrence
+shares pending output work across alternative proofs; admitted alternatives are
+semantic guarded work, not an unserializable Required-only environment. Future
+nominal occurrences remain deferred and share their original occurrence identity.
+Each counted descent removes one guard; all traversals remain finite and use the
+existing reduction allowance. No scheduler or budget increase is introduced.
+
+Final native validation is
+`.agent-logs/whole-rule-final-native-hbx3lorg/output.log`:
+
+| Suite | Passed / total |
+| --- | --- |
+| Core/parser | 657/657 |
+| Callable acceptance | 31/31 |
+| Constraints | 128/138 |
+| Nominal/I/O | 89/97 |
+| Modules | 57/69 |
+| Residual | 39/49 |
+| Probe | 81/82 |
+| Prelude | 639/644 |
+
+Across eight suites, 1,721/1,767 checks pass, with no GHC warnings or detected
+resource exhaustion. The original whole-rule stopped-output activation gap is
+resolved. All other pre-existing failure names are unchanged (the inline-support
+test was renamed for the clarified shared-solution-space contract). Two added
+required acceptance cases remain failing: budget reconstruction and nontrivial
+guard-origin comparison residuals. They are not expected errors or completed work.
+
+Nineteen of twenty-one positive guard-group checks pass: scope, joint source,
+explicit stopped-output resumption, closed-key lookup, neutral-guard comparisons
+and nested parameter timing. Nominal checks prove no construction-time allocation
+and one output allocation across alternative guard proofs. A concrete payload may
+remain a successful constrained result when unresolved required-callable support
+survives; tests exclude incompatible values and resume compatible refinements.
+
+Broad validation caught and repaired twelve island regressions from evaluating
+conditions before nested parameters existed, then one reconstruction regression
+from renaming the child body separately from its condition. Runtime and printer
+now preserve the same child-callable construction boundary. Guard-origin metadata
+alone cannot refute equality: identical canonical trees compare equal, syntactic
+successful empty-cloud guards can be removed without execution, and other
+marker-bearing differences decline the comparison rather than prove inequality.
+The remaining comparison acceptance requires that decline to carry reusable work,
+not the current opaque refusal.
+
+Budget-stop probes reach the shared driver's unavailable-source fallback before
+ordinary residual reconstruction. The added condition/output frames are
+source-reviewed, but this does not establish end-to-end reusable quota support.
+No browser/editor rebuild was performed. Independent final review accepted this
+bounded source/test/documentation snapshot for integration, not full guard-ownership
+completion. The reviewer inspected evidence but did not run independent builds.
+
 ## Remaining acceptance and next slices
 
-- Preserve whole-association guard origin for parameterized rules. Existing
-  `guardedAssociation` rewrites an outer rule guard into an output guard, losing
-  the distinction needed for early activation with stopped output. Do not promote
-  arbitrary output guards to callee guards or change when formal parameters bind.
+- Complete end-to-end budget-stop reconstruction of whole-rule applicability.
+  Explicit stopped outputs now retain guard origin in the candidate; shared driver
+  unsupported source frames still block reusable quota checkpoints. Do not confuse
+  in-process resumption with the required source reconstruction.
+- Nontrivial guard-origin comparison must reify its unfinished equation rather
+  than emit an opaque unsupported-comparison error. Neutral-guard equality and
+  preservation against metadata-only false inequality are implemented separately.
 - Six inherited constraint gaps remain: two disjunctive declarations, negative
   selected-member activation, reconstructed-member activation, captured output
   exclusions and CLI output exclusion. Negative evidence is not certified by the
@@ -130,6 +203,6 @@ were not rebuilt. Subsequent whole-rule changes require new validation.
   across reduction; see `construction-beta.md`. Ordinary name substitution is
   insufficient.
 
-Finish actual native boundary validation and independent review before committing
-this candidate. Keep unresolved tests visible and report delivered slices
+Next repair individual-binding reconstruction and the reusable budget/comparison
+residual boundaries. Keep unresolved tests visible and report delivered slices
 separately from the remaining parity milestone.

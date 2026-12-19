@@ -541,8 +541,65 @@ main = hspec $ do
       expect source "required" ["7"]
     it "activates an applicable callee guard before its output finishes" $ do
       let source = prefix ++ "h=free;g=(?ignored=>h 5):eq x 3;required=g 0;"
-      expect source "x" ["3"]
+      expectConstrained source "x"
+      expect source "x:eq x 5" []
+      expect source "x:((5=>7)=>{})(h)" ["3"]
       expect source "required:((5=>7)=>{})(h)" ["7"]
+    it "does not promote an ordinary output guard to whole-rule ownership" $ do
+      let source = prefix ++ "h=5=>7;g=?ignored=>(h 5:eq x 3);required=g 0;"
+      expect source "eq x 5" ["{}"]
+      expect source "required:eq x 5" []
+    it "activates a whole-rule guard relating its parameter to a capture" $ do
+      let source = prefix ++ "h=free;g=(?n=>h n):eq n x;required=g 0;"
+      expectConstrained source "x"
+      expect source "x:eq x 1" []
+      expect source "x:((0=>7)=>{})(h)" ["0"]
+      expect source "required:((0=>7)=>{})(h)" ["7"]
+    it "retains whole-rule guard origin through joint reconstruction before output completion" $ do
+      let source = prefix ++ "h=free;g=(?ignored=>h 5):eq x 3;"
+      saved <- oneSource (Probe.probe "whole-rule-guard-source" source "(x,g,h)")
+      let restored = "pair=" ++ saved ++ ";x=pair(0);g=pair(1);h=pair(2);required=g 0;"
+      expectConstrained restored "x"
+      expect restored "x:((?v=>v=>{}) x 5)" []
+      expect restored "x:((5=>7)=>{})(h)" ["3"]
+      expect restored "required:((5=>7)=>{})(h)" ["7"]
+      stableSource source "(x,g,h)"
+    it "binds whole-rule guard parameters before testing a stopped output" $ do
+      let source = "eq=?v=>v=>{};h=free;g=(?n=>h n):eq n 3;"
+      expect source "g 5" []
+      expect source "(g 3):((3=>7)=>{})(h)" ["7"]
+      stableSource source "(h,g)"
+    it "defers whole-rule conditions until nested input parameters exist" $ do
+      let source = "eq=?v=>v=>{};g=(?outer=>?inner=>inner):eq inner 3;"
+      expect source "g 0 3" ["3"]
+      expect source "g 0 5" []
+      stableSource source "g 0"
+    it "reconstructs whole-rule applicability after a reduction-budget stop" $ do
+      let source = "eq=?v=>v=>{};x=free;h=free;g=(?n=>h n):eq x 3;"
+          report = Probe.probeReport (Probe.defaultOptions { Probe.reductionLimit = 180 })
+            "whole-rule-budget" source "g 0"
+      saved <- case Probe.reportResult report of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable stopped whole-rule work; got " ++ show other)
+      let restored = source ++ "required=" ++ saved ++ ";"
+      expectConstrained restored "x"
+      expect restored "x:eq x 5" []
+      expect restored "required:((0=>7)=>{})(h)" ["7"]
+    it "matches a closed whole-rule guarded relation key against itself" $
+      expect "key=(?v=>v):{};table=key=>7;" "table key" ["7"]
+    mapM_ (\query -> it ("does not refute neutral guard equivalence from origin alone: " ++ query) $ do
+      let source = "eq=?v=>v=>{};a=(?p=>p):{};b=?p=>(p:{});"
+      case Probe.probe "neutral-guard-comparison" source query of
+        Probe.Success outputs -> mapM outputSource outputs >>= (`shouldBe` ["{}"])
+        Probe.Stopped (Probe.Reusable _) _ -> pure ()
+        other -> fail ("expected equality or reusable comparison work; got " ++ show other))
+      ["eq a b", "eq {a} {b}"]
+    it "retains reusable work for a nontrivial guard-origin comparison" $ do
+      let source = "eq=?v=>v=>{};a=(?p=>p):not ((3=>{}) p);b=?p=>(p:not ((3=>{}) p));"
+      case Probe.probe "guard-origin-residual" source "eq a b" of
+        Probe.Success outputs -> mapM outputSource outputs >>= (`shouldBe` ["{}"])
+        Probe.Stopped (Probe.Reusable _) _ -> pure ()
+        other -> fail ("expected equality or reusable comparison work; got " ++ show other)
     it "retains a guard while construction of its callable target is stopped" $ do
       let source = prefix ++ "h=free;g=(h 0):eq x 3;required=g 1;" ++
             "selected=((0=>(1=>7))=>{})(h);"
@@ -635,6 +692,13 @@ expect source query expected = case Probe.probe "constraint-regression" source q
     actual <- mapM outputSource outputs
     List.sort (List.nub actual) `shouldBe` List.sort (List.nub expected)
   other -> fail ("expected ground outputs " ++ show expected ++ "; got " ++ show other)
+
+-- A concrete payload may still depend on an unresolved required callable.
+-- Preserve that support instead of requiring an unconditional ground answer.
+expectConstrained :: String -> String -> IO ()
+expectConstrained source query = case Probe.probe "guard-support" source query of
+  Probe.Constrained outputs -> outputs `shouldSatisfy` (not . null)
+  other -> fail ("expected a successful constrained solution; got " ++ show other)
 
 -- Check immediate canonical stability, then repeat once more to catch guard growth.
 stableSource :: String -> String -> IO ()

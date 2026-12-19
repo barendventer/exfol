@@ -170,6 +170,10 @@ positiveValues equations = concat [[left,right] | PositiveEquation left right <-
 data Value where
   -- Existing successful data with finite retained declaration constraints.
   -- A pending declaration is not an output and proves no lookup existence.
+  -- Whole-association guards stay deferred in the Rule's output scope. The
+  -- count identifies only the leading guards that originated on the callee.
+  -- Producers enforce a positive count, direct Rule payload and enough guards.
+  RuleGuard :: Int -> Value -> Value
   ProducedEvidence :: [PositiveEquation] -> Value -> Value
   OwnedGuard :: [PositiveEquation] -> Value -> Value
   ContextualValue :: [Work] -> Value -> Value
@@ -282,6 +286,7 @@ data SavedLookup where
 
 -- Clouds denote sets; rule equality here only recognizes identical scoped syntax.
 instance Eq Value where
+  RuleGuard a x == RuleGuard b y = a == b && x == y
   ProducedEvidence a x == ProducedEvidence b y = a == b && x == y
   OwnedGuard a x == OwnedGuard b y = a == b && x == y
   ContextualValue a x == ContextualValue b y = a == b && x == y
@@ -476,6 +481,7 @@ semanticEnvironment scope = Environment
 
 semanticValue :: Value -> Value
 semanticValue value = case value of
+  RuleGuard count result -> RuleGuard count (semanticValue result)
   ProducedEvidence facts result -> ProducedEvidence (map (mapPositiveEquation semanticValue) facts) (semanticValue result)
   OwnedGuard facts result -> OwnedGuard (map (mapPositiveEquation semanticValue) facts) (semanticValue result)
   Rule input output captured -> Rule input output (semanticEnvironment captured)
@@ -496,6 +502,7 @@ completionPayload scope context@(CompletionContext _ _ _ _ _) = prune
   where
     retained = completionRetains scope context
     prune value = case value of
+      RuleGuard count result -> RuleGuard count (prune result)
       ProducedEvidence facts result -> ProducedEvidence (map (mapPositiveEquation prune) facts) (prune result)
       OwnedGuard facts result -> OwnedGuard (map (mapPositiveEquation prune) facts) (prune result)
       ContextualValue contexts result -> withApplicationContexts
@@ -1262,7 +1269,7 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
         withSourceLeaf (Application (inspectionWork functions) (inspectionWork arguments)) $ do
           inspectApplication functions arguments
     Core.Guard {} | Just (input, _) <- guardedAssociation expression, binds input ->
-      CompleteInspection <$> evaluate environment expression
+      CompleteInspection <$> constructGuardedRule environment expression
     Core.Guard target condition -> do
       let targetWork = Deferred target environment
           conditionWork = Deferred condition environment
@@ -1530,6 +1537,7 @@ moduleUnfinished keys scope = any (\key -> Map.member key (pendingBindings scope
 
 interfaceMembers :: Monad m => Value -> Evaluation m [Value]
 interfaceMembers value = case value of
+  guarded@RuleGuard {} -> pure [guarded]
   ProducedEvidence facts interface -> map (producedEvidence facts) <$> interfaceMembers interface
   OwnedGuard facts interface -> map (ownedGuard facts) <$> interfaceMembers interface
   row@Row {} -> pure [row]
@@ -1762,6 +1770,7 @@ allEnvironmentIds environment = concatMap keyIds (map fst (envToList environment
 
 allValueIds :: Value -> [Int]
 allValueIds value = logicalIds value ++ case value of
+  RuleGuard _ result -> allValueIds result
   ProducedEvidence facts result -> allValueIds result ++ concatMap allValueIds (positiveValues facts)
   OwnedGuard facts result -> allValueIds result ++ concatMap allValueIds (positiveValues facts)
   Rule _ _ captured -> allEnvironmentIds captured
@@ -1804,6 +1813,7 @@ renameEnvironment renaming environment = Environment
 
 renameValue :: Map.Map Int Int -> Value -> Value
 renameValue renaming value = case value of
+  RuleGuard count result -> RuleGuard count (recur result)
   ProducedEvidence facts result -> ProducedEvidence (map (mapPositiveEquation recur) facts) (recur result)
   OwnedGuard facts result -> OwnedGuard (map (mapPositiveEquation recur) facts) (recur result)
   Logical old -> Logical (identifier old)
@@ -1838,7 +1848,14 @@ renameWork renaming work = case work of
   where recur = renameWork renaming
 
 inspectGuard :: Monad m => Environment -> Core.Expression -> [Value] -> Evaluation m Inspection
-inspectGuard environment target values = do
+inspectGuard = inspectGuardUsing inspectTail retainOwned (\_ _ action -> action)
+
+inspectGuardUsing :: Monad m
+  => (Environment -> Core.Expression -> Evaluation m Inspection)
+  -> ([PositiveEquation] -> Inspection -> Evaluation m Inspection)
+  -> ([(Environment,[PositiveEquation])] -> Core.Expression -> Evaluation m Inspection -> Evaluation m Inspection)
+  -> Environment -> Core.Expression -> [Value] -> Evaluation m Inspection
+inspectGuardUsing inspectTarget own targetFrame environment target values = do
   branches <- concatMapM (\value -> do
     scopes <- admit environment value >>= mapM refreshBindings
     pure [(scope,conditionEvidence value) | scope <- scopes]) values
@@ -1846,14 +1863,92 @@ inspectGuard environment target values = do
   if allocating then do
     -- Construct once under all admitted worlds, then specialize immutable
     -- contributions; a condition disjunction must not replay target allocation.
-    shared <- inspectTail (envInsert Required [scopeResult scope (Cloud []) | (scope,_) <- branches] environment) target
+    shared <- targetFrame branches target
+      (inspectTarget (envInsert Required [scopeResult scope (Cloud []) | (scope,_) <- branches] environment) target)
     inspectSourceAlternatives
       [(inspectionWork shared, own facts shared >>= attachInspection scope) | (scope,facts) <- branches]
   else inspectSourceAlternatives
     [(Deferred target scope, withSourceFrame (Scoped scope) (Deferred target scope)
-      (inspectTail scope target >>= own facts >>= attachInspection scope)) | (scope,facts) <- branches]
+      (targetFrame [(scope,facts)] target (inspectTarget scope target)
+        >>= own facts >>= attachInspection scope)) | (scope,facts) <- branches]
+
+
+-- | Consume only the whole-association prefix after input matching. Its
+-- successful conditions establish callee applicability even if the output then
+-- stops. Ordinary output guards use 'inspectTail' and remain value-local.
+-- Each descent removes one recorded guard. Conditions and target construction
+-- keep their original outermost-first order and shared allocation action.
+inspectRuleOutput :: Monad m => Int -> Environment -> Core.Expression -> Evaluation m Inspection
+inspectRuleOutput 0 scope output = inspectTail scope output
+inspectRuleOutput count scope expression = case expression of
+  -- Construct the child callable before consuming its whole-association guards.
+  -- Its own parameters do not exist until that callable is applied. This is
+  -- also the construction boundary for guards independent of those parameters.
+  Core.Guard target _ | count > 0,
+    Just (input,_) <- guardedAssociation target, binds input -> inspectTail scope expression
+  Core.Guard target condition | count > 0 -> do
+    frozen <- suspendRuleOutput (count - 1) scope target
+    case frozen of
+      Deferred body captured -> do
+        let residual = Rule (Core.Number 0) body captured
+            callee = if count == 1 then residual else RuleGuard (count - 1) residual
+            continue progress = Application (Guarded (Evaluated callee) progress)
+              (Evaluated (IntegerValue 0))
+            conditionWork = Deferred condition scope
+        admitted <- withSourceFrame continue conditionWork
+          (inspectTail scope condition >>= reifyInspection)
+        previews <- inspectGuardUsing (inspectRuleOutput (count - 1)) activateCondition
+          withApplicableOutputFrames captured body (knownValues admitted)
+        case admitted of
+          CompleteInspection _ -> pure previews
+          _ -> combineInspection [previews,StoppedInspection
+            (SavedLookup (continue (inspectionWork admitted)) emptyEnvironment)]
+      _ -> rejectWith ImplementationError "pending whole-rule guard lost its frozen target"
+  _ -> rejectWith ImplementationError "whole-rule output lost its recorded guard prefix"
   where
-    own = retainOwned
+    activateCondition facts result = do
+      worlds <- positiveWorlds facts
+      withCallWorlds worlds result >>= retainProduced facts
+
+-- Freeze counted guards as computation positions even when the underlying
+-- output itself is another association. Only its actual future body retains
+-- the usual association-construction boundary.
+suspendRuleOutput :: Monad m => Int -> Environment -> Core.Expression -> Evaluation m Work
+suspendRuleOutput 0 scope target = suspendAllocations scope target
+suspendRuleOutput count scope expression = case expression of
+  Core.Guard target condition | count > 0 -> do
+    frozenCondition <- suspendAllocations scope condition
+    case frozenCondition of
+      Deferred conditionBody conditionScope -> do
+        frozenTarget <- suspendRuleOutput (count - 1) conditionScope target
+        case frozenTarget of
+          Deferred targetBody targetScope -> pure (Deferred (Core.Guard targetBody conditionBody) targetScope)
+          _ -> rejectWith ImplementationError "counted guard target lost its deferred scope"
+      _ -> rejectWith ImplementationError "counted guard condition lost its deferred scope"
+  _ -> rejectWith ImplementationError "counted guard allocation traversal lost its prefix"
+
+-- | A budget checkpoint inside an output must retain independently established
+-- applicability, not just an ambient solved scope. The private pending reference
+-- stores the current Work hole in an ordinary constant-key rule; reconstruction
+-- expands it through the existing generated-reference/source machinery. No
+-- original input pattern or evaluated allocation is run again.
+withApplicableOutputFrames :: Monad m => [(Environment,[PositiveEquation])]
+  -> Core.Expression -> Evaluation m Inspection -> Evaluation m Inspection
+withApplicableOutputFrames [] _ action = action
+withApplicableOutputFrames branches@((scope,_):_) target action = do
+  state <- State.get
+  let origin = nextLogical state
+      identifier = negate (origin + 1)
+  State.put state { nextLogical = origin + 1 }
+  let frame hole =
+        let guardedHole = Guarded hole (Alternatives
+              [Evaluated (scopeResult captured (Cloud [])) | (captured,_) <- branches])
+            sharedHole = BindingOccurrence origin (occurrenceSupport guardedHole) guardedHole
+        in alternativeWork
+        [Application (Evaluated (ownedGuard facts (Rule (Core.Number 0)
+          (Core.Local identifier) (envPending (Generated identifier) sharedHole captured))))
+          (Evaluated (IntegerValue 0)) | (captured,facts) <- branches]
+  withSourceFrame frame (Deferred target scope) action
 
 
 -- Independent shared computations can be cached before an earlier one finishes.
@@ -1984,56 +2079,61 @@ inspectApply function argument = do
           (Evaluated (scopeResult scope output),
             pure (CompleteInspection [scopeResult scope output]))
         activateMatchedOwner owners attempts result
-      Rule input output captured -> do
-        let lexical = activateRule input captured
-            localInverse = unsupportedLocalInverse lexical input
-            preflightStop = unsupportedStructuralMatch input actual || localInverse
-        attempted <- if preflightStop then do
-          let message = if localInverse then "inverse matching through local declarations remains unresolved"
-                else "matching symbolic association structure remains unresolved"
-              reason = if localInverse then UnsupportedInverse else UnsupportedMatching
-              diagnostic = (stopDiagnostic reason message)
-                { diagnosticVariables = logicalIds actual
-                , diagnosticObligations = ["match symbolic association structure"] }
-          pure (Left (InspectionFailure UnsupportedEvaluation message [diagnostic] False))
-          else attemptUnsupported (admitSaved lexical (contextEnvironment caller)
-            >>= concatMapM (\scope -> matchAttempts (MatchAttempt scope [Cloud []] [] True) input actual))
-        case attempted of
-          Left failure -> do
-            case failureDiagnostics failure of
-              diagnostic:_ -> recordDiagnostic (Application (Evaluated target) (Evaluated actual)) (diagnostic
-                { diagnosticVariables = logicalIds actual
-                , diagnosticObligations = ["match the supplied value against the association input"] })
-              [] -> pure ()
-            allocatingPattern <- if preflightStop then pure False
-              else matchingMayAllocate lexical input
-            if allocatingPattern then raiseFailure failure
-              else pure (StoppedInspection (SavedLookup
-                (Application (Evaluated (ownedGuard owners target)) (Evaluated actual)) emptyEnvironment))
-          Right attempts -> do
-            let scopes = matchedScopes attempts
-            if null scopes then recordProof ProvedMismatch "the association input does not match the supplied argument" else pure ()
-            allocating <- if length scopes > 1 then mayAllocate lexical output else pure False
-            result <- if allocating then do
-              let readsParameters = referencesParameters (localNames input) output
-              if readsParameters then rejectStop AllocationDependency "allocation under distinct parameter matches requires structural occurrence sharing"
-                else do
-                  shared <- inspectTail (envInsert Required [scopeResult scope (Cloud []) | scope <- scopes] lexical) output
-                  inspectSourceAlternatives
-                    [(inspectionWork shared, retainProduced facts shared >>= attachInspection scope)
-                    | MatchAttempt scope _ facts True <- attempts]
-            -- Match ordinary application: materialize completed outputs before
-            -- another caller can compare them. Rendering at the outer probe
-            -- boundary is too late, and would make inline and named uses differ.
-            -- mapKnownInspection leaves pending work intact.
-            else inspectMatchedOutputs attempts $ \scope ->
-              (Deferred output scope, withSourceFrame (Scoped scope) (Deferred output scope)
-                (inspectTail scope output
-                  >>= mapKnownInspection (\value -> (:[]) <$> materialize value)
-                  >>= attachInspection scope))
-            withCallWorlds (matchedRequirements attempts) result
-              >>= activateMatchedOwner owners attempts
+      RuleGuard count body -> do
+        (input,output,captured) <- checkedRuleGuard count body
+        inspectRule count owners caller target input output captured actual
+      Rule input output captured -> inspectRule 0 owners caller target input output captured actual
       _ -> CompleteInspection <$> applyBare target (resolve caller actual)
+    inspectRule guardCount owners caller target input output captured actual = do
+      let lexical = activateRule input captured
+          localInverse = unsupportedLocalInverse lexical input
+          preflightStop = unsupportedStructuralMatch input actual || localInverse
+      attempted <- if preflightStop then do
+        let message = if localInverse then "inverse matching through local declarations remains unresolved"
+              else "matching symbolic association structure remains unresolved"
+            reason = if localInverse then UnsupportedInverse else UnsupportedMatching
+            diagnostic = (stopDiagnostic reason message)
+              { diagnosticVariables = logicalIds actual
+              , diagnosticObligations = ["match symbolic association structure"] }
+        pure (Left (InspectionFailure UnsupportedEvaluation message [diagnostic] False))
+        else attemptUnsupported (admitSaved lexical (contextEnvironment caller)
+          >>= concatMapM (\scope -> matchAttempts (MatchAttempt scope [Cloud []] [] True) input actual))
+      case attempted of
+        Left failure -> do
+          case failureDiagnostics failure of
+            diagnostic:_ -> recordDiagnostic (Application (Evaluated target) (Evaluated actual)) (diagnostic
+              { diagnosticVariables = logicalIds actual
+              , diagnosticObligations = ["match the supplied value against the association input"] })
+            [] -> pure ()
+          allocatingPattern <- if preflightStop then pure False
+            else matchingMayAllocate lexical input
+          if allocatingPattern then raiseFailure failure
+            else pure (StoppedInspection (SavedLookup
+              (Application (Evaluated (ownedGuard owners target)) (Evaluated actual)) emptyEnvironment))
+        Right attempts -> do
+          let scopes = matchedScopes attempts
+          if null scopes then recordProof ProvedMismatch "the association input does not match the supplied argument" else pure ()
+          allocating <- if length scopes > 1 then mayAllocate lexical output else pure False
+          result <- if allocating then do
+            let readsParameters = referencesParameters (localNames input) output
+            if readsParameters then rejectStop AllocationDependency "allocation under distinct parameter matches requires structural occurrence sharing"
+              else do
+                shared <- inspectRuleOutput guardCount (envInsert Required [scopeResult scope (Cloud []) | scope <- scopes] lexical) output
+                inspectSourceAlternatives
+                  [(inspectionWork shared, retainProduced facts shared >>= attachInspection scope)
+                  | MatchAttempt scope _ facts True <- attempts]
+          -- Match ordinary application: materialize completed outputs before
+          -- another caller can compare them. Rendering at the outer probe
+          -- boundary is too late, and would make inline and named uses differ.
+          -- mapKnownInspection leaves pending work intact.
+          else inspectMatchedOutputs attempts $ \scope ->
+            (Deferred output scope, withSourceFrame (Scoped scope) (Deferred output scope)
+              (inspectRuleOutput guardCount scope output
+                >>= mapKnownInspection (\value -> (:[]) <$> materialize value)
+                >>= attachInspection scope))
+          withCallWorlds (matchedRequirements attempts) result
+            >>= activateMatchedOwner owners attempts
+
     inspectConditional owners caller target actual = do
       scopes <- admit caller target
       inspectSourceAlternatives
@@ -2328,6 +2428,7 @@ inspectPendingGuard scope target admitted = do
 -- lookup, and never claims either success or absence. No expression is run.
 unsupportedStructuralMatch :: Core.Expression -> Value -> Bool
 unsupportedStructuralMatch patternExpression value = case (patternExpression,bare value) of
+  (Core.Associate _ _,RuleGuard {}) -> True
   (Core.Associate _ _,Rule {}) -> True
   (Core.Associate key output,Row actualKey actualOutput) ->
     unsupportedStructuralMatch key actualKey || unsupportedStructuralMatch output actualOutput
@@ -2361,6 +2462,7 @@ unsupportedLocalInverse environment expression = case expression of
       Rule _ output _ -> containsLocalDeclarations output
       Cloud members -> any localOutput members
       Sealed interface -> localOutput interface
+      RuleGuard _ target -> localOutput target
       ProducedEvidence _ target -> localOutput target
       OwnedGuard _ target -> localOutput target
       ContextualValue _ target -> localOutput target
@@ -2381,6 +2483,7 @@ matchingMayAllocate environment expression = do
           <*> matchingMayAllocate captured output
         Cloud members -> or <$> mapM value members
         Row key output -> (||) <$> value key <*> value output
+        RuleGuard _ body -> value body
         ProducedEvidence _ _ -> pure True
         OwnedGuard _ _ -> pure True
         ContextualValue _ _ -> pure True
@@ -2720,6 +2823,7 @@ workBinderNames work = case work of
   Deferred expression _ -> expressionNames expression
   where
     valueNames value = case value of
+      RuleGuard _ result -> valueNames result
       ProducedEvidence facts result -> valueNames result ++ concatMap valueNames (positiveValues facts)
       OwnedGuard facts result -> valueNames result ++ concatMap valueNames (positiveValues facts)
       Rule input output captured -> expressionNames input ++ expressionNames output
@@ -2789,6 +2893,7 @@ prepareSourceSharing work = State.modify' (\state -> state
       identifier < 0 && saved == emptyEnvironment
     privateAllocation _ _ = False
     valueOccurrences value = case value of
+      RuleGuard _ result -> valueOccurrences result
       ProducedEvidence facts result -> valueOccurrences result ++ concatMap valueOccurrences (positiveValues facts)
       OwnedGuard facts result -> valueOccurrences result ++ concatMap valueOccurrences (positiveValues facts)
       ContextualValue contexts result -> valueOccurrences result ++ concatMap occurrences contexts
@@ -2847,6 +2952,7 @@ reconstructionWork inherited work = do
   tick
   let recur = reconstructionWork inherited
       value current = case current of
+        RuleGuard count result -> RuleGuard count (value result)
         ProducedEvidence facts result -> producedEvidence facts (value result)
         OwnedGuard facts result -> ownedGuard facts (value result)
         ContextualValue contexts result -> withApplicationContexts
@@ -3058,6 +3164,7 @@ registerBindings bindings = State.modify' (\state -> state { symbolNames = if co
     namedSymbols path (Sealed interface) = namedSymbols path interface
     namedSymbols path (Cloud members) = concat
       [namedSymbols (path ++ [name]) member | Row (StringValue name) member <- members]
+    namedSymbols path (RuleGuard _ result) = namedSymbols path result
     namedSymbols path (ProducedEvidence _ result) = namedSymbols path result
     namedSymbols path (OwnedGuard _ result) = namedSymbols path result
     namedSymbols path (ContextualValue _ result) = namedSymbols path result
@@ -3419,8 +3526,8 @@ evaluateBare environment expression = do
     Core.Share identifier value body -> do
       values <- evaluate environment value
       evaluate (envInsert (Generated identifier) values environment) body
-    Core.Guard {} | Just (input, output) <- guardedAssociation expression, binds input ->
-      constructRule environment input output
+    Core.Guard {} | Just (input, _) <- guardedAssociation expression, binds input ->
+      constructGuardedRule environment expression
     Core.Guard _ _ -> inspectTail environment expression >>= strictInspection
     Core.Not condition -> do
       admitted <- evaluate environment condition
@@ -3511,6 +3618,7 @@ apply function argument = do
 applyBare :: Monad m => Value -> Value -> Evaluation m [Value]
 applyBare function argument =
   case function of
+    guarded@RuleGuard {} -> inspectApply guarded argument >>= strictInspection
     ProducedEvidence facts body -> map (producedEvidence facts) <$> apply body argument
     OwnedGuard facts body -> map (producedEvidence facts) <$> apply body argument
     Sealed interface -> apply interface argument
@@ -3654,6 +3762,29 @@ normalizeLiteralPattern expression = do
 -- only one guard would evaluate the outer condition of a left-associated chain
 -- before its input parameters exist. This finite syntax walk preserves the guard
 -- grouping on the output and does not execute any condition or allocation.
+-- | Retain guard origin without copying condition syntax or captures. The
+-- original lowering still owns the sole output tree; no condition executes
+-- before the rule's input has introduced its local parameters.
+constructGuardedRule :: Monad m => Environment -> Core.Expression -> Evaluation m [Value]
+constructGuardedRule environment expression = case guardedAssociation expression of
+  Just (input,output) | count > 0 -> do
+    rules <- constructRule environment input output
+    mapM (\rule -> checkedRuleGuard count rule >> pure (RuleGuard count rule)) rules
+  _ -> rejectWith ImplementationError "invalid whole-association guard construction"
+  where
+    count = leadingGuards expression
+
+leadingGuards :: Core.Expression -> Int
+leadingGuards (Core.Guard target _) = 1 + leadingGuards target
+leadingGuards _ = 0
+
+checkedRuleGuard :: Monad m => Int -> Value
+  -> Evaluation m (Core.Expression, Core.Expression, Environment)
+checkedRuleGuard count value = case value of
+  Rule input output captured | count > 0 && count <= leadingGuards output ->
+    pure (input,output,captured)
+  _ -> rejectWith ImplementationError "whole-association guard lost its Rule or guard prefix"
+
 guardedAssociation :: Core.Expression -> Maybe (Core.Expression, Core.Expression)
 guardedAssociation expression = case expression of
   Core.Associate input output -> Just (input, output)
@@ -3746,6 +3877,13 @@ sourceIn :: Monad m => [String] -> Value -> Evaluation m Syntax.Expression
 sourceIn occupied value = do
   tick
   case value of
+    RuleGuard count result -> do
+      (input,output,captured) <- checkedRuleGuard count result
+      reserved <- reservedNames <$> State.get
+      expression <- guardedRuleSource count (Set.toList reserved ++ occupied) captured Map.empty Map.empty input output
+      pure (if capturedModuleAuthority input output captured then
+        Syntax.Apply (Syntax.Module "Closure" [Syntax.Bind "closure" expression]) (Syntax.Text "closure")
+        else expression)
     ProducedEvidence facts result -> do
       body <- sourceIn occupied result
       foldM (\target (PositiveEquation left right) -> do
@@ -3844,7 +3982,12 @@ sourceIn occupied value = do
     memberWrapped wrapper memberValue = Syntax.Spread . Syntax.Choice . pure <$> sourceIn occupied (wrapper memberValue)
 
 ruleSource :: Monad m => [String] -> Environment -> Map.Map String String -> Map.Map Int Syntax.Expression -> Core.Expression -> Core.Expression -> Evaluation m Syntax.Expression
-ruleSource occupied captured enclosing shared input output = do
+ruleSource occupied captured enclosing shared input output =
+  guardedRuleSource 0 occupied captured enclosing shared input output
+
+guardedRuleSource :: Monad m => Int -> [String] -> Environment -> Map.Map String String
+  -> Map.Map Int Syntax.Expression -> Core.Expression -> Core.Expression -> Evaluation m Syntax.Expression
+guardedRuleSource count occupied captured enclosing shared input output = do
   thunks <- sourceThunkDefinitions <$> State.get
   let locals = List.nub (localNames input)
       candidates = ["q" ++ show n | n <- [(0::Int)..]]
@@ -3855,8 +3998,16 @@ ruleSource occupied captured enclosing shared input output = do
         (map fst thunks ++ occupied ++ workBinderNames (Deferred output captured))) candidates)
       renaming = Map.union (Map.fromList (zip locals names)) enclosing
       used = occupied ++ names
-  Syntax.Associate <$> coreSource used captured renaming shared True input
-    <*> futureSource used captured renaming shared output
+  key <- coreSource used captured renaming shared True input
+  let emit remaining expression
+        | remaining == 0 = Syntax.Associate key <$> futureSource used captured renaming shared expression
+        | Core.Guard target _ <- expression,
+          Just (childInput,_) <- guardedAssociation target, binds childInput =
+            Syntax.Associate key <$> futureSource used captured renaming shared expression
+        | Core.Guard target condition <- expression = Syntax.Guard
+            <$> emit (remaining - 1) target <*> futureSource used captured renaming shared condition
+        | otherwise = rejectWith ImplementationError "whole-association source lost its guard prefix"
+  emit count output
 
 -- | Source for code which has not executed. Future allocation remains syntax;
 -- allocated symbols are values and still use ordinary nominal reconstruction.
@@ -3883,7 +4034,7 @@ futureSource occupied captured renaming shared expression = do
     Core.Apply function argument -> Syntax.Apply <$> recur function <*> recur argument
     Core.Associate input output -> ruleSource occupied captured renaming shared input output
     Core.Guard {} | Just (input,output) <- guardedAssociation expression, binds input ->
-      ruleSource occupied captured renaming shared input output
+      guardedRuleSource (leadingGuards expression) occupied captured renaming shared input output
     Core.Guard target condition -> Syntax.Guard <$> recur target <*> recur condition
     Core.Not condition -> Syntax.Not <$> recur condition
     Core.Select operand -> Syntax.Select <$> recur operand
@@ -4095,7 +4246,7 @@ coreSource occupied captured renaming shared patternContext expression = do
       | otherwise -> ruleSource occupied captured renaming shared input output
     Core.Guard {} | not patternContext,
       Just (input,output) <- guardedAssociation expression, binds input ->
-        ruleSource occupied captured renaming shared input output
+        guardedRuleSource (leadingGuards expression) occupied captured renaming shared input output
     Core.Guard target condition -> Syntax.Guard <$> recur target
       <*> futureSource occupied captured renaming shared condition
     Core.Not condition -> Syntax.Not <$> recur condition
@@ -4203,6 +4354,7 @@ matchAttempts attempt@(MatchAttempt environment worlds facts True) patternExpres
       Row actualKey actualResult -> do
         keys <- matchAttempts attempt key actualKey
         finishShape attempt value =<< concatMapM (\next -> matchAttempts next result actualResult) keys
+      RuleGuard {} -> rejectStop UnsupportedMatching "matching symbolic association structure remains unresolved"
       Rule {} -> rejectStop UnsupportedMatching "matching symbolic association structure remains unresolved"
       Logical _ -> rejectStop UnsupportedMatching "matching an unresolved association shape remains unresolved"
       _ -> finishShape attempt value []
@@ -4374,6 +4526,7 @@ preimages relation result = do
 preimagesBare :: Monad m => Value -> Value -> Evaluation m [Value]
 preimagesBare relation result =
   case relation of
+    RuleGuard count body -> checkedRuleGuard count body >> preimagesBare body result
     Row key output -> do
       scopes <- unify emptyEnvironment output result
       pure [scopeResult scope (resolve scope key) | scope <- scopes]
@@ -4627,6 +4780,9 @@ materialize value = withoutProofDiagnostics $
   case value of
     ProducedEvidence facts result -> producedEvidence facts <$> materialize result
     OwnedGuard facts result -> ownedGuard facts <$> materialize result
+    guarded@(RuleGuard count result) -> do
+      _ <- checkedRuleGuard count result
+      pure guarded
     rule@(Rule input output captured) -> do
       domain <- patternDomain captured input
       candidates <- case domain of
@@ -4790,6 +4946,7 @@ finitePreimages :: Monad m => Value -> [Value] -> Evaluation m (Maybe [Value])
 finitePreimages relation keys = do
   tick
   case relation of
+    RuleGuard count body -> checkedRuleGuard count body >> finitePreimages body keys
     Sealed interface -> finitePreimages interface keys
     Cloud members -> fmap (fmap (List.nub . concat) . sequence)
       (mapM (`finitePreimages` keys) members)
@@ -4875,6 +5032,8 @@ structuralMatches scope left right = do
     (Cloud members, Cloud others) -> do
       matched <- subset scope members others
       continue matched (\next -> subset next others members)
+    (RuleGuard {}, _) -> pure Nothing
+    (_, RuleGuard {}) -> pure Nothing
     (Rule {}, _) -> pure Nothing
     (_, Rule {}) -> pure Nothing
     (ContextualValue {}, _) -> pure Nothing
@@ -4912,10 +5071,26 @@ literalValueIn rigid = literalValueAt rigid 0
 
 -- Captured constructed values occupy the same lexical depth as inline syntax.
 -- Their internal binders are rebased without changing any enclosing references.
+-- A syntactic empty cloud succeeds without matching, allocation or scope.
+-- Removing only this guard proves a small equality without treating arbitrary
+-- condition representations as equivalent.
+neutralPrefix :: Int -> Core.Expression -> Maybe Core.Expression
+neutralPrefix 0 expression = Just expression
+neutralPrefix count (Core.Guard target (Core.Choice []))
+  | count > 0 = neutralPrefix (count - 1) target
+neutralPrefix _ _ = Nothing
+
 literalValueAt :: Monad m => Bool -> Int -> Value -> Evaluation m (Maybe LiteralTree)
 literalValueAt rigid depth value = do
   tick
   if plainData value then pure (plainLiteralTree value) else case value of
+    RuleGuard count result -> do
+      (input,output,captured) <- checkedRuleGuard count result
+      case neutralPrefix count output of
+        Just target | not rigid -> literalRule rigid captured Map.empty Map.empty depth input target
+        _ -> do
+          body <- literalValueAt rigid depth result
+          pure (fmap (\tree -> literalNode ("whole-rule-guards:" ++ show count) [tree]) body)
     ProducedEvidence facts result | rigid -> evidenceTree "produced-evidence" facts result
     OwnedGuard facts result | rigid -> evidenceTree "owned-guard" facts result
     Logical identifier | rigid -> pure (Just (literalNode ("logical:" ++ show identifier) []))
@@ -5104,6 +5279,7 @@ literalExpression rigid captured names locals depth patternPosition expression =
       | otherwise -> literalRule rigid captured names locals depth input output
     Core.Apply function _ | patternPosition, not (null (localNames function)) -> pure Nothing
     Core.Apply function argument -> binary "apply" function argument
+    Core.Guard target (Core.Choice []) | not rigid, not patternPosition -> recurse target
     Core.Guard {} | not patternPosition,
       Just (input,output) <- guardedAssociation expression, binds input ->
         literalRule rigid captured names locals depth input output
@@ -5273,6 +5449,7 @@ literalUnique values = case List.nub values of
 containsRule :: Value -> Bool
 containsRule (ProducedEvidence facts result) = containsRule result || any containsRule (positiveValues facts)
 containsRule (OwnedGuard facts result) = containsRule result || any containsRule (positiveValues facts)
+containsRule (RuleGuard _ result) = containsRule result
 containsRule Rule {} = True
 containsRule (Row key result) = containsRule key || containsRule result
 containsRule (Cloud members) = any containsRule members
@@ -5435,8 +5612,18 @@ literalEqual left right
       a <- literalValue left
       b <- literalValue right
       case (a,b) of
-        (Just x, Just y) -> pure (x == y)
+        (Just x, Just y)
+          | x == y -> pure True
+          | hasGuardOrigin x || hasGuardOrigin y -> rejectStop UnsupportedLiteralEquality
+              "literal comparison retains differing whole-association guard representations"
+          | otherwise -> pure False
         _ -> rejectStop UnsupportedLiteralEquality "literal comparison retains unsupported scoped context"
+  where
+    -- Equal canonical trees prove literal equality. A different placement of a
+    -- whole-association guard alone does not prove semantic inequality, even
+    -- when that guard is nested inside a relation or captured value.
+    hasGuardOrigin (LiteralTree tag children) =
+      "whole-rule-guards:" `List.isPrefixOf` tag || any hasGuardOrigin children
 
 
 -- Logical substitutions live in immutable branch scopes, never a global store.
@@ -5449,6 +5636,7 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
   _ -> value
   where
     visit current = case current of
+      RuleGuard count result -> RuleGuard count (visit result)
       ProducedEvidence facts result -> ProducedEvidence facts (visit result)
       OwnedGuard facts result -> OwnedGuard facts (visit result)
       ContextualValue contexts result -> ContextualValue (map (resolveWork scope) contexts) (visit result)
@@ -5477,6 +5665,7 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
     -- Discharging them against today's caller would collapse independent
     -- alternatives and lose the facts needed by later importer refinements.
     capturedValue current = case current of
+      RuleGuard count result -> RuleGuard count (capturedValue result)
       ProducedEvidence facts result -> ProducedEvidence facts (capturedValue result)
       OwnedGuard facts result -> OwnedGuard facts (capturedValue result)
       ContextualValue contexts result -> ContextualValue (map (mapWork visit) contexts) (capturedValue result)
@@ -5494,6 +5683,7 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
 
 logicalIds :: Value -> [Int]
 logicalIds value = case value of
+  RuleGuard _ result -> logicalIds result
   ProducedEvidence facts result -> logicalIds result ++ concatMap logicalIds (positiveValues facts)
   OwnedGuard facts result -> logicalIds result ++ concatMap logicalIds (positiveValues facts)
   ContextualValue contexts result -> logicalIds result ++ concatMap (concatMap logicalIds . workValues) contexts
@@ -5567,6 +5757,7 @@ admitSaved current saved = admit current
 -- They are never installed in a mutable substitution store.
 admit :: Monad m => Environment -> Value -> Evaluation m [Environment]
 admit scope value = case value of
+  RuleGuard count result -> checkedRuleGuard count result >> validate scope
   ProducedEvidence facts result -> admitPositive facts result
   OwnedGuard facts result -> admitPositive facts result
   ContextualValue contexts result -> do
@@ -6011,6 +6202,7 @@ refineStored environment value | not (hasRefinements environment) = pure [scopeR
 refineStored environment value = do
   tick
   case value of
+    RuleGuard count result -> map (RuleGuard count) <$> refineStored environment result
     Cloud members -> do
       retained <- concatMapM (refineStored environment) members
       pure [Cloud (List.nub retained)]
@@ -6051,6 +6243,7 @@ mayAllocate :: Monad m => Environment -> Core.Expression -> Evaluation m Bool
 mayAllocate environment expression = do
   tick
   let children = fmap or . mapM (mayAllocate environment)
+      value (RuleGuard _ target) = value target
       value (ProducedEvidence _ target) = value target
       value (OwnedGuard _ target) = value target
       value (Rule p r captured) = (||) <$> mayAllocate captured p <*> mayAllocate captured r
@@ -6108,6 +6301,7 @@ callMayAllocate environment expression = case expression of
 -- the same mandatory evaluation budget as 'mayAllocate'.
 callableMayAllocate :: Monad m => Value -> Evaluation m Bool
 callableMayAllocate value = case value of
+  RuleGuard _ result -> callableMayAllocate result
   ProducedEvidence _ result -> callableMayAllocate result
   OwnedGuard _ result -> callableMayAllocate result
   Rule input output captured -> (||) <$> matchingMayAllocate captured input <*> mayAllocate captured output
@@ -6124,6 +6318,7 @@ callableMayAllocate value = case value of
       Rule input output captured -> (||) <$> mayAllocate captured input <*> mayAllocate captured output
       Cloud members -> or <$> mapM argumentMayAllocate members
       Row a b -> (||) <$> argumentMayAllocate a <*> argumentMayAllocate b
+      RuleGuard _ x -> argumentMayAllocate x
       ProducedEvidence _ x -> argumentMayAllocate x
       OwnedGuard _ x -> argumentMayAllocate x
       ContextualValue _ x -> argumentMayAllocate x
@@ -6150,6 +6345,9 @@ normalizeContext inherited value = do
 
 normalizeBare :: Monad m => Environment -> Value -> Evaluation m [Value]
 normalizeBare scope value = case value of
+  RuleGuard count result -> do
+    _ <- checkedRuleGuard count result
+    map (RuleGuard count) <$> normalizeBare scope result
   ProducedEvidence facts result -> map (producedEvidence facts) <$> normalizeBare scope result
   OwnedGuard facts result -> map (ownedGuard facts) <$> normalizeBare scope result
   Cloud members -> do
