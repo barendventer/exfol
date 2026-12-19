@@ -62,6 +62,30 @@ reconstruction. Concrete compatible refinements resume the call in either
 refinement order. Required acceptance tests run via `./scripts/dev next-callable-test`;
 see [the audit and implementation gap](agents/work/unknown-callable-narrowing.md).
 
+## Immediate reconstruction requirement: correlated individual bindings
+
+Complete this in the current guard-ownership and constraint-reconstruction work,
+before declaring that work complete or proceeding to resumable build scheduling.
+Materializing a variable's finite alternatives must not erase their dependency
+on other bindings in the extraction scope. Probing one binding is not an implicit
+request to project away those dependencies.
+
+For the joint alternatives `(x,y) = (1,10)` or `(2,20)`, reusable source for `x`
+may be equivalent to
+`...{1:((?v=>v=>{}) y 10);2:((?v=>v=>{}) y 20)}`. Equality may be inlined; no
+standard-library dependency or new syntax is needed. The reference to `y` must
+identify the existing correlated binding, not an independently refreshed copy.
+An equivalent explicitly shared context is also acceptable.
+
+Acceptance must reconstruct `x` alone in its extraction scope, then refine `y`
+to 10 or 20 and obtain only 1 or 2 respectively. Incompatible refinements remove
+the corresponding contribution; unrelated branches survive. Cover aliases,
+captures, module import freshness, stopped work and stable repeated reconstruction
+in the same scope. Joint `(x,y)` tests remain necessary but do not substitute for
+this check. The current native probe returns bare 1 and 2 for `x`, while joint
+probing and live refinement preserve correlation; this is an active correctness
+gap. See [the round-trip contract](inspection-round-trip.md#correlations-with-bindings-in-the-extraction-scope).
+
 ## Core extensional comparison priority
 
 Canonical relation equality targets extensional set representations. Sound core

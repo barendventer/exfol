@@ -92,6 +92,23 @@ The intended identity is semantic, not textual or raw AST identity; resugaring
 and sound normalization may change the representation. Canonical stability is
 the separate second-round-trip requirement above.
 
+### Correlations with bindings in the extraction scope
+
+Inspecting an individual binding must preserve its dependencies on other bindings
+in the extraction scope. A finite extension is not necessarily an independent
+set of ground alternatives: each member may retain a condition on a shared
+variable, even when that member's payload is ground. Reconstruction may use guards
+or an equivalent shared context, with equality inlined when no library is in scope.
+
+If `x` and `y` have only the joint possibilities `(1,10)` and `(2,20)`, displaying
+bare alternatives 1 and 2 for `x` is insufficient reusable source in that scope.
+Reading the result back must still let refinement of the existing `y` select or
+refute the corresponding `x` alternative. Refreshing `y` independently or asking
+the user to probe `(x,y)` instead does not satisfy individual-binding inspection.
+This is a required correction, not implemented behavior; the current native probe
+still projects these dependencies away. See the immediate reconstruction item in
+[the roadmap](roadmap.md#immediate-reconstruction-requirement-correlated-individual-bindings).
+
 References must still resolve to the same symbols in the extraction scope;
 loading another artifact version or generatively instantiating it is a different
 scope. No portable archive, persistent cross-version declaration registry, or

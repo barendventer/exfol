@@ -174,6 +174,13 @@ main = hspec $ do
       again <- oneSource (Probe.probe "restored" restore "restored")
       again `shouldBe` reconstructed
   describe "joint reconstructed alternatives" $ do
+    it "retains extraction-scope correlation when reconstructing one finite binding" $ do
+      let source = "x=free;y=free;required=({(1,10)=>{};(2,20)=>{}})((x,y));"
+      printed <- sources (Probe.probe "individual-correlation" source "x")
+      let restored = source ++ "saved=...{" ++ List.intercalate ";" printed ++ "};"
+      expect restored "saved:((?v=>v=>{}) y 10)" ["1"]
+      expect restored "saved:((?v=>v=>{}) y 20)" ["2"]
+      expect restored "saved:((?v=>v=>{}) y 30)" []
     it "does not collapse independent variables into one identity" $ do
       reconstructed <- oneSource (Probe.probe "independent" "x=free; y=free;" "(x,y)")
       let source = "restored = " ++ reconstructed ++ ";"
