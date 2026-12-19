@@ -156,9 +156,22 @@ mapWork transform work = case work of
   Deferred expression captured -> Deferred expression (mapEnvironment transform captured)
   where recur = mapWork transform
 
+-- | Exact successful raw-leaf equations. These are immutable references, not
+-- substitutions reconstructed from an ambient matching scope.
+data PositiveEquation = PositiveEquation Value Value deriving (Eq, Show)
+
+mapPositiveEquation :: (Value -> Value) -> PositiveEquation -> PositiveEquation
+mapPositiveEquation transform (PositiveEquation left right) =
+  PositiveEquation (transform left) (transform right)
+
+positiveValues :: [PositiveEquation] -> [Value]
+positiveValues equations = concat [[left,right] | PositiveEquation left right <- equations]
+
 data Value where
   -- Existing successful data with finite retained declaration constraints.
   -- A pending declaration is not an output and proves no lookup existence.
+  ProducedEvidence :: [PositiveEquation] -> Value -> Value
+  OwnedGuard :: [PositiveEquation] -> Value -> Value
   ContextualValue :: [Work] -> Value -> Value
   Solved :: [(Int, Value)] -> Value -> Value
   Logical :: Int -> Value
@@ -269,6 +282,8 @@ data SavedLookup where
 
 -- Clouds denote sets; rule equality here only recognizes identical scoped syntax.
 instance Eq Value where
+  ProducedEvidence a x == ProducedEvidence b y = a == b && x == y
+  OwnedGuard a x == OwnedGuard b y = a == b && x == y
   ContextualValue a x == ContextualValue b y = a == b && x == y
   Solved a x == Solved b y = a == b && x == y
   Logical a == Logical b = a == b
@@ -461,6 +476,8 @@ semanticEnvironment scope = Environment
 
 semanticValue :: Value -> Value
 semanticValue value = case value of
+  ProducedEvidence facts result -> ProducedEvidence (map (mapPositiveEquation semanticValue) facts) (semanticValue result)
+  OwnedGuard facts result -> OwnedGuard (map (mapPositiveEquation semanticValue) facts) (semanticValue result)
   Rule input output captured -> Rule input output (semanticEnvironment captured)
   ContextualValue contexts result -> ContextualValue (map semanticWork contexts) (semanticValue result)
   Solved bindings result -> Solved [(i,semanticValue target) | (i,target) <- bindings] (semanticValue result)
@@ -479,6 +496,8 @@ completionPayload scope context@(CompletionContext _ _ _ _ _) = prune
   where
     retained = completionRetains scope context
     prune value = case value of
+      ProducedEvidence facts result -> ProducedEvidence (map (mapPositiveEquation prune) facts) (prune result)
+      OwnedGuard facts result -> OwnedGuard (map (mapPositiveEquation prune) facts) (prune result)
       ContextualValue contexts result -> withApplicationContexts
         [completionWork scope context work | work <- contexts,
           any retained (concatMap logicalIds (workValues work))] (prune result)
@@ -1188,6 +1207,15 @@ inspectTail environment expression = case envLookup Required environment of
               (inspectTailBare scope expression >>= attachInspection scope)) | scope <- scopes])
       | context <- contexts]
 
+-- | Allocation fallback executes once. Only exact evidence already carried
+-- by its returned contribution becomes an independent positive requirement;
+-- ordinary strict matching scopes remain uncertified.
+strictProducedInspection :: Monad m => [Value] -> Evaluation m Inspection
+strictProducedInspection values = inspectSourceAlternatives
+  [(Evaluated value, do
+    worlds <- positiveWorlds (producedFacts value)
+    withCallWorlds worlds (CompleteInspection [value])) | value <- values]
+
 inspectTailBare :: Monad m => Environment -> Core.Expression -> Evaluation m Inspection
 inspectTailBare environment expression = withSourceLeaf (Deferred expression environment) $ do
   tick
@@ -1224,7 +1252,7 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
       allocating <- case envLookup Required environment of
         Just contexts | length contexts > 1 -> mayAllocate (envDelete Required environment) expression
         _ -> pure False
-      if allocating then CompleteInspection <$> evaluate environment expression else do
+      if allocating then evaluate environment expression >>= strictProducedInspection else do
         let futureFunction = Deferred function environment
             futureArgument = Deferred argument environment
         functions <- withSourceFrame (\hole -> Application hole futureArgument) futureFunction
@@ -1482,6 +1510,8 @@ inspectMembers environment (member:members) result = do
 -- contributions instead of making the whole enclosing module disappear.
 refineExport :: Monad m => Environment -> Value -> Evaluation m [Value]
 refineExport environment value = case value of
+  ProducedEvidence facts target -> map (producedEvidence facts) <$> refineExport environment target
+  OwnedGuard facts target -> map (ownedGuard facts) <$> refineExport environment target
   Row key (Sealed (Cloud members)) | null (logicalIds key) -> do
     retained <- concatMapM (refineExport environment) members
     pure [Row key (Sealed (Cloud (List.nub retained)))]
@@ -1500,6 +1530,8 @@ moduleUnfinished keys scope = any (\key -> Map.member key (pendingBindings scope
 
 interfaceMembers :: Monad m => Value -> Evaluation m [Value]
 interfaceMembers value = case value of
+  ProducedEvidence facts interface -> map (producedEvidence facts) <$> interfaceMembers interface
+  OwnedGuard facts interface -> map (ownedGuard facts) <$> interfaceMembers interface
   row@Row {} -> pure [row]
   rule@Rule {} -> pure [rule]
   Cloud members -> pure members
@@ -1637,9 +1669,33 @@ refreshNamed keys initial = foldM refresh initial
       Nothing -> pure environment
       Just work -> do
         result <- specializeWork environment work
-        pure (case withoutCallWorlds result of
-          CompleteInspection _ -> envInsert (Source [name]) (reifiedKnownValues result) environment
-          _ -> envPending (Source [name]) (inspectionWork result) environment)
+        case withoutCallWorlds result of
+          CompleteInspection _ -> do
+            -- A previously pending declaration can discover a successful
+            -- guarded callee only now. Commit its exact producer requirements
+            -- before storing the completed contribution; old call worlds are
+            -- not evidence and remain outside this channel.
+            required <- retainCompletedPositiveRequirements (occurrenceSupport work) result environment
+            pure (envInsert (Source [name]) (reifiedKnownValues result) required)
+          _ -> pure (envPending (Source [name]) (inspectionWork result) environment)
+
+-- | Late completion transports only equations attached by the exact
+-- producer to each returned contribution. Alternatives remain a disjunction;
+-- an independent evidence-free alternative contributes the neutral world.
+-- Original occurrence support remains attached even when output normalization
+-- removes the callee from the returned data. Existing records with that same
+-- direct support are conjoined, never replaced by a weaker alias world. All products are finite and use ordinary admission.
+retainCompletedPositiveRequirements :: Monad m => [Int] -> Inspection -> Environment -> Evaluation m Environment
+retainCompletedPositiveRequirements originalSupport result environment = do
+  let alternatives = map producedFacts (knownValues result)
+      factIdentifiers = concatMap (concatMap logicalIds . positiveValues) alternatives
+      identifiers = List.sort (List.nub (originalSupport ++ factIdentifiers))
+      key = Refinement identifiers
+  if null factIdentifiers then pure environment else do
+    worlds <- concatMapM positiveWorlds alternatives
+    let previous = envFind [Cloud []] key environment
+    joint <- withCallWorlds worlds (setCallWorlds previous (CompleteInspection []))
+    pure (envInsert key (callWorlds joint) environment)
 
 declarationKeys :: [Syntax.Declaration] -> [String]
 declarationKeys = List.nub . concatMap keys
@@ -1706,6 +1762,8 @@ allEnvironmentIds environment = concatMap keyIds (map fst (envToList environment
 
 allValueIds :: Value -> [Int]
 allValueIds value = logicalIds value ++ case value of
+  ProducedEvidence facts result -> allValueIds result ++ concatMap allValueIds (positiveValues facts)
+  OwnedGuard facts result -> allValueIds result ++ concatMap allValueIds (positiveValues facts)
   Rule _ _ captured -> allEnvironmentIds captured
   ContextualValue contexts result -> allValueIds result ++ concatMap allWorkIds contexts
   Solved bindings result -> allValueIds result ++ concatMap (allValueIds . snd) bindings
@@ -1746,6 +1804,8 @@ renameEnvironment renaming environment = Environment
 
 renameValue :: Map.Map Int Int -> Value -> Value
 renameValue renaming value = case value of
+  ProducedEvidence facts result -> ProducedEvidence (map (mapPositiveEquation recur) facts) (recur result)
+  OwnedGuard facts result -> OwnedGuard (map (mapPositiveEquation recur) facts) (recur result)
   Logical old -> Logical (identifier old)
   ContextualValue contexts result -> ContextualValue (map (renameWork renaming) contexts) (recur result)
   Solved bindings result -> Solved [(identifier old,recur target) | (old,target) <- bindings] (recur result)
@@ -1779,13 +1839,22 @@ renameWork renaming work = case work of
 
 inspectGuard :: Monad m => Environment -> Core.Expression -> [Value] -> Evaluation m Inspection
 inspectGuard environment target values = do
-  admitted <- concatMapM (admit environment) values
-  scopes <- mapM refreshBindings admitted
-  case scopes of
-    [] -> pure (CompleteInspection [])
-    [scope] -> withSourceFrame (Scoped scope) (Deferred target scope)
-      (inspectTail scope target >>= attachInspection scope)
-    _ -> inspectTail (envInsert Required [scopeResult scope (Cloud []) | scope <- scopes] environment) target
+  branches <- concatMapM (\value -> do
+    scopes <- admit environment value >>= mapM refreshBindings
+    pure [(scope,conditionEvidence value) | scope <- scopes]) values
+  allocating <- if length branches > 1 then mayAllocate environment target else pure False
+  if allocating then do
+    -- Construct once under all admitted worlds, then specialize immutable
+    -- contributions; a condition disjunction must not replay target allocation.
+    shared <- inspectTail (envInsert Required [scopeResult scope (Cloud []) | (scope,_) <- branches] environment) target
+    inspectSourceAlternatives
+      [(inspectionWork shared, own facts shared >>= attachInspection scope) | (scope,facts) <- branches]
+  else inspectSourceAlternatives
+    [(Deferred target scope, withSourceFrame (Scoped scope) (Deferred target scope)
+      (inspectTail scope target >>= own facts >>= attachInspection scope)) | (scope,facts) <- branches]
+  where
+    own = retainOwned
+
 
 -- Independent shared computations can be cached before an earlier one finishes.
 -- This permits a later empty field to refute a complete-product guard without
@@ -1879,23 +1948,26 @@ inspectApply function argument = do
         -- refresh even though no information changed.
         safe <- admit emptyEnvironment (ContextualValue [Application
           (Evaluated (bare function)) (Evaluated (bare argument))] (Cloud []))
-        result <- inspectBare scope (matchingView scope function) (bare argument)
+        result <- inspectBare scope (matchingEnvelope scope function) (envelopeBare argument)
           >>= attachInspection scope
         demanded <- if null (knownValues result) then pure result else
           withCallWorlds [matchingRequirement (case bare function of
             Logical identifier -> [identifier]; _ -> []) scope] result
         withCallWorlds [scopeResult world (Cloud []) | world <- safe] demanded)) | scope <- scopes]
   where
-    inspectBare caller target actual = case target of
-      ContextualValue {} -> inspectConditional caller target actual
-      Solved {} -> inspectConditional caller target actual
-      Restricted {} -> inspectConditional caller target actual
+    inspectBare = inspectOwned []
+    inspectOwned owners caller target actual = case target of
+      ProducedEvidence facts body -> inspectOwned owners caller body actual >>= retainProduced facts
+      OwnedGuard facts body -> inspectOwned (List.nub (owners ++ facts)) caller body actual
+      ContextualValue {} -> inspectConditional owners caller target actual
+      Solved {} -> inspectConditional owners caller target actual
+      Restricted {} -> inspectConditional owners caller target actual
       Logical identifier -> do
         recordDiagnostic (Application (Evaluated target) (Evaluated actual)) ((stopDiagnostic UnresolvedApplication "callee is an unresolved logical variable")
           { diagnosticVariables = [identifier]
           , diagnosticObligations = ["refine the callee to a callable relation"] })
-        pure (StoppedInspection (SavedLookup (Application (Evaluated target) (Evaluated actual)) emptyEnvironment))
-      Sealed interface -> inspectBare caller interface actual
+        pure (StoppedInspection (SavedLookup (Application (Evaluated (ownedGuard owners target)) (Evaluated actual)) emptyEnvironment))
+      Sealed interface -> inspectOwned owners caller interface actual
       Cloud [] -> do
         recordProof AbsentLookup "the empty relation has no matching association"
         pure (CompleteInspection [])
@@ -1905,13 +1977,13 @@ inspectApply function argument = do
           [(Application (Evaluated member) (Evaluated actual),
             if noncallableOperand member
               then pure (CompleteInspection [])
-              else inspectBare caller member actual) | member <- distinct]
+              else inspectOwned owners caller member actual) | member <- distinct]
       Row key output -> do
-        attempts <- unifyMatch (MatchAttempt caller [Cloud []] True) key actual
-        result <- inspectSourceAlternatives
-          [(Evaluated (scopeResult scope output),
-            pure (CompleteInspection [scopeResult scope output])) | scope <- matchedScopes attempts]
-        withCallWorlds (matchedRequirements attempts) result
+        attempts <- unifyMatch (MatchAttempt caller [Cloud []] [] True) key actual
+        result <- inspectMatchedOutputs attempts $ \scope ->
+          (Evaluated (scopeResult scope output),
+            pure (CompleteInspection [scopeResult scope output]))
+        activateMatchedOwner owners attempts result
       Rule input output captured -> do
         let lexical = activateRule input captured
             localInverse = unsupportedLocalInverse lexical input
@@ -1925,7 +1997,7 @@ inspectApply function argument = do
                 , diagnosticObligations = ["match symbolic association structure"] }
           pure (Left (InspectionFailure UnsupportedEvaluation message [diagnostic] False))
           else attemptUnsupported (admitSaved lexical (contextEnvironment caller)
-            >>= concatMapM (\scope -> matchAttempts (MatchAttempt scope [Cloud []] True) input actual))
+            >>= concatMapM (\scope -> matchAttempts (MatchAttempt scope [Cloud []] [] True) input actual))
         case attempted of
           Left failure -> do
             case failureDiagnostics failure of
@@ -1937,7 +2009,7 @@ inspectApply function argument = do
               else matchingMayAllocate lexical input
             if allocatingPattern then raiseFailure failure
               else pure (StoppedInspection (SavedLookup
-                (Application (Evaluated target) (Evaluated actual)) emptyEnvironment))
+                (Application (Evaluated (ownedGuard owners target)) (Evaluated actual)) emptyEnvironment))
           Right attempts -> do
             let scopes = matchedScopes attempts
             if null scopes then recordProof ProvedMismatch "the association input does not match the supplied argument" else pure ()
@@ -1945,24 +2017,38 @@ inspectApply function argument = do
             result <- if allocating then do
               let readsParameters = referencesParameters (localNames input) output
               if readsParameters then rejectStop AllocationDependency "allocation under distinct parameter matches requires structural occurrence sharing"
-                else inspectTail (envInsert Required [scopeResult scope (Cloud []) | scope <- scopes] lexical) output
+                else do
+                  shared <- inspectTail (envInsert Required [scopeResult scope (Cloud []) | scope <- scopes] lexical) output
+                  inspectSourceAlternatives
+                    [(inspectionWork shared, retainProduced facts shared >>= attachInspection scope)
+                    | MatchAttempt scope _ facts True <- attempts]
             -- Match ordinary application: materialize completed outputs before
             -- another caller can compare them. Rendering at the outer probe
             -- boundary is too late, and would make inline and named uses differ.
             -- mapKnownInspection leaves pending work intact.
-            else inspectSourceAlternatives
-              [(Deferred output scope, withSourceFrame (Scoped scope) (Deferred output scope)
+            else inspectMatchedOutputs attempts $ \scope ->
+              (Deferred output scope, withSourceFrame (Scoped scope) (Deferred output scope)
                 (inspectTail scope output
                   >>= mapKnownInspection (\value -> (:[]) <$> materialize value)
-                  >>= attachInspection scope)) | scope <- scopes]
+                  >>= attachInspection scope))
             withCallWorlds (matchedRequirements attempts) result
+              >>= activateMatchedOwner owners attempts
       _ -> CompleteInspection <$> applyBare target (resolve caller actual)
-    inspectConditional caller target actual = do
+    inspectConditional owners caller target actual = do
       scopes <- admit caller target
       inspectSourceAlternatives
         [(Application (Evaluated target) (Evaluated actual),
-          inspectBare scope (matchingView scope target) actual >>= attachInspection scope)
+          inspectOwned owners scope (matchingEnvelope scope target) actual >>= attachInspection scope)
         | scope <- scopes]
+
+    -- Applicability is established by finite matching, independently of output
+    -- completion. A stopped output is still guarded by this successful callee
+    -- match; a fixed mismatch and an unresolved callee do not activate it.
+    activateMatchedOwner owners attempts result
+      | null owners || null (matchedScopes attempts) = pure result
+      | otherwise = do
+          worlds <- positiveWorlds owners
+          withCallWorlds worlds result >>= retainProduced owners
 
 -- | Build the remaining application around a pending operand. Obtaining no
 -- values at either position proves absence; a pending operand supplies no value
@@ -1998,7 +2084,8 @@ inspectApplicationOutcomes (CompleteInspection functions) (CompleteInspection ar
   uniqueFunctions <- literalUnique functions
   uniqueArguments <- literalUnique arguments
   inspectSourceAlternatives
-    [(Application (Evaluated f) (Evaluated a), inspectApply f a)
+    [(Application (Evaluated f) (Evaluated a),
+      inspectApply f a >>= retainProduced (producedFacts f ++ producedFacts a))
     | f <- uniqueFunctions, a <- uniqueArguments]
 inspectApplicationOutcomes (StoppedInspection saved) (CompleteInspection [argument]) =
   case saved of
@@ -2142,7 +2229,7 @@ inspectRow _ (CompleteInspection []) = pure (CompleteInspection [])
 inspectRow (CompleteInspection keys) (CompleteInspection values) = do
   rows <- concatMapM (\(key,value) -> do
     scopes <- admit emptyEnvironment key >>= concatMapM (`admit` value)
-    pure [scopeResult scope (Row (bare key) (bare value))
+    pure [scopeResult scope (Row (envelopeBare key) (envelopeBare value))
       | scope <- scopes]) [(key,value) | key <- keys, value <- values]
   pure (CompleteInspection (List.nub rows))
 inspectRow keys values = do
@@ -2226,8 +2313,11 @@ inspectPendingGuard scope target admitted = do
   let snapshot = scopedWork scope (Guarded target (inspectionWork admitted))
   covered <- withSourceFrame (const snapshot) snapshot (knownExistence scope admitted)
   if covered then resumeWork scope target else withSourceFrame (const snapshot) snapshot $ do
-    scopes <- concatMapM (admit scope) (knownValues admitted)
-    previews <- mapM (\next -> resumeWork next target >>= attachInspection next) scopes
+    branches <- concatMapM (\value -> do
+      scopes <- admit scope value
+      pure [(next,conditionEvidence value) | next <- scopes]) (knownValues admitted)
+    previews <- mapM (\(next,facts) -> resumeWork next target
+      >>= retainOwned facts >>= attachInspection next) branches
     let values = List.nub (concatMap knownValues previews)
         saved = SavedLookup (Guarded target (inspectionWork admitted)) scope
     pure (if null values then StoppedInspection saved else MixedInspection values saved)
@@ -2271,6 +2361,8 @@ unsupportedLocalInverse environment expression = case expression of
       Rule _ output _ -> containsLocalDeclarations output
       Cloud members -> any localOutput members
       Sealed interface -> localOutput interface
+      ProducedEvidence _ target -> localOutput target
+      OwnedGuard _ target -> localOutput target
       ContextualValue _ target -> localOutput target
       Solved _ target -> localOutput target
       Restricted _ target -> localOutput target
@@ -2289,6 +2381,8 @@ matchingMayAllocate environment expression = do
           <*> matchingMayAllocate captured output
         Cloud members -> or <$> mapM value members
         Row key output -> (||) <$> value key <*> value output
+        ProducedEvidence _ _ -> pure True
+        OwnedGuard _ _ -> pure True
         ContextualValue _ _ -> pure True
         Solved assignments output -> (||) <$> (or <$> mapM (value . snd) assignments) <*> value output
         Restricted exclusions output -> (||) <$> (or <$> mapM (\(a,b) -> (||) <$> value a <*> value b) exclusions) <*> value output
@@ -2485,9 +2579,13 @@ resumeWork scope work = withSourceLeaf (scopedWork scope work) $ do
       withSourceLeaf (Guarded (scopedWork scope target) (inspectionWork admitted)) $
         mapCallInspection (\outcome -> case outcome of
           CompleteInspection values -> do
-            scopes <- concatMapM (admit scope) values
+            branches <- concatMapM (\value -> do
+              scopes <- admit scope value
+              pure [(next,conditionEvidence value) | next <- scopes]) values
             inspectSourceAlternatives
-              [(scopedWork next target, resumeWork next target >>= attachInspection next) | next <- scopes]
+              [(scopedWork next target, resumeWork next target
+                >>= retainOwned facts
+                >>= attachInspection next) | (next,facts) <- branches]
           _ -> inspectPendingGuard scope target outcome) admitted
     Scoped saved target -> do
       scopes <- admitSaved scope saved
@@ -2622,6 +2720,8 @@ workBinderNames work = case work of
   Deferred expression _ -> expressionNames expression
   where
     valueNames value = case value of
+      ProducedEvidence facts result -> valueNames result ++ concatMap valueNames (positiveValues facts)
+      OwnedGuard facts result -> valueNames result ++ concatMap valueNames (positiveValues facts)
       Rule input output captured -> expressionNames input ++ expressionNames output
         ++ concatMap valueNames (environmentValues (usedCapture input output captured))
       ContextualValue contexts result -> valueNames result ++ concatMap workBinderNames contexts
@@ -2689,6 +2789,8 @@ prepareSourceSharing work = State.modify' (\state -> state
       identifier < 0 && saved == emptyEnvironment
     privateAllocation _ _ = False
     valueOccurrences value = case value of
+      ProducedEvidence facts result -> valueOccurrences result ++ concatMap valueOccurrences (positiveValues facts)
+      OwnedGuard facts result -> valueOccurrences result ++ concatMap valueOccurrences (positiveValues facts)
       ContextualValue contexts result -> valueOccurrences result ++ concatMap occurrences contexts
       Solved bindings result -> valueOccurrences result ++ concatMap (valueOccurrences . snd) bindings
       Restricted conditions result -> valueOccurrences result ++ concat [valueOccurrences a ++ valueOccurrences b | (a,b) <- conditions]
@@ -2745,6 +2847,8 @@ reconstructionWork inherited work = do
   tick
   let recur = reconstructionWork inherited
       value current = case current of
+        ProducedEvidence facts result -> producedEvidence facts (value result)
+        OwnedGuard facts result -> ownedGuard facts (value result)
         ContextualValue contexts result -> withApplicationContexts
           (filter (`notElem` inherited) contexts) (value result)
         Solved bindings result -> Solved bindings (value result)
@@ -2954,6 +3058,8 @@ registerBindings bindings = State.modify' (\state -> state { symbolNames = if co
     namedSymbols path (Sealed interface) = namedSymbols path interface
     namedSymbols path (Cloud members) = concat
       [namedSymbols (path ++ [name]) member | Row (StringValue name) member <- members]
+    namedSymbols path (ProducedEvidence _ result) = namedSymbols path result
+    namedSymbols path (OwnedGuard _ result) = namedSymbols path result
     namedSymbols path (ContextualValue _ result) = namedSymbols path result
     namedSymbols path (Solved _ result) = namedSymbols path result
     namedSymbols path (Restricted _ result) = namedSymbols path result
@@ -2978,6 +3084,10 @@ inspectionBindings environment = [(name,values) | (Source name,values) <- envToL
       Scoped _ target -> pendingPaths path target
       _ -> []
     spreadPaths path value = case value of
+      ProducedEvidence facts target -> [(name,map (producedEvidence facts) values)
+        | (name,values) <- spreadPaths path target]
+      OwnedGuard facts target -> [(name,map (ownedGuard facts) values)
+        | (name,values) <- spreadPaths path target]
       Row (StringValue key) result -> [(path ++ [key],[result])]
       Cloud members -> concatMap (spreadPaths path) members
       Sealed interface -> spreadPaths path interface
@@ -3012,7 +3122,25 @@ reconstructValuesInAction bindings values = do
   pure (bindLogicalScope names shared)
 
 hasLogicalContext :: Value -> Bool
-hasLogicalContext = not . null . logicalIds
+hasLogicalContext value = not (null (unresolved emptyEnvironment value))
+  where
+    unresolved scope current = case current of
+      Solved bindings result -> unresolved (envUnion
+        (envFromList [(LogicalBinding identifier,[target]) | (identifier,target) <- bindings]) scope) result
+      ProducedEvidence facts result -> unresolved scope result ++
+        concatMap (unresolved scope . resolve scope) (positiveValues facts)
+      OwnedGuard facts result -> unresolved scope result ++
+        concatMap (unresolved scope . resolve scope) (positiveValues facts)
+      ContextualValue contexts result -> unresolved scope result ++
+        concatMap (concatMap (unresolved scope) . workValues) contexts
+      Restricted conditions result -> unresolved scope result ++
+        concat [unresolved scope left ++ unresolved scope right | (left,right) <- conditions]
+      Row left right -> unresolved scope left ++ unresolved scope right
+      Cloud members -> concatMap (unresolved scope) members
+      Logical identifier -> case resolve scope current of
+        Logical same | same == identifier -> [identifier]
+        target -> unresolved scope target
+      _ -> logicalIds (resolve scope current)
 
 -- | Reconstruct closed data and scoped closures. Nominal values require the
 -- extraction-scope variant; runtime constructors refuse rather than invent names.
@@ -3293,13 +3421,7 @@ evaluateBare environment expression = do
       evaluate (envInsert (Generated identifier) values environment) body
     Core.Guard {} | Just (input, output) <- guardedAssociation expression, binds input ->
       constructRule environment input output
-    Core.Guard target condition -> do
-      admitted <- evaluate environment condition
-      scopes <- concatMapM (admit environment) admitted
-      case scopes of
-        [] -> pure []
-        [scope] -> map (scopeResult scope) <$> evaluate scope target
-        _ -> evaluate (envInsert Required [scopeResult scope (Cloud []) | scope <- scopes] environment) target
+    Core.Guard _ _ -> inspectTail environment expression >>= strictInspection
     Core.Not condition -> do
       admitted <- evaluate environment condition
       scopes <- negateResults environment admitted
@@ -3317,7 +3439,7 @@ evaluateBare environment expression = do
           results <- evaluate environment outputExpression >>= mapM materialize
           fmap concat $ sequence [do
             scopes <- admit environment key >>= concatMapM (`admit` result)
-            pure [scopeResult scope (Row (bare key) (bare result)) | scope <- scopes]
+            pure [scopeResult scope (Row (envelopeBare key) (envelopeBare result)) | scope <- scopes]
             | key <- keys, result <- results]
     Core.Apply function argument -> do
       functions <- evaluate environment function >>= literalUnique
@@ -3383,12 +3505,14 @@ apply function argument = do
   tick
   scopes <- admit emptyEnvironment function >>= concatMapM (`admit` argument)
   fmap (List.nub . concat) $ mapM (\scope -> do
-    outputs <- applyBare (resolve scope (bare function)) (resolve scope (bare argument))
+    outputs <- applyBare (resolve scope (envelopeBare function)) (resolve scope (envelopeBare argument))
     fmap concat (mapM (attach scope) outputs)) scopes
 
 applyBare :: Monad m => Value -> Value -> Evaluation m [Value]
 applyBare function argument =
   case function of
+    ProducedEvidence facts body -> map (producedEvidence facts) <$> apply body argument
+    OwnedGuard facts body -> map (producedEvidence facts) <$> apply body argument
     Sealed interface -> apply interface argument
     Row key result -> do
       scopes <- unify emptyEnvironment key argument
@@ -3622,6 +3746,18 @@ sourceIn :: Monad m => [String] -> Value -> Evaluation m Syntax.Expression
 sourceIn occupied value = do
   tick
   case value of
+    ProducedEvidence facts result -> do
+      body <- sourceIn occupied result
+      foldM (\target (PositiveEquation left right) -> do
+        a <- sourceIn occupied left
+        b <- sourceIn occupied right
+        pure (Syntax.Apply (Syntax.Associate a target) b)) body (reverse facts)
+    OwnedGuard facts result -> do
+      body <- sourceIn occupied result
+      foldM (\target (PositiveEquation left right) -> do
+        a <- sourceIn occupied left
+        b <- sourceIn occupied right
+        pure (Syntax.Guard target (Syntax.Apply (Syntax.Associate a (Syntax.Choice [])) b))) body (reverse facts)
     ContextualValue contexts result -> do
       body <- sourceIn occupied result
       retainedContextSource occupied contexts body
@@ -3692,6 +3828,8 @@ sourceIn occupied value = do
         ++ [member | member <- members, memberName member == Nothing]
     memberName memberValue = case memberValue of
       Row (StringValue name) _ | sourceIdentifier name -> Just name
+      ProducedEvidence _ result -> memberName result
+      OwnedGuard _ result -> memberName result
       ContextualValue _ result -> memberName result
       Solved _ result -> memberName result
       Restricted _ result -> memberName result
@@ -4005,39 +4143,56 @@ drive machine request = do
 -- later contradiction from resurrecting an earlier substitution. These finite
 -- branch records remain internal to matching; callers receive ordinary scoped
 -- requirement worlds and the successful environments separately.
-data MatchAttempt = MatchAttempt Environment [Value] Bool
+data MatchAttempt = MatchAttempt Environment [Value] [PositiveEquation] Bool
+
+-- | Each completed matching attempt owns its exact producer facts and its
+-- own output contribution before alternative combination. The action executes
+-- once; wrapping several support worlds never reruns it. Future/current source
+-- frames remain the ordinary finite alternative frames.
+inspectMatchedOutputs :: Monad m => [MatchAttempt]
+  -> (Environment -> (Work, Evaluation m Inspection)) -> Evaluation m Inspection
+inspectMatchedOutputs attempts contribution = do
+  result <- inspectSourceAlternatives
+    [let (fallback,action) = contribution scope
+     in (fallback, action >>= retainProduced facts)
+    | MatchAttempt scope _ facts True <- attempts]
+  withCallWorlds (matchedRequirements attempts) result
 
 matchedScopes :: [MatchAttempt] -> [Environment]
-matchedScopes attempts = [scope | MatchAttempt scope _ True <- attempts]
+matchedScopes attempts = [scope | MatchAttempt scope _ _ True <- attempts]
 
 matchedRequirements :: [MatchAttempt] -> [Value]
 matchedRequirements [] = [Cloud []]
 matchedRequirements attempts = List.nub (concat
-  [worlds | MatchAttempt _ worlds complete <- attempts, not anyComplete || complete])
-  where anyComplete = any (\(MatchAttempt _ _ complete) -> complete) attempts
+  [worlds | MatchAttempt _ worlds _ complete <- attempts, not anyComplete || complete])
+  where anyComplete = any (\(MatchAttempt _ _ _ complete) -> complete) attempts
 
 match :: Monad m => Environment -> Core.Expression -> Value -> Evaluation m [Environment]
 match environment patternExpression value = matchedScopes <$>
-  matchAttempts (MatchAttempt environment [Cloud []] True) patternExpression value
+  matchAttempts (MatchAttempt environment [Cloud []] [] True) patternExpression value
 
 matchAttempts :: Monad m => MatchAttempt -> Core.Expression -> Value -> Evaluation m [MatchAttempt]
-matchAttempts attempt@(MatchAttempt _ _ False) _ _ = pure [attempt]
-matchAttempts attempt@(MatchAttempt environment worlds True) patternExpression value = do
+matchAttempts attempt@(MatchAttempt _ _ _ False) _ _ = pure [attempt]
+matchAttempts attempt@(MatchAttempt environment worlds facts True) patternExpression value = do
   tickFor Profile.Matching
   if contextual value then do
     scopes <- admit environment value
-    concatMapM (\scope -> matchAttempts (MatchAttempt scope worlds True) patternExpression (bare value)) scopes
+    concatMapM (\scope -> case patternExpression of
+      Core.Introduce name
+        | envMember (Source [name]) scope -> reject ("parameter would shadow an existing name: " ++ name)
+        | otherwise -> pure [MatchAttempt (envInsert (Source [name]) [envelopeBare value] scope) worlds facts True]
+      _ -> matchAttempts (MatchAttempt scope worlds facts True) patternExpression (bare value)) scopes
   else case patternExpression of
     Core.Introduce name
       | envMember (Source [name]) environment -> reject ("parameter would shadow an existing name: " ++ name)
-      | otherwise -> pure [MatchAttempt (envInsert (Source [name]) [value] environment) worlds True]
+      | otherwise -> pure [MatchAttempt (envInsert (Source [name]) [value] environment) worlds facts True]
     Core.Apply function inputPattern -> do
       relations <- evaluate environment function
       candidates <- fmap (List.nub . concat) (mapM (`preimages` value) relations)
       finishShape attempt value =<< concatMapM (matchAttempts attempt inputPattern) candidates
     Core.Share identifier computation body -> do
       values <- evaluate environment computation
-      matchAttempts (MatchAttempt (envInsert (Generated identifier) values environment) worlds True) body value
+      matchAttempts (MatchAttempt (envInsert (Generated identifier) values environment) worlds facts True) body value
     Core.Choice patterns -> case matchingView environment value of
       Cloud members -> do
         expanded <- fmap concat (mapM (expandPattern environment) patterns)
@@ -4053,15 +4208,15 @@ matchAttempts attempt@(MatchAttempt environment worlds True) patternExpression v
       _ -> finishShape attempt value []
     Core.Guard target condition -> do
       (prepared,guardScope) <- preparePatternGuard environment condition
-      targets <- matchAttempts (MatchAttempt guardScope worlds True) target value
-      concatMapM (\next@(MatchAttempt scope requirements complete) -> if not complete then pure [next] else do
+      targets <- matchAttempts (MatchAttempt guardScope worlds facts True) target value
+      concatMapM (\next@(MatchAttempt scope requirements evidence complete) -> if not complete then pure [next] else do
         admitted <- evaluate scope prepared
         let identifiers = logicalIds (bare value) ++ expressionLogicalIds scope prepared
-        if null admitted then pure (if null identifiers then [] else [MatchAttempt scope [] False])
+        if null admitted then pure (if null identifiers then [] else [MatchAttempt scope [] [] False])
         else do
           scopes <- concatMapM (admit scope) admitted
           mapM (\branch -> addMatchRequirement (matchingGuardRequirement identifiers branch)
-            (MatchAttempt branch requirements True)) scopes) targets
+            (MatchAttempt branch requirements evidence True)) scopes) targets
     _ -> do
       expected <- evaluate environment patternExpression
       concatMapM (unifyMatch attempt value) expected
@@ -4074,6 +4229,15 @@ matchingView scope value = case bare value of
   reference@(Logical identifier) -> case envLookup (LogicalBinding identifier) scope of
     Just (target:_) -> matchingView scope target
     _ -> reference
+  target -> target
+
+matchingEnvelope :: Environment -> Value -> Value
+matchingEnvelope scope value = case envelopeBare value of
+  ProducedEvidence facts target -> producedEvidence facts (matchingEnvelope scope target)
+  OwnedGuard facts target -> ownedGuard facts (matchingEnvelope scope target)
+  Logical identifier -> case envLookup (LogicalBinding identifier) scope of
+    Just (target:_) -> matchingEnvelope scope target
+    _ -> Logical identifier
   target -> target
 
 matchingRequirement :: [Int] -> Environment -> Value
@@ -4090,30 +4254,33 @@ matchingGuardRequirement identifiers scope = restrict
   (matchingRequirement identifiers scope)
 
 addMatchRequirement :: Monad m => Value -> MatchAttempt -> Evaluation m MatchAttempt
-addMatchRequirement requirement (MatchAttempt scope worlds complete) = do
+addMatchRequirement requirement (MatchAttempt scope worlds facts complete) = do
   joint <- withCallWorlds [requirement] (setCallWorlds worlds (CompleteInspection []))
-  pure (MatchAttempt scope (callWorlds joint) complete)
+  pure (MatchAttempt scope (callWorlds joint) facts complete)
 
 -- Preserve the outer caller reference when a structural view was used. A
 -- fixed structural mismatch contributes no requirement; a mismatch of a caller
 -- logical variable refutes that variable's current world.
 finishShape :: Monad m => MatchAttempt -> Value -> [MatchAttempt] -> Evaluation m [MatchAttempt]
-finishShape (MatchAttempt scope _ _) value attempts = case bare value of
-  Logical identifier -> if null attempts then pure [MatchAttempt scope [] False]
-    else mapM (\attempt@(MatchAttempt next _ complete) -> if complete
+finishShape (MatchAttempt scope _ _ _) value attempts = case bare value of
+  Logical identifier -> if null attempts then pure [MatchAttempt scope [] [] False]
+    else mapM (\attempt@(MatchAttempt next _ _ complete) -> if complete
       then addMatchRequirement (matchingRequirement [identifier] next) attempt
       else pure attempt) attempts
   _ -> pure attempts
 
 unifyMatch :: Monad m => MatchAttempt -> Value -> Value -> Evaluation m [MatchAttempt]
-unifyMatch (MatchAttempt scope worlds _) left right = do
+unifyMatch (MatchAttempt scope worlds facts _) left right = do
   let identifiers = logicalIds (bare left) ++ logicalIds (bare right)
   scopes <- unify scope left right
-  if null scopes then pure (if null identifiers then [] else [MatchAttempt scope [] False])
+  if null scopes then pure (if null identifiers then [] else [MatchAttempt scope [] [] False])
   else do
     isolated <- isolatedLeafMatchWorlds left right
+    let produced = case isolated of
+          Just _ | bare left /= bare right -> [PositiveEquation (bare left) (bare right)]
+          _ -> []
     concatMapM (\next -> mapM (\requirement -> addMatchRequirement requirement
-      (MatchAttempt next worlds True))
+      (MatchAttempt next worlds (List.nub (facts ++ produced)) True))
       (case isolated of
         Just requirements -> requirements
         Nothing -> [matchingRequirement identifiers next])) scopes
@@ -4249,6 +4416,8 @@ preimagesBare relation result =
         else pure candidates
     contextIds :: Value -> [Int]
     contextIds value = case value of
+      ProducedEvidence facts target -> concatMap logicalIds (positiveValues facts) ++ contextIds target
+      OwnedGuard facts target -> concatMap logicalIds (positiveValues facts) ++ contextIds target
       ContextualValue contexts target -> concatMap (concatMap logicalIds . workValues) contexts ++ contextIds target
       Solved bindings target -> concat [identifier:logicalIds bound | (identifier,bound) <- bindings]
         ++ contextIds target
@@ -4431,11 +4600,11 @@ expandPattern scope patternExpression
       _ -> True
 
 matchMemberAttempts :: Monad m => MatchAttempt -> [Core.Expression] -> [Value] -> Evaluation m [MatchAttempt]
-matchMemberAttempts attempt@(MatchAttempt _ _ False) _ _ = pure [attempt]
-matchMemberAttempts (MatchAttempt scope worlds True) [] members = do
+matchMemberAttempts attempt@(MatchAttempt _ _ _ False) _ _ = pure [attempt]
+matchMemberAttempts (MatchAttempt scope worlds facts True) [] members = do
   scopes <- negateResults scope members
   mapM (\next -> addMatchRequirement (matchingGuardRequirement (concatMap logicalIds members) next)
-    (MatchAttempt next worlds True)) scopes
+    (MatchAttempt next worlds facts True)) scopes
 matchMemberAttempts _ _ [] = pure []
 matchMemberAttempts attempt (patternExpression:patterns) members = do
   tickFor Profile.Matching
@@ -4456,6 +4625,8 @@ matchMemberAttempts attempt (patternExpression:patterns) members = do
 materialize :: Monad m => Value -> Evaluation m Value
 materialize value = withoutProofDiagnostics $
   case value of
+    ProducedEvidence facts result -> producedEvidence facts <$> materialize result
+    OwnedGuard facts result -> ownedGuard facts <$> materialize result
     rule@(Rule input output captured) -> do
       domain <- patternDomain captured input
       candidates <- case domain of
@@ -4745,6 +4916,8 @@ literalValueAt :: Monad m => Bool -> Int -> Value -> Evaluation m (Maybe Literal
 literalValueAt rigid depth value = do
   tick
   if plainData value then pure (plainLiteralTree value) else case value of
+    ProducedEvidence facts result | rigid -> evidenceTree "produced-evidence" facts result
+    OwnedGuard facts result | rigid -> evidenceTree "owned-guard" facts result
     Logical identifier | rigid -> pure (Just (literalNode ("logical:" ++ show identifier) []))
     Solved assignments result | rigid -> do
       bindings <- mapM (\(identifier,target) -> fmap (fmap (\tree -> literalNode ("binding:" ++ show identifier) [tree])) (literalValueAt rigid depth target)) assignments
@@ -4768,6 +4941,13 @@ literalValueAt rigid depth value = do
     Sealed interface -> literalValueAt rigid depth interface
     _ -> pure Nothing
   where
+    evidenceTree tag facts result = do
+      equations <- mapM (\(PositiveEquation left right) -> do
+        a <- literalValueAt rigid depth left
+        b <- literalValueAt rigid depth right
+        pure (literalNode "positive-equation" <$> sequence [a,b])) facts
+      body <- literalValueAt rigid depth result
+      pure (literalNode tag <$> sequence [literalSet "equations" <$> sequence equations,body])
     binary tag left right = do
       a <- literalValueAt rigid depth left
       b <- literalValueAt rigid depth right
@@ -5091,6 +5271,8 @@ literalUnique values = case List.nub values of
 -- | Detect nested callable syntax without evaluating its captured body.
 -- Each step descends a strict child of the finite admitted value.
 containsRule :: Value -> Bool
+containsRule (ProducedEvidence facts result) = containsRule result || any containsRule (positiveValues facts)
+containsRule (OwnedGuard facts result) = containsRule result || any containsRule (positiveValues facts)
 containsRule Rule {} = True
 containsRule (Row key result) = containsRule key || containsRule result
 containsRule (Cloud members) = any containsRule members
@@ -5267,6 +5449,8 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
   _ -> value
   where
     visit current = case current of
+      ProducedEvidence facts result -> ProducedEvidence facts (visit result)
+      OwnedGuard facts result -> OwnedGuard facts (visit result)
       ContextualValue contexts result -> ContextualValue (map (resolveWork scope) contexts) (visit result)
       Solved bindings x ->
         let remaining = [(i, visit v) | (i,v) <- bindings, visit (Logical i) /= visit v]
@@ -5293,6 +5477,8 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
     -- Discharging them against today's caller would collapse independent
     -- alternatives and lose the facts needed by later importer refinements.
     capturedValue current = case current of
+      ProducedEvidence facts result -> ProducedEvidence facts (capturedValue result)
+      OwnedGuard facts result -> OwnedGuard facts (capturedValue result)
       ContextualValue contexts result -> ContextualValue (map (mapWork visit) contexts) (capturedValue result)
       Solved bindings result -> Solved [(i,visit target) | (i,target) <- bindings]
         (capturedValue result)
@@ -5308,6 +5494,8 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
 
 logicalIds :: Value -> [Int]
 logicalIds value = case value of
+  ProducedEvidence facts result -> logicalIds result ++ concatMap logicalIds (positiveValues facts)
+  OwnedGuard facts result -> logicalIds result ++ concatMap logicalIds (positiveValues facts)
   ContextualValue contexts result -> logicalIds result ++ concatMap (concatMap logicalIds . workValues) contexts
   Solved bindings result -> logicalIds result ++ concat [i:logicalIds v | (i,v) <- bindings]
   Logical identifier -> [identifier]
@@ -5379,6 +5567,8 @@ admitSaved current saved = admit current
 -- They are never installed in a mutable substitution store.
 admit :: Monad m => Environment -> Value -> Evaluation m [Environment]
 admit scope value = case value of
+  ProducedEvidence facts result -> admitPositive facts result
+  OwnedGuard facts result -> admitPositive facts result
   ContextualValue contexts result -> do
     let retained = List.nub (applicationContexts scope ++ contexts)
         next = envPending ApplicationContexts (ConstructCloud retained) scope
@@ -5392,6 +5582,12 @@ admit scope value = case value of
         next = envInsert Conditions [Restricted (List.nub (existing ++ conditions)) (Cloud [])] scope
     validate next >>= concatMapM (`admit` result)
   _ -> validate scope
+
+  where
+    admitPositive facts result = do
+      scopes <- foldM (\branches (PositiveEquation left right) ->
+        concatMapM (\next -> unify next left right) branches) [scope] facts
+      concatMapM (`admit` result) scopes
 
 contextRestrictions :: Environment -> [(Value,Value)]
 contextRestrictions scope = concatMap restrictionsOf (envFind [] Conditions scope)
@@ -5425,7 +5621,87 @@ scopeResult scope value =
 attach :: Monad m => Environment -> Value -> Evaluation m [Value]
 attach scope value = do
   scopes <- admit scope value
-  pure [scopeResult next (bare value) | next <- scopes]
+  pure [scopeResult next (envelopeBare value) | next <- scopes]
+
+
+-- | Strip ambient availability without discarding the alternative's intrinsic
+-- exact evidence or explicit guard owner. Children retain their own envelopes.
+envelopeBare :: Value -> Value
+envelopeBare value = case value of
+  ContextualValue _ result -> envelopeBare result
+  Solved _ result -> envelopeBare result
+  Restricted _ result -> envelopeBare result
+  ProducedEvidence facts result -> producedEvidence facts (envelopeBare result)
+  OwnedGuard facts result -> ownedGuard facts (envelopeBare result)
+  _ -> value
+
+producedEvidence :: [PositiveEquation] -> Value -> Value
+producedEvidence [] value = value
+producedEvidence facts (ProducedEvidence prior value) = ProducedEvidence (List.nub (facts ++ prior)) value
+producedEvidence facts value = ProducedEvidence (List.nub facts) value
+
+ownedGuard :: [PositiveEquation] -> Value -> Value
+ownedGuard [] value = value
+ownedGuard facts (OwnedGuard prior value) = OwnedGuard (List.nub (facts ++ prior)) value
+ownedGuard facts value = OwnedGuard (List.nub facts) value
+
+-- Only the envelope of this contribution is evidence; child members/captures
+-- retain their own owners and cannot become evidence of their parent closure.
+producedFacts :: Value -> [PositiveEquation]
+producedFacts value = case value of
+  ProducedEvidence facts result -> List.nub (facts ++ producedFacts result)
+  ContextualValue _ result -> producedFacts result
+  Solved _ result -> producedFacts result
+  Restricted _ result -> producedFacts result
+  _ -> []
+
+-- | An explicit condition certifies its own outer producer and guard facts.
+-- This operation is confined to the guard consumer: ordinary argument flow
+-- never turns an operand's owned guard into a parent closure's requirement.
+conditionEvidence :: Value -> [PositiveEquation]
+conditionEvidence value = case value of
+  ProducedEvidence facts result -> List.nub (facts ++ conditionEvidence result)
+  OwnedGuard facts result -> List.nub (facts ++ conditionEvidence result)
+  ContextualValue _ result -> conditionEvidence result
+  Solved _ result -> conditionEvidence result
+  Restricted _ result -> conditionEvidence result
+  _ -> []
+
+positiveWorlds :: Monad m => [PositiveEquation] -> Evaluation m [Value]
+positiveWorlds equations = do
+  scopes <- foldM (\branches (PositiveEquation left right) ->
+    concatMapM (\scope -> unify scope left right) branches) [emptyEnvironment] equations
+  pure [scopeResult scope (Cloud []) | scope <- scopes]
+
+-- Saved output work regains its exact producer through ordinary finite leaf
+-- matching after completion. Existing evaluated leaves/effects remain leaves.
+producedWork :: [PositiveEquation] -> Work -> Work
+producedWork equations target = foldr (\(PositiveEquation left right) body ->
+  Application (ConstructRow (Evaluated left) body) (Evaluated right)) target equations
+
+-- | An explicit guard owns both successful previews and its unfinished target.
+-- Its condition is stored as already evaluated exact evidence, so resumption
+-- never repeats the original condition's allocation or effects. A still-stopped
+-- target recreates this same one guard frame rather than nesting another one.
+retainOwned :: Monad m => [PositiveEquation] -> Inspection -> Evaluation m Inspection
+retainOwned [] result = pure result
+retainOwned facts wrapped@(CallInspection _ _) = mapCallInspection (retainOwned facts) wrapped
+retainOwned facts result = pure (case result of
+  CompleteInspection values -> CompleteInspection (map (ownedGuard facts) values)
+  StoppedInspection saved -> StoppedInspection (retain saved)
+  MixedInspection values saved -> MixedInspection (map (ownedGuard facts) values) (retain saved))
+  where
+    retain (SavedLookup work scope) = SavedLookup
+      (Guarded work (Evaluated (producedEvidence facts (Cloud [])))) scope
+
+retainProduced :: Monad m => [PositiveEquation] -> Inspection -> Evaluation m Inspection
+retainProduced [] result = pure result
+retainProduced facts wrapped@(CallInspection _ _) = mapCallInspection (retainProduced facts) wrapped
+retainProduced facts result = pure (case result of
+  CompleteInspection values -> CompleteInspection (map (producedEvidence facts) values)
+  StoppedInspection (SavedLookup work scope) -> StoppedInspection (SavedLookup (producedWork facts work) scope)
+  MixedInspection values (SavedLookup work scope) -> MixedInspection
+    (map (producedEvidence facts) values) (SavedLookup (producedWork facts work) scope))
 
 
 restrictionsOf :: Value -> [(Value, Value)]
@@ -5435,6 +5711,8 @@ restrictionsOf (Restricted cs x) = cs ++ restrictionsOf x
 restrictionsOf _ = []
 
 bare :: Value -> Value
+bare (ProducedEvidence _ x) = bare x
+bare (OwnedGuard _ x) = bare x
 bare (ContextualValue _ x) = bare x
 bare (Solved _ x) = bare x
 bare (Restricted _ x) = bare x
@@ -5537,29 +5815,50 @@ usedCapture input output environment =
 -- Project proof substitutions away only after the query, retaining conditional
 -- members and all variables that still occur in successful result data.
 project :: Value -> Value
-project value = case value of
-  ContextualValue contexts result -> ContextualValue contexts (project result)
-  Solved bindings result ->
-    let scope = envFromList [(LogicalBinding i,[v]) | (i,v) <- bindings]
-        resolved = project (resolve scope result)
-    in resolved
-  Restricted conditions result ->
-    let pending = [(a,b) | (a,b) <- conditions, not (null (logicalIds a ++ logicalIds b))]
-    in restrict pending (project result)
-  Row a b -> Row (project a) (project b)
-  Cloud xs -> Cloud (List.nub (map projectMember xs))
-  Sealed x -> Sealed (project x)
-  _ -> value
+project = projectIn emptyEnvironment
   where
-    -- A member's substitution may constrain variables elsewhere in its cloud.
-    -- Keep it until the cloud is specialized by an actual lookup or match.
-    projectMember x@(ContextualValue _ _) = x
-    projectMember x@(Solved _ _) = x
-    projectMember x@(Restricted _ _) = x
-    projectMember (Row a b) = Row (project a) (project b)
-    projectMember x = project x
+    -- Only the extracted contribution is projected. Capture environments and
+    -- cloud-member scopes keep their immutable future applicability identities.
+    projectIn inherited value = case value of
+      ProducedEvidence facts result ->
+        let scope = outerScope inherited result
+        in producedEvidence (projectFacts scope facts) (projectIn scope result)
+      OwnedGuard facts result ->
+        let scope = outerScope inherited result
+        in ownedGuard (projectFacts scope facts) (projectIn scope result)
+      ContextualValue contexts result -> ContextualValue contexts (projectIn inherited result)
+      Solved bindings result ->
+        let scope = envUnion (envFromList [(LogicalBinding i,[v]) | (i,v) <- bindings]) inherited
+        in projectIn scope (resolve scope result)
+      Restricted conditions result ->
+        let pending = [(a,b) | (a,b) <- conditions, not (null (logicalIds a ++ logicalIds b))]
+        in restrict pending (projectIn inherited result)
+      Row a b -> Row (projectIn inherited a) (projectIn inherited b)
+      Cloud xs -> Cloud (List.nub (map (projectMember inherited) xs))
+      Sealed x -> Sealed (projectIn inherited x)
+      _ -> value
+    outerScope inherited value = case value of
+      Solved bindings result -> outerScope
+        (envUnion (envFromList [(LogicalBinding i,[v]) | (i,v) <- bindings]) inherited) result
+      ProducedEvidence _ result -> outerScope inherited result
+      OwnedGuard _ result -> outerScope inherited result
+      ContextualValue _ result -> outerScope inherited result
+      Restricted _ result -> outerScope inherited result
+      _ -> inherited
+    projectFacts scope facts = List.nub
+      [PositiveEquation a b | PositiveEquation left right <- facts,
+        let a = resolve scope left, let b = resolve scope right, a /= b]
+    projectMember _ x@(ProducedEvidence _ _) = x
+    projectMember _ x@(OwnedGuard _ _) = x
+    projectMember _ x@(ContextualValue _ _) = x
+    projectMember _ x@(Solved _ _) = x
+    projectMember _ x@(Restricted _ _) = x
+    projectMember inherited (Row a b) = Row (projectIn inherited a) (projectIn inherited b)
+    projectMember inherited x = projectIn inherited x
 
 contextual :: Value -> Bool
+contextual ProducedEvidence {} = True
+contextual OwnedGuard {} = True
 contextual ContextualValue {} = True
 contextual Solved {} = True
 contextual Restricted {} = True
@@ -5568,6 +5867,8 @@ contextual _ = False
 contextsPure :: Value -> [Environment]
 contextsPure value = [collect value]
   where
+    collect (ProducedEvidence facts result) = collectPositive facts result
+    collect (OwnedGuard facts result) = collectPositive facts result
     collect (ContextualValue contexts result) =
       let scope = collect result
       in envPending ApplicationContexts (ConstructCloud (List.nub (contexts ++ applicationContexts scope))) scope
@@ -5575,6 +5876,10 @@ contextsPure value = [collect value]
       (envFromList [(LogicalBinding identifier,[target]) | (identifier,target) <- bindings]) (collect result)
     collect (Restricted conditions result) = envInsert Conditions [Restricted conditions (Cloud [])] (collect result)
     collect _ = emptyEnvironment
+    -- This view extracts already represented outer scopes; intrinsic
+    -- envelopes stay on their value contribution and are admitted by 'admit'.
+    -- Never manufacture substitutions from their equations here.
+    collectPositive _ result = collect result
 
 -- | Complement a finite disjunction of successful joint contexts. A negative
 -- obligation is a disequality of whole tuples, not a list of coordinatewise
@@ -5714,7 +6019,7 @@ refineStored environment value = do
       results <- refineStored environment result
       concatMapM (\(left,right) -> do
         scopes <- admit environment left >>= concatMapM (`admit` right)
-        pure [scopeResult scope (Row (bare left) (bare right))
+        pure [scopeResult scope (Row (envelopeBare left) (envelopeBare right))
           | scope <- scopes]) [(left,right) | left <- keys, right <- results]
     Rule input output captured -> do
       let updated = envUnion refinements captured
@@ -5746,6 +6051,8 @@ mayAllocate :: Monad m => Environment -> Core.Expression -> Evaluation m Bool
 mayAllocate environment expression = do
   tick
   let children = fmap or . mapM (mayAllocate environment)
+      value (ProducedEvidence _ target) = value target
+      value (OwnedGuard _ target) = value target
       value (Rule p r captured) = (||) <$> mayAllocate captured p <*> mayAllocate captured r
       value (Cloud xs) = or <$> mapM value xs
       value (Row a b) = (||) <$> value a <*> value b
@@ -5801,6 +6108,8 @@ callMayAllocate environment expression = case expression of
 -- the same mandatory evaluation budget as 'mayAllocate'.
 callableMayAllocate :: Monad m => Value -> Evaluation m Bool
 callableMayAllocate value = case value of
+  ProducedEvidence _ result -> callableMayAllocate result
+  OwnedGuard _ result -> callableMayAllocate result
   Rule input output captured -> (||) <$> matchingMayAllocate captured input <*> mayAllocate captured output
   Cloud members -> or <$> mapM callableMayAllocate members
   Sealed x -> callableMayAllocate x
@@ -5815,6 +6124,8 @@ callableMayAllocate value = case value of
       Rule input output captured -> (||) <$> mayAllocate captured input <*> mayAllocate captured output
       Cloud members -> or <$> mapM argumentMayAllocate members
       Row a b -> (||) <$> argumentMayAllocate a <*> argumentMayAllocate b
+      ProducedEvidence _ x -> argumentMayAllocate x
+      OwnedGuard _ x -> argumentMayAllocate x
       ContextualValue _ x -> argumentMayAllocate x
       Solved _ x -> argumentMayAllocate x
       Restricted _ x -> argumentMayAllocate x
@@ -5834,11 +6145,13 @@ normalizeContext inherited value = do
   tick
   scopes <- admit inherited value
   concatMapM (\scope -> do
-    normalized <- normalizeBare scope (resolve scope (bare value))
+    normalized <- normalizeBare scope (resolve scope (envelopeBare value))
     pure (map (contextDelta inherited scope) normalized)) scopes
 
 normalizeBare :: Monad m => Environment -> Value -> Evaluation m [Value]
 normalizeBare scope value = case value of
+  ProducedEvidence facts result -> map (producedEvidence facts) <$> normalizeBare scope result
+  OwnedGuard facts result -> map (ownedGuard facts) <$> normalizeBare scope result
   Cloud members -> do
     normalized <- concatMapM (normalizeContext scope) members
     pure [Cloud (List.nub normalized)]
@@ -5850,7 +6163,7 @@ normalizeBare scope value = case value of
         results <- normalizeContext keyScope result
         concatMapM (\normalizedResult -> do
           resultScopes <- admit keyScope normalizedResult
-          pure [contextDelta scope next (Row (resolve next (bare normalizedKey)) (resolve next (bare normalizedResult)))
+          pure [contextDelta scope next (Row (resolve next (envelopeBare normalizedKey)) (resolve next (envelopeBare normalizedResult)))
             | next <- resultScopes]) results) keyScopes) keys
   Sealed interface -> map Sealed <$> normalizeContext scope interface
   Rule input output captured -> do

@@ -208,6 +208,11 @@ main = hspec $ do
       fmap fst result `shouldBe` Right []
       fmap (length . snd) result `shouldBe` Right 8
   describe "finite materialization preserves unresolved allocations" $ do
+    it "allocates a positively guarded target once across condition alternatives" $ do
+      let source = "eq=?v=>v=>{};x=free;y=free;tag=new:...{eq x 3;eq y 4};"
+          allocated = probeAllocation source "tag"
+      fmap (length . fst) allocated `shouldBe` Right 1
+      fmap (length . snd) allocated `shouldBe` Right 9
     it "does not execute a finite rule's new while constructing or inspecting it" $
       noSpeculativeAllocation
         "domain = {1=>{}}; f = ?x => (new : domain(x));" "f"

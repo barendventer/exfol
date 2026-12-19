@@ -181,6 +181,14 @@ main = hspec $ do
       expect restored "saved:((?v=>v=>{}) y 10)" ["1"]
       expect restored "saved:((?v=>v=>{}) y 20)" ["2"]
       expect restored "saved:((?v=>v=>{}) y 30)" []
+    it "retains restrictions omitted from a finite inline replacement" $ do
+      let source = "gate=free;x=...{1;2}:((0=>{})(gate));independent=99;"
+      printed <- sources (Probe.probe "individual-support" source "x")
+      let restored = source ++ "saved=...{" ++ List.intercalate ";" printed ++
+            "};required=(1=>{})(gate);"
+      expect restored "x" []
+      expect restored "saved" []
+      expect restored "independent" ["99"]
     it "does not collapse independent variables into one identity" $ do
       reconstructed <- oneSource (Probe.probe "independent" "x=free; y=free;" "(x,y)")
       let source = "restored = " ++ reconstructed ++ ";"
@@ -507,6 +515,67 @@ main = hspec $ do
         expect source "eq output 9" []
         expect source "eq alias 8" ["8"])
         ["alias=output;" ++ restriction, restriction ++ "alias=output;"]
+  describe "positive guarded callee transport" $ do
+    let prefix = "eq=?v=>v=>{};x=free;guarded=(1=>7):eq x 3;"
+    mapM_ (\(label,expression) ->
+      it ("activates the selected callee through " ++ label) $ do
+        let source = prefix ++ "g=" ++ expression ++ ";required=g 1;"
+        expect source "x" ["3"]
+        expect source "required" ["7"])
+      [("identity", "(?v=>v) guarded"), ("local binding", "let {local=guarded;} in local")]
+    it "does not make an independent positive-guard cloud sibling conditional" $ do
+      let source = prefix ++ "g={guarded;1=>8};required=g 1;"
+      expect source "eq x 5" ["{}"]
+      expect source "required:eq x 5" ["8"]
+    it "retains positive callee activation through joint source reconstruction" $ do
+      saved <- oneSource (Probe.probe "positive-callee-source" prefix "(x,guarded)")
+      let source = "pair=" ++ saved ++ ";x=pair(0);g=pair(1);required=g 1;"
+      expect source "x" ["3"]
+      expect source "required" ["7"]
+      stableSource prefix "(x,guarded)"
+    it "retains alternative guard proofs without requiring them together" $ do
+      let source = "eq=?v=>v=>{};x=free;y=free;" ++
+            "g=(1=>7):...{eq x 3;eq y 4};required=g 1;selected=eq x 5;"
+      expect source "x" ["5"]
+      expect source "y" ["4"]
+      expect source "required" ["7"]
+    it "activates an applicable callee guard before its output finishes" $ do
+      let source = prefix ++ "h=free;g=(?ignored=>h 5):eq x 3;required=g 0;"
+      expect source "x" ["3"]
+      expect source "required:((5=>7)=>{})(h)" ["7"]
+    it "retains a guard while construction of its callable target is stopped" $ do
+      let source = prefix ++ "h=free;g=(h 0):eq x 3;required=g 1;" ++
+            "selected=((0=>(1=>7))=>{})(h);"
+      expect source "x" ["3"]
+      expect source "required" ["7"]
+    it "refutes late guard evidence with its original pending support" $ do
+      let source = prefix ++ "h=free;g=(h 0):eq x 3;required=g 1;" ++
+            "selected=((0=>(1=>7))=>{})(h);" ++
+            "contradiction=((0=>(1=>8))=>{})(h);independent=99;"
+      expect source "h" []
+      expect source "required" []
+      expect source "x" []
+      expect source "independent" ["99"]
+    it "reconstructs a callee with multiple positive guard equations stably" $ do
+      let source = "eq=?v=>v=>{};x=free;y=free;g=((1=>7):eq x 3):eq y 4;"
+      saved <- oneSource (Probe.probe "positive-multiple-source" source "(x,y,g)")
+      let restored = "triple=" ++ saved ++ ";x=triple(0);y=triple(1);g=triple(2);required=g 1;"
+      expect restored "x" ["3"]
+      expect restored "y" ["4"]
+      expect restored "required" ["7"]
+      stableSource source "(x,y,g)"
+    it "requires the positive conditions of a value explicitly used as a guard" $ do
+      let source = "eq=?v=>v=>{};x=free;y=free;" ++
+            "condition=(eq x 3):eq y 4;g=(1=>7):condition;required=g 1;"
+      expect source "x" ["3"]
+      expect source "y" ["4"]
+      expect source "required" ["7"]
+    it "freshens positive callee guard evidence with its imported context" $ do
+      let source = "M=module M{x=free;eq=?v=>v=>{};g=(1=>7):eq x 3;};" ++
+            "A=module A{left=import M;right=import M;required=left.g 1;};"
+      expect source "A.left.x" ["3"]
+      expect source "((?v=>v=>{}) A.right.x 5)" ["{}"]
+      expect source "A.required" ["7"]
   describe "constraint process protocol" $ do
     it "executes inline converse exclusions without a prelude through the CLI" $ do
       source <- fixture "output-exclusions"

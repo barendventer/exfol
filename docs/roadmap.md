@@ -62,6 +62,49 @@ reconstruction. Concrete compatible refinements resume the call in either
 refinement order. Required acceptance tests run via `./scripts/dev next-callable-test`;
 see [the audit and implementation gap](agents/work/unknown-callable-narrowing.md).
 
+## Planned match/collect duality and input patterns
+
+Include as-patterns in this syntax iteration: an alias names the already matched
+value and its existing context, introducing no fresh logical variable, equality
+obligation or additional correlation. Alias elimination must preserve sharing,
+captures and nominal identity; it must not duplicate `free`/`new` introductions.
+Choose concrete syntax using whole-input aliases alongside inverse collection.
+
+Compare `match`/`collect` with the alternative names `any`/`all` using complete
+examples before selecting the keywords. `any` can express exposing individual
+candidates as alternative results, and `all` collecting those results, including
+an empty cloud. Do not assume `any` selects only one candidate or introduces an
+order. Compare binding-site relation construction, ordinary calls, constrained
+collection, empty cases and as-patterns in input position. The names below are
+working terminology, not a settled keyword choice.
+
+Requirement for the proposed unary `match`/`collect` design (not implemented
+syntax): their input-position behavior must respect reversal of their
+expression-position meaning. `(match ?x) => g x` gathers the supplied alternatives
+into a cloud for `x`, including `{}` when there are no alternatives. This is an
+irrefutable input form and requires explicit integration with application
+strictness; it is not merely a spelling change for existing precipitation.
+
+`(collect ?x) => g x` expresses an exact cloud match: solve for alternatives whose
+collection is exactly the supplied cloud under set semantics. Do not implement
+this as independent member selection or subset matching. Retain joint correlations
+and all restrictions on the alternatives; no ordering or multiplicity is implied.
+A known atom cannot match a collected cloud. Unknown inputs or inverse collection
+that cannot yet be solved must retain constrained symbolic work, not prove failure.
+A call to `collect` alone is not grounds for suspension: an undetermined cloud may
+be represented by a cloud-valued logical variable with exact collection constraints.
+Keep a successful constrained solution space distinct from unfinished evaluation;
+suspend only actual remaining computation or solving obligations, preserving those
+alongside any established result information. Lack of a concrete enumeration alone
+does not establish unfinished work. Specify empty-cloud behavior and
+introduced-variable scope before implementation.
+
+Acceptance must cover empty, singleton and multiple-member clouds; reject known
+atoms; preserve exact coverage and correlations under later refinement; and
+reconstruct unresolved inverse collection as usable source. The `match` keyword,
+unary collection syntax and removal of implicit cloud callability remain a
+coordinated syntax/semantics change, not a claim about the current parser.
+
 ## Immediate reconstruction requirement: correlated individual bindings
 
 Complete this in the current guard-ownership and constraint-reconstruction work,
@@ -76,6 +119,17 @@ may be equivalent to
 standard-library dependency or new syntax is needed. The reference to `y` must
 identify the existing correlated binding, not an independently refreshed copy.
 An equivalent explicitly shared context is also acceptable.
+
+For inline replacement, preserve all restrictions and shared logical identity
+needed for later refinement or refutation. The schematic form may need
+`(...{1:eq y 10;2:eq y 20}):x` if those guards omit support, but this is not a
+mandatory dependency on an old representation. If the extension faithfully
+represents the same shared solution space, filtering it already preserves
+refutation and no extra `:x` is necessary. This applies inside modules as well as
+at boundaries; a module binding name alone does not establish context sharing.
+Reify any necessary support without introducing recursive definitions. A separate
+code action may request a detached snapshot. Sealing may discharge support only
+when equivalent restrictions and sharing survive in the sealed artifact.
 
 Acceptance must reconstruct `x` alone in its extraction scope, then refine `y`
 to 10 or 20 and obtain only 1 or 2 respectively. Incompatible refinements remove
@@ -1246,6 +1300,31 @@ whether it preserves intermediate lookup success.
 - Explore alternative concrete, partial, and abstract evaluators over the same
   symbolic expressions, documenting their policies, residual outputs, and any
   soundness guarantees. See the [evaluator design questions](open-questions.md#evaluators-as-relations-and-alternative-execution-semantics).
+
+### Recognition and emission of explicit recursion schemes (planned)
+
+Extend specialist evaluators to recognize supported recursive descriptions and
+emit inspectable catamorphisms, paramorphisms, hylomorphisms and other justified
+schemes over known finite data. These are candidate recognition targets, not a
+requirement that every implementation support every scheme. A catamorphism may
+encode primitive recursion by carrying original structure alongside results;
+recognizing paramorphisms directly may avoid that reconstruction. Hylomorphisms
+require justification that unfolding terminates, not merely a finite seed.
+
+Separate recognition, sound scheme construction and execution. Preserve
+nondeterministic alternatives, joint constraints and captures; no generic recursion
+keyword or automatic execution is implied. Supported fragments and proof methods
+may differ between family implementations. Refusal must follow the
+[recursive-work boundary contract](spec/solver-and-evaluator-contract.md#refusal-of-recursive-evaluation).
+
+Acceptance: construct and reconstruct a finite fold; retain branching accumulators;
+recognize or symbolically retain a variadic cloud builder terminated by a fresh
+symbol; resume a refused recursive request after useful refinement or an increased
+explicit budget. Unsupported recognition must retain the original request rather
+than invent a scheme, return an empty cloud or claim divergence. Include a handoff
+case where the conservative evaluator refuses but its reconstructed residual can
+be executed as unrestricted recursion by an explicitly selected general runtime
+evaluator; retaining only the failed termination/recognition obligation is insufficient.
 
 ### Verified recursion solving and symbolic hangs (planned)
 

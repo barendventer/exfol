@@ -73,6 +73,13 @@ Qualitative observations, not measured token accounting:
   Its evidence is 15 focused tests plus one broader frozen validation in
   [callable narrowing](unknown-callable-narrowing.md). This is a qualitative
   maintenance finding, not measured token savings.
+- A proposed support-localization precursor added repeated admission of aggregate
+  call worlds without demonstrating a new observable capability. Bounded
+  validation caught growing reconstructed guards in the negative-lookup round
+  trip, while the existing acceptance gaps stayed unchanged. The patch was
+  rejected. Require a concrete producer/consumer and an observable acceptance
+  condition before introducing another intermediate representation; source-frame
+  and empty-support review should finish before starting a shared build.
 
 Future handoffs should update these observations with concrete retry counts or
 elapsed-time evidence when available, and report only material changes.

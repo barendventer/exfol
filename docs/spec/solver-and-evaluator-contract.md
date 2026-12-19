@@ -42,6 +42,45 @@ branch; it must not broaden variables in a surviving context, forget established
 identity or observations, or undo/replay committed external effects. Savepoints
 are not required surface syntax or a mandated implementation data structure.
 
+### Refusal of recursive evaluation
+
+The supported recursion schemes and recognition/proof procedures may be
+implementation-dependent. An implementation must document its supported fragment;
+recognizing a scheme does not by itself justify executing it without a termination
+argument or the explicitly selected execution policy.
+
+When recursive evaluation is refused, its semantic result must retain an ordinary,
+reusable symbolic request identifying the recursive description or scheme, its
+arguments/current state, and the continuation needed to resume it. Captures,
+nominal identities, joint constraints and correlations must survive reconstruction.
+Completed partial work may replace the original description only through a
+meaning-preserving transformation; unfinished branches remain explicit.
+
+Refusal must be distinguishable from a completed result, proved absence, a returned
+empty cloud and certified divergence. Constructively proved divergence is a
+positive symbolic result under the selected divergence-detection contract, not a
+refusal carrying unfinished work. Its verified claim and symbolic identity must be
+preserved; diagnostic provenance alone is not the proof. A general runtime
+evaluator may choose how to handle such a result under its declared execution
+policy; panic is a plausible default, not a family-wide requirement. This runtime
+handling does not reclassify the core result as refusal or proved absence.
+An unsupported scheme,
+missing termination proof or exhausted budget does not establish any of those
+outcomes. Reasons and
+resource measurements are diagnostics outside the semantic request. A consumer
+may retain, transform or resume that request under further refinement or another
+evaluator without access to private producer state. In particular, the residual
+must retain enough computational meaning for an explicitly selected general runtime
+evaluator to execute it as unchecked, unrestricted recursion, even when the core
+could not recognize a supported scheme or prove termination. It must not consist
+only of a failed proof obligation, an unsupported-scheme label or a diagnostic.
+Such execution may diverge; core refusal does not authorize it automatically.
+The runtime evaluator remains subject to the selected semantic profile, established
+constraints and explicit resource limits. This contract does not mandate
+a new source keyword, one concrete suspension encoding, or support for every
+recursion scheme; the shared request vocabulary and reconstruction examples must
+be specified before interoperability is claimed.
+
 ## 1. Soundness and preservation of solutions
 
 Let `Sol(C)` denote the joint assignments admitted by context `C`, under its

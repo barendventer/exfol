@@ -105,6 +105,17 @@ bare alternatives 1 and 2 for `x` is insufficient reusable source in that scope.
 Reading the result back must still let refinement of the existing `y` select or
 refute the corresponding `x` alternative. Refreshing `y` independently or asking
 the user to probe `(x,y)` instead does not satisfy individual-binding inspection.
+Inline replacement must preserve all support needed for later refinement and
+refutation. Guards on `y` alone may omit another restriction; a schematic
+`(...{1:eq y 10;2:eq y 20}):x` can express that dependence where `x` is available.
+It is not mandatory: an extension representing the same shared logical solution
+space can account for refutation by filtering its own alternatives, with no
+reference to an old representation. This equivalence can hold inside a module,
+not only at sealing. What must survive is shared logical identity and restrictions,
+not a particular name or wrapper. Reifying missing support must not introduce
+recursion. A detached snapshot may be a separately requested code action.
+Sealing may erase support only if the resulting closed artifact preserves its
+semantic effect, including correlations and later import refinement.
 This is a required correction, not implemented behavior; the current native probe
 still projects these dependencies away. See the immediate reconstruction item in
 [the roadmap](roadmap.md#immediate-reconstruction-requirement-correlated-individual-bindings).
