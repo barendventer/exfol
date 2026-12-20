@@ -66,6 +66,61 @@ main = hspec $ do
         `shouldBe` Probe.NoOutputs
       Probe.probeSnapshot "conditional-negative-witness" restored (refine "4" "{1=>9}")
         `shouldBe` Probe.NoOutputs
+  describe "scope-relative stopped complement support" $ do
+    it "retains an ignored unbound argument through stopped application negation" $
+      retainsComplementSupport
+        "x=free;g=free;eq=?v=>v=>{};independent=99;"
+        "not ((?ignored=>g 0) x)"
+    it "retains an ignored argument when complementing a local pending context refuses" $
+      retainsComplementSupport
+        "x=free;eq=?v=>v=>{};independent=99;"
+        "not ((?ignored=>(let{localF=free;pending=localF 0;}in localF)) x)"
+    it "retains the existing argument identity through its lexical alias" $
+      retainsComplementSupport
+        "x=free;alias=x;g=free;eq=?v=>v=>{};independent=99;"
+        "not ((?ignored=>g 0) alias)"
+    it "retains two independently discarded arguments without wrapper growth" $ do
+      let source = "x=free;y=free;g=free;eq=?v=>v=>{};independent=99;"
+          query = "not (((?first=>?second=>g 0) x) y)"
+      first <- stoppedSource (Probe.probe "multiple-negation-support" source query)
+      second <- stoppedSource (Probe.probe "multiple-negation-support" source first)
+      second `shouldBe` first
+      third <- stoppedSource (Probe.probe "multiple-negation-support" source second)
+      third `shouldBe` second
+      snapshot <- stoppedSource (Probe.probeSnapshot "multiple-negation-snapshot" source query)
+      closedAgain <- stoppedSource (Probe.probeSnapshot "multiple-negation-snapshot" "" snapshot)
+      closedAgain `shouldBe` snapshot
+      closedThird <- stoppedSource (Probe.probeSnapshot "multiple-negation-snapshot" "" closedAgain)
+      closedThird `shouldBe` closedAgain
+      mapM_ (\name -> do
+        let refutation = "a=eq " ++ name ++ " 3;b=eq " ++ name ++ " 5;"
+            restored = source ++ "saved=" ++ first ++ ";" ++ refutation
+        Probe.probe "multiple-negation-direct" (source ++ refutation) query `shouldBe` Probe.NoOutputs
+        Probe.probe "multiple-negation-restored" restored "saved" `shouldBe` Probe.NoOutputs
+        Probe.probeSnapshot "multiple-negation-independent" restored "independent"
+          `shouldBe` Probe.Success [Probe.Reusable "99"]) ["x", "y"]
+    it "resumes a reconstructed complement without assuming its callee succeeds" $ do
+      let source = "x=free;g=free;eq=?v=>v=>{};"
+          query = "not ((?ignored=>g 0) x)"
+      rendered <- stoppedSource (Probe.probe "negation-support" source query)
+      mapM_ (\(refinement,expected) -> do
+        let require = "selected=eq g " ++ refinement ++ ";"
+        Probe.probeSnapshot "direct-negation-resume" (source ++ require) query `shouldBe` expected
+        mapM_ (\program -> Probe.probeSnapshot "saved-negation-resume" program "saved"
+          `shouldBe` expected)
+          [source ++ "saved=" ++ rendered ++ ";" ++ require,
+           source ++ require ++ "saved=" ++ rendered ++ ";"])
+        [("{}", Probe.Success [Probe.Reusable "{}"]),
+         ("5", Probe.Success [Probe.Reusable "{}"]),
+         ("(0=>7)", Probe.NoOutputs)]
+    it "does not attach an unrelated refuted argument to stopped complement work" $ do
+      let source = "x=free;z=free;g=free;eq=?v=>v=>{};"
+          query = "not ((?ignored=>g 0) x)"
+      rendered <- stoppedSource (Probe.probe "independent-negation-support" source query)
+      let restored = source ++ "saved=" ++ rendered ++ ";a=eq z 3;b=eq z 5;"
+      _ <- stoppedSource (Probe.probe "independent-negation-support" restored "saved")
+      Probe.probeSnapshot "independent-negation-callee" restored "eq g 5"
+        `shouldBe` Probe.Success [Probe.Reusable "{}"]
   describe "reusable stopped lookup inspection" $ do
     it "retains an unresolved callable and a concrete evaluated argument" $ do
       source <- stoppedSource (Probe.probeSnapshot "stopped" "f=free;" "f(5)")
@@ -331,3 +386,24 @@ instantiateUnknown source replacement = case (Parser.parseExpression "saved" sou
       Syntax.Not x -> Syntax.Not (replace value x)
       Syntax.Select x -> Syntax.Select (replace value x)
       _ -> expression
+
+-- Reusable source must preserve extraction-scope identity, not merely be stable
+-- while the original context is unchanged. Check both orders of later discovery.
+retainsComplementSupport :: String -> String -> IO ()
+retainsComplementSupport source query = do
+  first <- stoppedSource (Probe.probe "complement-support" source query)
+  second <- stoppedSource (Probe.probe "complement-support" source first)
+  second `shouldBe` first
+  third <- stoppedSource (Probe.probe "complement-support" source second)
+  third `shouldBe` second
+  let require = "a=eq x 3;b=eq x 5;"
+  Probe.probe "direct-complement-refutation" (source ++ require) query `shouldBe` Probe.NoOutputs
+  mapM_ (\program -> do
+    Probe.probe "saved-complement-refutation" program "saved" `shouldBe` Probe.NoOutputs
+    Probe.probeSnapshot "independent-complement-refutation" program "independent"
+      `shouldBe` Probe.Success [Probe.Reusable "99"])
+    [source ++ "saved=" ++ first ++ ";" ++ require,
+     source ++ require ++ "saved=" ++ first ++ ";"]
+  _ <- stoppedSource (Probe.probe "compatible-complement-refinement"
+    (source ++ "saved=" ++ first ++ ";a=eq x 3;") "saved")
+  pure ()

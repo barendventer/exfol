@@ -91,10 +91,9 @@ allocation evidence before integration.
 
 ## Remaining coverage and next work
 
-- Complement refusal currently saves its computed operand. Dependency IDs supplied
-  only by the original operand could be lost on later resumption; this is
-  unverified, not repaired by the successful-complement change above. Add targeted
-  stopped-complement reconstruction/resumption acceptance before extending it.
+- The subsequent [stopped-complement support repair](stopped-complement-support.md)
+  covers ignored arguments lost from a computed operand, including both refusal
+  paths, later refutation, stable reconstruction and allocation non-replay.
 - Hidden shared captures without public raw logical paths need further scoped
   reconstruction acceptance. Do not claim universal individual extraction from
   the seven public-identity cases.

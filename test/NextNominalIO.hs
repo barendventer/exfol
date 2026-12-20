@@ -207,6 +207,25 @@ main = hspec $ do
       let result = probeAllocation "a=new;b=new;f=?x=>a;g=?y=>b;" "({f=>7})(g)"
       fmap fst result `shouldBe` Right []
       fmap (length . snd) result `shouldBe` Right 8
+  describe "stopped complement allocation support" $ do
+    it "does not replay a resolved allocation from its discarded argument" $ do
+      let source = "x=free;g=free;eq=?v=>v=>{};"
+          query = "not ((?ignored=>g 0) (let{tag=new;}in x))"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (original,remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "complement-allocation" source query) identifiers
+      remaining `shouldBe` drop 1 identifiers
+      rendered <- case original of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable stopped complement; got " ++ show other)
+      let saved = source ++ "saved=" ++ rendered ++ ";"
+          observe suffix = State.runState
+            (Probe.probeWith Fresh.fromList "complement-allocation-resume" (saved ++ suffix) "saved") remaining
+          (again,after) = observe ""
+      after `shouldBe` remaining
+      again `shouldBe` original
+      mapM_ (\suffix -> observe suffix `shouldBe` (Probe.NoOutputs,remaining))
+        ["a=eq x 3;b=eq x 5;", "selected=eq g (0=>7);"]
   describe "finite materialization preserves unresolved allocations" $ do
     it "allocates a positively guarded target once across condition alternatives" $ do
       let source = "eq=?v=>v=>{};x=free;y=free;tag=new:...{eq x 3;eq y 4};"

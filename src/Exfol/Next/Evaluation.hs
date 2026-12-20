@@ -2400,13 +2400,46 @@ inspectComplement support scope result@(CompleteInspection values) = do
       let answers = [scopeResult branch (Cloud []) | branch <- scopes]
       pure (if null answers then CompleteInspection [] else setCallWorlds answers (CompleteInspection answers))
     Left failure -> do
-      let work = Complement (inspectionWork result)
+      operand <- retainComplementSupport support (inspectionWork result)
+      let work = Complement operand
       mapM_ (recordDiagnostic work) (failureDiagnostics failure)
       pure (StoppedInspection (SavedLookup work scope))
-inspectComplement _ scope result = do
+inspectComplement support scope result = do
   covered <- knownExistence scope result
-  pure (if covered then CompleteInspection []
-    else StoppedInspection (SavedLookup (Complement (inspectionWork result)) emptyEnvironment))
+  if covered then pure (CompleteInspection []) else do
+    operand <- retainComplementSupport support (inspectionWork result)
+    pure (StoppedInspection (SavedLookup (Complement operand) emptyEnvironment))
+
+-- | Preserve original availability dependencies erased by a completed ignored
+-- parameter match. A strict ignored-argument application witnesses existence,
+-- without asserting an equation for the argument or replaying the original
+-- operand. All witnesses lead to one shared occurrence of the computed Work.
+-- Source reconstruction emits these ordinary applications inside the complement,
+-- so subsequent inspection can recover the same dependencies from its operand.
+--
+-- Only currently missing IDs are added, in identity order rather than syntax
+-- discovery order: nested applications visit their inner body first on readback.
+-- The finite wrapper has one application
+-- per missing ID and does not evaluate its captured computation while building
+-- it; resumption uses the ordinary bounded interpreter and occurrence cache.
+retainComplementSupport :: Monad m => [Int] -> Work -> Evaluation m Work
+retainComplementSupport support operand = do
+  let missing = List.sort (List.nub [identifier | identifier <- support,
+        identifier `notElem` occurrenceSupport operand])
+  if null missing then pure operand else do
+    state <- State.get
+    let origin = nextLogical state
+        resultIdentifier = negate (origin + 1)
+        argumentIdentifiers = [negate (origin + offset + 2) | offset <- [0 .. length missing - 1]]
+        captured = foldr (\(local,identifier) -> envInsert (Generated local) [Logical identifier])
+          (envPending (Generated resultIdentifier)
+            (BindingOccurrence origin (occurrenceSupport operand) operand) emptyEnvironment)
+          (zip argumentIdentifiers missing)
+        expression = foldr (\local body -> Core.Apply
+          (Core.Associate (Core.Introduce "ignored") body) (Core.Local local))
+          (Core.Local resultIdentifier) argumentIdentifiers
+    State.put state { nextLogical = origin + length missing + 1 }
+    pure (Deferred expression captured)
 
 -- Known conditional witnesses yield progress in their own worlds. Keep the
 -- whole guarded checkpoint as well: uncovered worlds may still produce answers.
