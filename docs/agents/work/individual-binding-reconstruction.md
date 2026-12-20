@@ -94,9 +94,9 @@ allocation evidence before integration.
 - The subsequent [stopped-complement support repair](stopped-complement-support.md)
   covers ignored arguments lost from a computed operand, including both refusal
   paths, later refutation, stable reconstruction and allocation non-replay.
-- Hidden shared captures without public raw logical paths need further scoped
-  reconstruction acceptance. Do not claim universal individual extraction from
-  the seven public-identity cases.
+- The [hidden capture repair](hidden-shared-capture-reconstruction.md) covers
+  certified constant forwarding readers without raw public logical paths. Broader
+  non-forwarding and conditional-only hidden captures remain required gaps.
 - Existing selected-callee negative guards and converse output exclusions still
   fail to refine callers; disjunctive narrowing, reusable budget residuals and
   guard-origin comparison residuals remain required gaps.

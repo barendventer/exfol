@@ -3192,20 +3192,83 @@ sourceIdentifier name = case Parser.parseExpression "source-identifier" name of
   Right (Syntax.Name [parsed]) -> parsed == name
   _ -> False
 
--- | Only an exact singleton logical leaf names an existing identity. Finite
--- alternatives, conditional members and pending approximations are not aliases.
--- Plain unique-key module interfaces extend that same lexical extraction path.
+-- | Exact raw leaves and context-free constant readers name existing logical
+-- identities. Reader aliases use an ordinary application to the inert empty
+-- cloud; discovering them never executes user code. Direct references take
+-- precedence, and the first reader path in deterministic traversal order wins.
 logicalReferences :: [([String], [Value])] -> Map.Map Int Syntax.Expression
-logicalReferences bindings = Map.fromList
-  [(identifier,reference) | (path,[value]) <- bindings,
-    (identifier,leaf) <- leaves path value, Right reference <- [referenceSource leaf]]
+logicalReferences bindings = Map.union
+  (Map.fromList [(identifier,reference) | (identifier,reference,False) <- entries])
+  (Map.fromListWith (flip const) [(identifier,reference) | (identifier,reference,True) <- entries])
   where
-    leaves path (Logical identifier) = [(identifier,path)]
+    entries = concat [leaves path value | (path,[value]) <- bindings]
+    leaves path (Logical identifier) = emit path identifier False
     leaves path (Sealed interface) = leaves path interface
     leaves path (Cloud members)
       | Just keys <- mapM key members, length keys == length (List.nub keys) =
           concat [leaves (path ++ [name]) value | Row (StringValue name) value <- members]
+    leaves path value | Just identifier <- constantLogicalReader value = emit path identifier True
     leaves _ _ = []
+    emit path identifier reader = case referenceSource path of
+      Right reference -> [(identifier,if reader then Syntax.Apply reference (Syntax.Choice []) else reference,reader)]
+      Left _ -> []
+    key (Row (StringValue name) _) = Just name
+    key _ = Nothing
+
+-- A constant reader must return exactly the captured identity for every input.
+-- Full captures can retain a shadowed source name or latent local requirements,
+-- so raw Rule shape alone is not a proof. Reject all semantic context and any
+-- pending work relevant to the returned identity; do not unwrap conditional
+-- values or solve conditions in order to manufacture an alias.
+constantLogicalReader :: Value -> Maybe Int
+constantLogicalReader (Rule (Core.Introduce formal) output captured) = do
+  key <- case output of
+    Core.Name path@(root:_) | root /= formal -> Just (Source path)
+    Core.Local identifier -> Just (Generated identifier)
+    _ -> Nothing
+  let semantic = contextEnvironment captured
+  if Map.null (successfulBindings semantic) && Map.null (pendingBindings semantic)
+      && Map.notMember key (pendingBindings captured) then pure () else Nothing
+  identifier <- case envLookup key captured of
+    Just [Logical current] -> Just current
+    _ -> Nothing
+  if null (callableContext captured (Logical identifier)) then Just identifier else Nothing
+constantLogicalReader _ = Nothing
+
+-- Recognize only the same inert reader used by extraction aliases. Looking up
+-- a captured function follows exact raw paths, never conditional alternatives.
+-- Enclosing formals and generated shared binders take precedence over captures.
+-- This finite path walk permits source reduction without running a future body.
+capturedConstantReader :: Environment -> Map.Map String String
+  -> Map.Map Int Syntax.Expression -> Core.Expression -> Maybe Int
+capturedConstantReader captured renamed shared function = do
+  value <- lookupFunction function
+  constantLogicalReader value
+  where
+    lookupFunction expression = case expression of
+      Core.Name path@(root:_) | Map.notMember root renamed -> lookupPath path
+      Core.Local identifier | Map.notMember identifier shared -> lookupKey (Generated identifier)
+      -- Non-identifier extraction members use literal string selection rather
+      -- than dotted names. Follow only the same exact unique-key interfaces.
+      Core.Apply target (Core.Text member) -> lookupFunction target >>= descend [member]
+      _ -> Nothing
+    lookupKey bindingKey
+      | Map.member bindingKey (pendingBindings captured) = Nothing
+      | otherwise = case envLookup bindingKey captured of Just [value] -> Just value; _ -> Nothing
+    lookupPath path
+      | envMember (Source path) captured = lookupKey (Source path)
+      | root:members <- path = lookupKey (Source [root]) >>= descend members
+      | otherwise = Nothing
+    descend [] value = Just value
+    descend members (Sealed interface) = descend members interface
+    descend (name:rest) (Cloud members) = do
+      keys <- mapM key members
+      if length keys == length (List.nub keys) then pure () else Nothing
+      value <- case [result | Row (StringValue member) result <- members, member == name] of
+        [result] -> Just result
+        _ -> Nothing
+      descend rest value
+    descend _ _ = Nothing
     key (Row (StringValue name) _) = Just name
     key _ = Nothing
 
@@ -4097,6 +4160,12 @@ futureSource occupied captured renaming shared expression = do
           emit = futureSource (fresh ++ occupied) captured scope shared
       Syntax.Collect <$> emit headExpression <*> mapM emit conditions
     Core.Choice members -> Syntax.Choice <$> mapM recur members
+    -- Keep extraction reader calls deferred, but do not inline the captured
+    -- reader afresh on every reconstruction. Its exact inert body denotes the
+    -- same logical identity; sourceIn chooses the existing extraction alias.
+    Core.Apply function (Core.Choice [])
+      | Just identifier <- capturedConstantReader captured renaming shared function ->
+          sourceIn occupied (Logical identifier)
     Core.Apply function argument -> Syntax.Apply <$> recur function <*> recur argument
     Core.Associate input output -> ruleSource occupied captured renaming shared input output
     Core.Guard {} | Just (input,output) <- guardedAssociation expression, binds input ->

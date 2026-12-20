@@ -43,11 +43,19 @@ main = hspec $ describe "source-location core reduction" $ do
     outputs `shouldBe` ["(x)"]
     mapM_ (\output -> Probe.probe "changed" (replaceOnce "(?z => z)(x)" output source) "same"
       `shouldBe` Probe.probe "original" source "same") outputs
-  it "does not invent a fresh variable for an inaccessible captured identity" $ do
+  it "uses a delayed reader to preserve a captured identity behind lexical shadowing" $ do
     let source = "x = free; f = ?z => x; holder = let { x = 7; result = f 1; } in result;"
-        report = selected source "result"
-    editValues report `shouldBe` []
-    map Actions.status (Actions.actions report) `shouldBe` ["stopped"]
+        outputs = edits source "result"
+    outputs `shouldBe` ["((f {}))"]
+    mapM_ (\output -> do
+      let changed = replaceOnce "f 1" output source
+          refinement = "selected = (?v => v => {}) x 3;"
+          refutation = "refuted = (?v => v => {}) x 5;"
+      mapM_ (\program -> do
+        Probe.probeSnapshot "selected" (program ++ refinement) "holder"
+          `shouldBe` Probe.Success [Probe.Reusable "3"]
+        Probe.probe "refuted" (program ++ refinement ++ refutation) "holder"
+          `shouldBe` Probe.NoOutputs) [source, changed]) outputs
   it "retains all alternative correlations in one reconstructed expression" $ do
     let source = "x = free; y = ...{x; (?z => z)(x)};"
     mapM_ (\output -> Probe.probe "changed" (replaceOnce "...{x; (?z => z)(x)}" output source) "(x => 7)(y)"

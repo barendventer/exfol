@@ -234,6 +234,71 @@ main = hspec $ do
       reconstructed <- oneSource (Probe.probeSnapshot "shared-alternatives" "x=free;" "...{(x,1);(x,2)}")
       let source = "outputs = " ++ reconstructed ++ "; first = (?a,1)=>a; second = (?b,2)=>b; same=(?v,v)=>v; selected = first(outputs); required = same((selected,3));"
       expect source "second(outputs)" ["3"]
+  describe "scope-relative hidden shared captures" $ do
+    mapM_ (\(label,query,applied) -> it label $ do
+      let source = hiddenPairSource
+      -- The original sibling correlation works before source reconstruction.
+      expect (source ++ "selected=eq (pair.right 0) 3;") "pair.left 0" ["3"]
+      rendered <- oneSource (Probe.probe "hidden-capture-source" source query)
+      stableSource source query
+      let restored = source ++ "saved=" ++ rendered ++ ";selected=eq (pair.right 0) 3;"
+      expect restored applied ["3"]
+      expect restored ("eq (" ++ applied ++ ") 5") []
+      let refuted = restored ++ "contradiction=eq (pair.right 0) 5;"
+      expect refuted applied []
+      expect refuted "pair.left 0" []
+      -- A refuted output does not erase the callable or its containing cloud.
+      -- Reifying the shared identity must not force it during construction.
+      if query == "pair.left 0" then pure () else do
+        expect refuted ("{} : " ++ query) ["{}"]
+        expect refuted "{} : saved" ["{}"]
+      expect refuted "independent" ["99"])
+      [("preserves a hidden variable shared by a reconstructed whole value", "pair", "saved.left 0"),
+       ("preserves a hidden variable when only one callable is reconstructed", "pair.left", "saved 0"),
+       ("preserves a hidden variable when its returned value alone is reconstructed", "pair.left 0", "saved")]
+    it "keeps an explicitly detached snapshot independent of the original hidden variable" $ do
+      let source = hiddenPairSource
+      rendered <- oneSource (Probe.probeSnapshot "hidden-capture-snapshot" source "pair.left")
+      let restored = source ++ "saved=" ++ rendered ++ ";selected=eq (pair.right 0) 3;"
+      expect restored "eq (saved 0) 5" ["{}"]
+      let refuted = restored ++ "contradiction=eq (pair.right 0) 5;"
+      expect refuted "eq (saved 0) 5" ["{}"]
+      expect refuted "pair.left 0" []
+    it "preserves hidden sharing through ordinary string keys requiring application syntax" $ do
+      let source = "pair=let{hidden=free;}in{\"left side\"=>(?ignored=>hidden);\"new\"=>(?ignored=>hidden)};" ++
+            "eq=?v=>v=>{};"
+      rendered <- oneSource (Probe.probe "hidden-capture-key" source "pair(\"left side\")")
+      stableSource source "pair(\"left side\")"
+      let restored = source ++ "saved=" ++ rendered ++ ";selected=eq (pair(\"new\") 0) 3;"
+      expect restored "saved 0" ["3"]
+      expect restored "eq (saved 0) 5" []
+    it "does not name a hidden identity through a locally restricted reader" $ do
+      let source = "eq=?v=>v=>{};pair=let{hidden=free;plain=?ignored=>hidden;" ++
+            "restricted=let{pin=eq hidden 3;}in(?ignored=>hidden);}" ++
+            "in{\"aaRestricted\"=>restricted;\"left\"=>plain;\"right\"=>plain};"
+      expect source "eq (pair.left 0) 5" ["{}"]
+      expect source "eq (pair.aaRestricted 0) 5" []
+      rendered <- oneSource (Probe.probe "hidden-restricted-reader" source "pair.left")
+      let restored = source ++ "saved=" ++ rendered ++ ";selected=eq (pair.right 0) 5;"
+      expect restored "saved 0" ["5"]
+      expect restored "eq (saved 0) 3" []
+      stableSource source "pair.left"
+    it "does not mistake a shadowing identity parameter for a captured identity" $ do
+      let source = "eq=?v=>v=>{};pair=let{hidden=free;}in{" ++
+            "\"aaIdentity\"=>(?hidden=>hidden);\"left\"=>(?ignored=>hidden);\"right\"=>(?ignored=>hidden)};"
+      expect source "pair.aaIdentity {}" ["{}"]
+      rendered <- oneSource (Probe.probe "hidden-shadowed-reader" source "pair.left")
+      let restored = source ++ "saved=" ++ rendered ++ ";selected=eq (pair.right 0) 3;"
+      expect restored "saved 0" ["3"]
+      expect restored "eq (saved 0) 5" []
+      stableSource source "pair.left"
+    it "does not reduce a reader application through a shadowed outer parameter" $ do
+      let source = hiddenPairSource ++ "shadow=?pair=>pair.left {};"
+          argument = "{\"left\"=>({}=>7)}"
+      expect source ("shadow(" ++ argument ++ ")") ["7"]
+      rendered <- oneSource (Probe.probe "hidden-outer-shadow" source "shadow")
+      expect (source ++ "saved=" ++ rendered ++ ";") ("saved(" ++ argument ++ ")") ["7"]
+      stableSource source "shadow"
   describe "named refinement and independent branches" $ do
     it "specializes earlier aliases after a later required declaration" $
       expect "x = free; alias = x; same = (?a, a) => a; required = same((x, 3));" "alias" ["3"]
@@ -770,3 +835,10 @@ stableSources source query = do
   second <- sources (Probe.probe "canonical-alternatives"
     source ("...{" ++ List.intercalate ";" first ++ "}"))
   List.sort second `shouldBe` List.sort first
+
+-- Neither public entry returns the hidden identity until called. Whole-value
+-- snapshots preserve internal sharing; ordinary probes also preserve sharing
+-- with the original extraction scope.
+hiddenPairSource :: String
+hiddenPairSource = "pair=let{hidden=free;}in{\"left\"=>(?ignored=>hidden);\"right\"=>(?ignored=>hidden)};" ++
+  "eq=?v=>v=>{};independent=99;"
