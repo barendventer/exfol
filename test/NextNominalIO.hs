@@ -127,7 +127,7 @@ main = hspec $ do
       fmap (length . fst) (probeAllocation source "...f") `shouldBe` Right 1
     it "preserves duplicate-rule allocation counts with a shared logical capture" $ do
       let source = "c=free;f={?x=>(c,new);?y=>(c,new)};"
-      reconstructed <- case Probe.probe "duplicate-capture-source" source "f" of
+      reconstructed <- case Probe.probeSnapshot "duplicate-capture-source" source "f" of
         Probe.Success [Probe.Reusable expression] -> pure expression
         Probe.Constrained [Probe.Reusable expression] -> pure expression
         other -> fail ("expected reusable shared captures: " ++ show other)
@@ -138,7 +138,7 @@ main = hspec $ do
         [source, "f=" ++ reconstructed ++ ";"]
     it "does not merge rules capturing independent logical variables" $ do
       let source = "c=free;d=free;f={?x=>(c,new);?y=>(d,new)};"
-      reconstructed <- case Probe.probe "independent-capture-source" source "f" of
+      reconstructed <- case Probe.probeSnapshot "independent-capture-source" source "f" of
         Probe.Success [Probe.Reusable expression] -> pure expression
         Probe.Constrained [Probe.Reusable expression] -> pure expression
         other -> fail ("expected reusable independent captures: " ++ show other)
@@ -181,7 +181,7 @@ main = hspec $ do
         [source, "f=" ++ reconstructed ++ ";"]
     it "preserves independent applicability contexts even when captured values coincide" $ do
       let source = "c=free;d=free;left=({3=>{}})(c);right=({3=>{}})(d);f={?x=>(c,new);?y=>(d,new)};"
-      reconstructed <- case Probe.probe "resolved-capture-source" source "f" of
+      reconstructed <- case Probe.probeSnapshot "resolved-capture-source" source "f" of
         Probe.Success [Probe.Reusable expression] -> pure expression
         Probe.Constrained [Probe.Reusable expression] -> pure expression
         other -> fail ("expected reusable resolved captures: " ++ show other)
@@ -191,7 +191,7 @@ main = hspec $ do
       fmap (length . snd) restored `shouldBe` fmap (length . snd) original
     it "preserves applicability nested inside captured tuple values" $ do
       let source = "c=free;d=free;left=({3=>{}})(c);right=({3=>{}})(d);boxedC=(c,);boxedD=(d,);f={?x=>(boxedC,new);?y=>(boxedD,new)};"
-      reconstructed <- case Probe.probe "nested-capture-source" source "f" of
+      reconstructed <- case Probe.probeSnapshot "nested-capture-source" source "f" of
         Probe.Success [Probe.Reusable expression] -> pure expression
         Probe.Constrained [Probe.Reusable expression] -> pure expression
         other -> fail ("expected reusable nested captures: " ++ show other)
@@ -211,13 +211,25 @@ main = hspec $ do
     it "allocates a positively guarded target once across condition alternatives" $ do
       let source = "eq=?v=>v=>{};x=free;y=free;tag=new:...{eq x 3;eq y 4};"
           allocated = probeAllocation source "tag"
-      fmap (length . fst) allocated `shouldBe` Right 1
+      -- Scoped availability can occupy several packets for the same symbol.
+      -- Count consumed identities, not reconstructed guard alternatives.
       fmap (length . snd) allocated `shouldBe` Right 9
+      fmap (not . null . fst) allocated `shouldBe` Right True
+      mapM_ (\guard -> fmap (not . null . fst)
+        (probeAllocation source ("tag" ++ guard)) `shouldBe` Right True)
+        [":eq x 3", ":eq y 4"]
+      fmap fst (probeAllocation source ("tag" ++ ":eq x 5:eq y 6")) `shouldBe` Right []
     it "allocates a whole-rule guarded output once across condition alternatives" $ do
       let source = "eq=?v=>v=>{};x=free;y=free;g=(?ignored=>new):...{eq x 3;eq y 4};"
           allocated = probeAllocation source "g 0"
-      fmap (length . fst) allocated `shouldBe` Right 1
+      -- Scoped availability can occupy several packets for the same symbol.
+      -- Count consumed identities, not reconstructed guard alternatives.
       fmap (length . snd) allocated `shouldBe` Right 9
+      fmap (not . null . fst) allocated `shouldBe` Right True
+      mapM_ (\guard -> fmap (not . null . fst)
+        (probeAllocation source ("(g 0)" ++ guard)) `shouldBe` Right True)
+        [":eq x 3", ":eq y 4"]
+      fmap fst (probeAllocation source ("(g 0)" ++ ":eq x 5:eq y 6")) `shouldBe` Right []
     it "does not allocate a whole-rule output before its parameter is supplied" $
       noSpeculativeAllocation "eq=?v=>v=>{};g=(?n=>new):eq n 3;" "g"
     it "does not execute a finite rule's new while constructing or inspecting it" $

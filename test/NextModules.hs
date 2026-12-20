@@ -201,11 +201,11 @@ main = hspec $ do
         `shouldBe` Probe.Success [Probe.Reusable "9"]
     it "does not admit crossed assignments after re-export reconstruction" $ do
       let source = "T=module Template{x=free;...{\"pair\"=>(x,x)};};"
-      representation <- reusable (Probe.probe "spread-correlation" source "T")
+      representation <- reusable (Probe.probeSnapshot "spread-correlation" source "T")
       let restored = "T=" ++ representation ++ ";"
-      Probe.probe "spread-correlation-restored" restored "({(3,4)=>7})(T.pair)"
+      Probe.probeSnapshot "spread-correlation-restored" restored "({(3,4)=>7})(T.pair)"
         `shouldBe` Probe.NoOutputs
-      Probe.probe "spread-correlation-restored" restored "({(3,3)=>7})(T.pair)"
+      Probe.probeSnapshot "spread-correlation-restored" restored "({(3,3)=>7})(T.pair)"
         `shouldBe` Probe.Success [Probe.Reusable "7"]
       roundTripModule source "T"
   describe "namespace and module lexical boundaries" $ do
@@ -213,13 +213,13 @@ main = hspec $ do
       let source = "Template=module Pending{target=free;result=target(1);};gate=free;" ++
             "choices=...{Template.result:(gate(0):({{1=>9}=>{}})(Template.target));" ++
             "Template.result:(gate(0):({{1=>16}=>{}})(Template.target))};"
-          result = Probe.probe "branch-completions" source "choices:({{0=>{}}=>{}})(gate)"
+          result = Probe.probeSnapshot "branch-completions" source "choices:({{0=>{}}=>{}})(gate)"
       result `shouldBe` Probe.Success [Probe.Reusable "9", Probe.Reusable "16"]
     it "does not import an unrelated branch assignment from a cached completion" $ do
       let source = "Template=module Pending{target=free;result=target(1);};aux=free;"
           query = "...{(aux,Template.result):[({1=>{}})(aux),({{1=>9}=>{}})(Template.target)];" ++
             "(aux,Template.result):[({2=>{}})(aux),({{1=>9}=>{}})(Template.target)]}"
-      Probe.probe "completion-ambient-context" source query `shouldBe`
+      Probe.probeSnapshot "completion-ambient-context" source query `shouldBe`
         Probe.Success [Probe.Reusable (renderExpected "{0=>1;1=>9}"),
           Probe.Reusable (renderExpected "{0=>2;1=>9}")]
     it "preserves incompatible worlds when reconstructing a shared pending occurrence" $ do
@@ -470,7 +470,7 @@ expectOutputs source query expected = case Probe.probe "spread-results" source q
 roundTripModule :: String -> String -> IO ()
 roundTripModule source query = do
   first <- reusable (Probe.probe "spread-round-trip" source query)
-  second <- reusable (Probe.probe "spread-round-trip-restored" "" first)
+  second <- reusable (Probe.probe "spread-round-trip-restored" source first)
   second `shouldBe` first
 
 -- Restrict anonymous variable allocations in reconstructed syntax without

@@ -132,7 +132,7 @@ computedLiteralCases = describe "computed relation literal comparison" $ do
     again <- get "" saved
     again `shouldBe` saved
     let restored = "r=" ++ saved ++ ";x=r(0)(0);same=?a=>a=>a;required=same x " ++ allowed ++ ";"
-    Probe.probe "computed-shared-capture" restored "r(1)(0)"
+    Probe.probeSnapshot "computed-shared-capture" restored "r(1)(0)"
       `shouldBe` Probe.Success [Probe.Reusable allowed]
     Probe.probe "computed-shared-capture" restored ("same (r(1)(0)) " ++ excluded)
       `shouldBe` Probe.NoOutputs

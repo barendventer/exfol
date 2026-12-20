@@ -2,7 +2,7 @@
 
 -- | Pure, versioned agent-facing inspection. This module never runs an effect
 -- handler. Refused work is distinct from a successful query with no outputs.
-module Exfol.Next.Probe (Result (..), Output (..), probe, probeWith, renderJSON, Options (..), defaultOptions, Report (..), probeReport, probeReportWith, renderReportJSON, InspectionDiagnostic (..), FailureKind (..), StopReason (..), InspectionCheckpoint, resumeReport, resumeReportWith, probeReportProfiled, probeReportProfiledWith) where
+module Exfol.Next.Probe (Result (..), Output (..), probe, probeWith, probeSnapshot, renderJSON, Options (..), defaultOptions, Report (..), probeReport, probeReportWith, renderReportJSON, InspectionDiagnostic (..), FailureKind (..), StopReason (..), InspectionCheckpoint, resumeReport, resumeReportWith, probeReportProfiled, probeReportProfiledWith) where
 
 import qualified Exfol.Next.Profile as Profile
 import qualified Data.Char as Char
@@ -226,7 +226,19 @@ probe path source query = Identity.runIdentity (probeWith Fresh.unavailable path
 -- | Inject construction-time nominal allocation without installing external
 -- execution handlers. Reusable sources refer to the original extraction scope.
 probeWith :: Monad m => Fresh.Source m -> FilePath -> String -> String -> m Result
-probeWith allocator path source query = case Parser.parseProgram path source of
+probeWith = probeInWith True
+
+-- | Observe a detached snapshot of the current solution space. Unlike 'probe',
+-- reconstructed source has no external binding paths: it cannot replace a shared
+-- binding while preserving future refinements in the original scope. Values
+-- which cannot close report unavailable reconstruction. Evaluation, completion
+-- and constrained-result classification are unchanged; no effects are executed.
+probeSnapshot :: FilePath -> String -> String -> Result
+probeSnapshot path source query = Identity.runIdentity
+  (probeInWith False Fresh.unavailable path source query)
+
+probeInWith :: Monad m => Bool -> Fresh.Source m -> FilePath -> String -> String -> m Result
+probeInWith scoped allocator path source query = case Parser.parseProgram path source of
   Left problem -> pure (ParseError "source" (show problem))
   Right program -> case Parser.parseExpression (path ++ ":query") query of
     Left problem -> pure (ParseError "query" (show problem))
@@ -234,14 +246,16 @@ probeWith allocator path source query = case Parser.parseProgram path source of
       result <- Evaluation.inspectValuesWith allocator program expression
       pure $ case result of
         Left problem -> Refused problem
-        Right (bindings, inspection) -> case Evaluation.inspectionOutcome inspection of
+        Right (extractionBindings, inspection) ->
+          let bindings = if scoped then extractionBindings else []
+          in case Evaluation.inspectionOutcome inspection of
           Just (Evaluation.StoppedOutcome saved) -> Stopped
             (case Evaluation.reconstructLookupIn bindings saved of
               Left problem -> Unavailable problem
               Right sourceExpression -> Reusable (Format.formatExpression sourceExpression))
             "application of an unresolved logical variable remains unresolved"
           Just (Evaluation.MixedOutcome values saved) -> Partial
-            (if any Evaluation.hasLogicalContext values then [case Evaluation.reconstructValuesIn bindings values of
+            (if any Evaluation.hasLogicalContext values then [case Evaluation.reconstructValuesIn bindings (map snapshot values) of
                 Left problem -> Unavailable problem
                 Right sourceExpression -> Reusable (Format.formatExpression sourceExpression)]
               else map (reconstruct bindings) values)
@@ -251,13 +265,16 @@ probeWith allocator path source query = case Parser.parseProgram path source of
             "some alternatives remain unresolved; the residual retains the whole expression"
           Just (Evaluation.CompleteOutcome []) -> NoOutputs
           Just (Evaluation.CompleteOutcome values)
-            | any Evaluation.hasLogicalContext values -> Constrained [case Evaluation.reconstructValuesIn bindings values of
+            | any Evaluation.hasLogicalContext values -> Constrained [case Evaluation.reconstructValuesIn bindings (map snapshot values) of
                 Left problem -> Unavailable problem
                 Right sourceExpression -> Reusable (Format.formatExpression sourceExpression)]
             | otherwise -> Success (map (reconstruct bindings) values)
           Nothing -> Refused "internal evaluation error: result context was not reified"
   where
-    reconstruct bindings value = case Evaluation.reconstructValueIn bindings value of
+    -- Discharge closed proof substitutions only for an explicitly detached
+    -- snapshot. Classification above still observes the original joint result.
+    snapshot = if scoped then id else Evaluation.project
+    reconstruct bindings value = case Evaluation.reconstructValueIn bindings (snapshot value) of
       Left problem -> Unavailable problem
       Right expression -> Reusable (Format.formatExpression expression)
 

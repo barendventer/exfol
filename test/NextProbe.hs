@@ -80,11 +80,11 @@ main = hspec $ do
         again `shouldBe` reconstructed) [("f","g"),("g","f")]) literalCases
     it "retains callable captures from differently refined worlds" $ do
       let source = "c=free;required=({3=>{};4=>{}})(c);f=?x=>c;"
-      mapM_ (\value -> Probe.probe "literal-captured-worlds" source
+      mapM_ (\value -> Probe.probeSnapshot "literal-captured-worlds" source
         ("f(0):({" ++ value ++ "=>{}})(c)")
         `shouldBe` Probe.Success [Probe.Reusable value]) ["3", "4"]
     it "keeps an independent captured branch after an importer refutes its sibling" $
-      Probe.probe "literal-independent-refinement"
+      Probe.probeSnapshot "literal-independent-refinement"
         "T=module Template{c=free;d=free;left=({3=>{}})(c);right=({3=>{}})(d);f={?x=>c;?y=>d};};App=module Application{A=import T;conflict=({4=>{}})(A.c);};"
         "App.A.f(0)" `shouldBe` Probe.Success [Probe.Reusable "3"]
     it "does not prove an unresolved captured member absent" $
@@ -229,7 +229,7 @@ main = hspec $ do
     it "preserves a query variable shared across returned alternatives" $ do
       representation <- reusable (Probe.probe "query" "" "...{(?x,1);(x,2)}")
       let source = "outputs=" ++ representation ++ "; first=(?a,1)=>a; second=(?b,2)=>b; same=(?v,v)=>v; selected=first(outputs); required=same((selected,3));"
-      Probe.probe "restored" source "second(outputs)"
+      Probe.probeSnapshot "restored" source "second(outputs)"
         `shouldBe` Probe.Success [Probe.Reusable "3"]
     it "keeps association introductions local to their association" $ do
       Probe.probe "query" "" "((?inner=>inner)(3),?outer):({5=>{}})(outer)"
@@ -238,7 +238,7 @@ main = hspec $ do
     it "retains a query variable captured by a returned relation" $ do
       representation <- reusable (Probe.probe "query" "" "(?x, (?ignored=>x))")
       let source = "pair=" ++ representation ++ "; first=(?a,?f)=>a; second=(?a,?f)=>f; same=(?v,v)=>v; selected=first(pair); required=same((selected,3));"
-      Probe.probe "restored" source "second(pair)(0)"
+      Probe.probeSnapshot "restored" source "second(pair)(0)"
         `shouldBe` Probe.Success [Probe.Reusable "3"]
     it "preserves query sharing in an explicitly indexed relation" $ do
       representation <- reusable (Probe.probe "query" "" "(?x,{0=>x;1=>x})")
@@ -262,9 +262,9 @@ main = hspec $ do
       Probe.probe "query" "x=7;" "?x" `shouldSatisfy` refused
     it "does not mutate source variables or retain query names between probes" $ do
       let source = "known=free; same=(?a,a)=>a;"
-      Probe.probe "query" source "?x:same((known,3)):same((x,5))"
+      Probe.probeSnapshot "query" source "?x:same((known,3)):same((x,5))"
         `shouldBe` Probe.Success [Probe.Reusable "5"]
-      Probe.probe "query" source "known:same((known,7))"
+      Probe.probeSnapshot "query" source "known:same((known,7))"
         `shouldBe` Probe.Success [Probe.Reusable "7"]
       Probe.probe "query" source "x" `shouldSatisfy` refused
     it "retains query-local scope in a stopped application" $ do

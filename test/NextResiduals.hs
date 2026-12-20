@@ -1,5 +1,8 @@
 -- | Reusable stopped work is not a successful symbolic value. These tests use
 -- only shared language APIs and the actual command-line process.
+-- Closed checkpoint tests explicitly request snapshots before restoring into an
+-- empty scope or substituting their private unknowns. Same-scope module and
+-- extraction-name hygiene checks keep ordinary scoped reconstruction.
 module Main (main) where
 
 import qualified Data.List as List
@@ -15,17 +18,17 @@ main :: IO ()
 main = hspec $ do
   describe "guard existence with unfinished alternatives" $ do
     mapM_ (\condition -> it ("uses a known witness in " ++ condition) $
-      Probe.probe "known-guard-witness" "f=free;" ("7:" ++ condition)
+      Probe.probeSnapshot "known-guard-witness" "f=free;" ("7:" ++ condition)
         `shouldBe` Probe.Success [Probe.Reusable "7"])
       ["...{9;f(1)}", "...{f(1);9}", "...{{};f(1)}"]
     it "refutes a negative guard when a known witness already exists" $
-      Probe.probe "negative-known-witness" "f=free;" "7:not ...{9;f(1)}"
+      Probe.probeSnapshot "negative-known-witness" "f=free;" "7:not ...{9;f(1)}"
         `shouldBe` Probe.NoOutputs
     it "proves complete-product existence without completing field membership" $
-      Probe.probe "known-product-witness" "f=free;" "7:[...{9;f(1)},5]"
+      Probe.probeSnapshot "known-product-witness" "f=free;" "7:[...{9;f(1)},5]"
         `shouldBe` Probe.Success [Probe.Reusable "7"]
     it "does not invent a common product witness from incompatible field contexts" $ do
-      let result = Probe.probe "incompatible-product-witness" "x=free;f=free;"
+      let result = Probe.probeSnapshot "incompatible-product-witness" "x=free;f=free;"
             "7:[({1=>9})(x),({2=>9})(x),...{5;f(1)}]"
       -- This checks soundness, not completeness of joint absence proofs.
       -- Retaining reusable unfinished work is allowed; returning 7 is not.
@@ -42,11 +45,11 @@ main = hspec $ do
       again `shouldBe` representation
       let refine input relation = "Restored.guarded:[({" ++ input ++ "=>{}})(Restored.x),({" ++
             relation ++ "=>{}})(Restored.f)]"
-      Probe.probe "conditional-guard-witness" restored (refine "4" "{}")
+      Probe.probeSnapshot "conditional-guard-witness" restored (refine "4" "{}")
         `shouldBe` Probe.NoOutputs
-      Probe.probe "conditional-guard-witness" restored (refine "3" "{}")
+      Probe.probeSnapshot "conditional-guard-witness" restored (refine "3" "{}")
         `shouldBe` Probe.Success [Probe.Reusable "7"]
-      Probe.probe "conditional-guard-witness" restored (refine "4" "{1=>9}")
+      Probe.probeSnapshot "conditional-guard-witness" restored (refine "4" "{1=>9}")
         `shouldBe` Probe.Success [Probe.Reusable "7"]
     it "keeps a conditional known witness from refuting every negative-guard world" $ do
       let source = "M=module Conditional{x=free;f=free;" ++
@@ -57,79 +60,79 @@ main = hspec $ do
             relation ++ "=>{}})(Restored.f)]"
       again <- stoppedSource (Probe.probe "conditional-negative-witness" restored "Restored")
       again `shouldBe` representation
-      Probe.probe "conditional-negative-witness" restored (refine "4" "{}")
+      Probe.probeSnapshot "conditional-negative-witness" restored (refine "4" "{}")
         `shouldBe` Probe.Success [Probe.Reusable "7"]
-      Probe.probe "conditional-negative-witness" restored (refine "3" "{}")
+      Probe.probeSnapshot "conditional-negative-witness" restored (refine "3" "{}")
         `shouldBe` Probe.NoOutputs
-      Probe.probe "conditional-negative-witness" restored (refine "4" "{1=>9}")
+      Probe.probeSnapshot "conditional-negative-witness" restored (refine "4" "{1=>9}")
         `shouldBe` Probe.NoOutputs
   describe "reusable stopped lookup inspection" $ do
     it "retains an unresolved callable and a concrete evaluated argument" $ do
-      source <- stoppedSource (Probe.probe "stopped" "f=free;" "f(5)")
+      source <- stoppedSource (Probe.probeSnapshot "stopped" "f=free;" "f(5)")
       stable source
     it "preserves one identity used as both function and argument" $ do
-      source <- stoppedSource (Probe.probe "shared-stop" "f=free;" "f(f)")
+      source <- stoppedSource (Probe.probeSnapshot "shared-stop" "f=free;" "f(f)")
       -- One allocation, used twice, distinguishes this from independent unknowns.
       occurrences "free)" source `shouldBe` 1
       stable source
     it "retains negative constraints on a pending argument" $ do
-      source <- stoppedSource (Probe.probe "restricted-stop"
+      source <- stoppedSource (Probe.probeSnapshot "restricted-stop"
         "f=free; x=free; restricted=x:not ({3=>{}})(x);" "f(restricted)")
       source `shouldSatisfy` List.isInfixOf "not"
       stable source
     it "does not confuse a returned empty cloud with an absent argument" $ do
-      source <- stoppedSource (Probe.probe "empty-value" "f=free;" "f({})")
+      source <- stoppedSource (Probe.probeSnapshot "empty-value" "f=free;" "f({})")
       stable source
-      Probe.probe "absent-argument" "f=free;" "f(...{})" `shouldBe` Probe.NoOutputs
+      Probe.probeSnapshot "absent-argument" "f=free;" "f(...{})" `shouldBe` Probe.NoOutputs
     it "finishes normally when an earlier requirement determines the callable" $
-      Probe.probe "determined" "f=free; same=(?a,a)=>a; required=same((f,{3=>9}));" "f(3)"
+      Probe.probeSnapshot "determined" "f=free; same=(?a,a)=>a; required=same((f,{3=>9}));" "f(3)"
         `shouldBe` Probe.Success [Probe.Reusable "9"]
     it "preserves an independent guarded rule after an unrelated contradiction" $
-      Probe.probe "contradictory-context"
+      Probe.probeSnapshot "contradictory-context"
         "x=free; same=(?a,a)=>a; first=same((x,3)); second=same((x,5));"
         "((?y=>y):{})(7)" `shouldBe` Probe.Success [Probe.Reusable "7"]
     it "retains the argument obligation even when the parameter is ignored" $ do
-      source <- stoppedSource (Probe.probe "required-argument" "f=free;" "(?ignored=>7)(f(1))")
+      source <- stoppedSource (Probe.probeSnapshot "required-argument" "f=free;" "(?ignored=>7)(f(1))")
       stable source
       instantiateUnknown source "{1=>{}}" `shouldBe` Probe.Success [Probe.Reusable "7"]
       instantiateUnknown source "{}" `shouldBe` Probe.NoOutputs
     it "retains the outer relation applied to a pending argument" $ do
-      source <- stoppedSource (Probe.probe "outer-application" "f=free;" "({3=>9})(f(1))")
+      source <- stoppedSource (Probe.probeSnapshot "outer-application" "f=free;" "({3=>9})(f(1))")
       stable source
       instantiateUnknown source "{1=>3}" `shouldBe` Probe.Success [Probe.Reusable "9"]
       instantiateUnknown source "{1=>4}" `shouldBe` Probe.NoOutputs
     it "retains a pending computation in function position" $ do
-      source <- stoppedSource (Probe.probe "pending-function" "f=free;" "(f(1))(5)")
+      source <- stoppedSource (Probe.probeSnapshot "pending-function" "f=free;" "(f(1))(5)")
       stable source
       instantiateUnknown source "{1=>{5=>9}}" `shouldBe` Probe.Success [Probe.Reusable "9"]
       instantiateUnknown source "{1=>{}}" `shouldBe` Probe.NoOutputs
     it "preserves a repeated unknown across nested calls" $ do
-      source <- stoppedSource (Probe.probe "nested-sharing" "f=free;" "f(f(1))")
+      source <- stoppedSource (Probe.probeSnapshot "nested-sharing" "f=free;" "f(f(1))")
       occurrences "free)" source `shouldBe` 1
       stable source
       instantiateUnknown source "{1=>2;2=>3}" `shouldBe` Probe.Success [Probe.Reusable "3"]
     it "resumes an earlier pending callee refined by the later argument" $
-      Probe.probe "later-argument-refinement" "f=free; same=(?a,a)=>a;"
+      Probe.probeSnapshot "later-argument-refinement" "f=free; same=(?a,a)=>a;"
         "(f(1))(3:same((f,{1=>{3=>9}})))"
         `shouldBe` Probe.Success [Probe.Reusable "9"]
     it "refutes an earlier pending callee when the later argument excludes its lookup" $
-      Probe.probe "later-argument-refutation" "f=free; same=(?a,a)=>a;"
+      Probe.probeSnapshot "later-argument-refutation" "f=free; same=(?a,a)=>a;"
         "(f(1))(3:same((f,{})))" `shouldBe` Probe.NoOutputs
     it "propagates an already evaluated function's constraint to its pending argument" $
-      Probe.probe "function-refines-argument" "f=free; same=(?a,a)=>a;"
+      Probe.probeSnapshot "function-refines-argument" "f=free; same=(?a,a)=>a;"
         "(({3=>9}):same((f,{1=>3})))(f(1))"
         `shouldBe` Probe.Success [Probe.Reusable "9"]
     it "retains independent unknowns in both pending application positions" $ do
-      source <- stoppedSource (Probe.probe "independent-continuations" "f=free; g=free;" "f(g(1))")
+      source <- stoppedSource (Probe.probeSnapshot "independent-continuations" "f=free; g=free;" "f(g(1))")
       occurrences "free)" source `shouldBe` 2
       stable source
     it "retains negative constraints through an argument continuation" $ do
-      source <- stoppedSource (Probe.probe "restricted-continuation"
+      source <- stoppedSource (Probe.probeSnapshot "restricted-continuation"
         "f=free; x=free; restricted=x:not ({3=>{}})(x);" "(?ignored=>7)(f(restricted))")
       source `shouldSatisfy` List.isInfixOf "not"
       stable source
     it "does not turn pending function application with an absent argument into success" $
-      Probe.probe "pending-function-absent" "f=free;" "(f(1))(...{})"
+      Probe.probeSnapshot "pending-function-absent" "f=free;" "(f(1))(...{})"
         `shouldBe` Probe.NoOutputs
     it "keeps strict program preparation from accepting stopped work as a value" $ do
       program <- either (fail . show) pure (Parser.parseProgram "strict-stop" "f=free; main=f(1);")
@@ -152,18 +155,18 @@ main = hspec $ do
       output `shouldSatisfy` List.isInfixOf "\"residual\":{\"reconstruction\":\"available\""
   describe "structural stopped computations" $ do
     it "retains unfinished cloud membership instead of claiming a smaller cloud" $ do
-      source <- stoppedSource (Probe.probe "cloud-stop" "f=free;" "{7;f(1)}")
+      source <- stoppedSource (Probe.probeSnapshot "cloud-stop" "f=free;" "{7;f(1)}")
       stable source
       instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "{7}"]
       completeOutputs (instantiateUnknown ("...(" ++ source ++ ")") "{1=>3}") ["3","7"]
     it "prunes only the absent row of a saved partial product" $ do
-      source <- stoppedSource (Probe.probe "partial-stop" "f=free;" "(f(1),7)")
+      source <- stoppedSource (Probe.probeSnapshot "partial-stop" "f=free;" "(f(1),7)")
       stable source
       instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "{(1 => 7)}"]
       instantiateUnknown source "{1=>3}"
         `shouldBe` Probe.Success [Probe.Reusable "{(0 => 3); (1 => 7)}"]
     it "requires a stopped complete-product field to produce a value" $ do
-      source <- stoppedSource (Probe.probe "complete-stop" "f=free;" "[f(1),7]")
+      source <- stoppedSource (Probe.probeSnapshot "complete-stop" "f=free;" "[f(1),7]")
       stable source
       instantiateUnknown source "{}" `shouldBe` Probe.NoOutputs
       instantiateUnknown source "{1=>3}"
@@ -174,82 +177,82 @@ main = hspec $ do
       again <- stoppedSource (Probe.probe "continuation-hygiene" bindings source)
       again `shouldBe` source
     it "proves complete-product absence from either definitely absent field" $ do
-      Probe.probe "complete-absence" "f=free;" "[f(1),...{}]" `shouldBe` Probe.NoOutputs
-      Probe.probe "complete-absence" "f=free;" "[...{},f(1)]" `shouldBe` Probe.NoOutputs
+      Probe.probeSnapshot "complete-absence" "f=free;" "[f(1),...{}]" `shouldBe` Probe.NoOutputs
+      Probe.probeSnapshot "complete-absence" "f=free;" "[...{},f(1)]" `shouldBe` Probe.NoOutputs
     it "retains a pending association key and removes only that row if it fails" $ do
-      source <- stoppedSource (Probe.probe "key-stop" "f=free;" "{f(1)=>7;2=>8}")
+      source <- stoppedSource (Probe.probeSnapshot "key-stop" "f=free;" "{f(1)=>7;2=>8}")
       stable source
       instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "{(2 => 8)}"]
     it "does not demand a pending output at a provably incompatible key" $
-      Probe.probe "known-key" "f=free;" "({0=>7;1=>f(1)})(0)"
+      Probe.probeSnapshot "known-key" "f=free;" "({0=>7;1=>f(1)})(0)"
         `shouldBe` Probe.Success [Probe.Reusable "7"]
     it "retains a positive guard's existence obligation" $ do
-      source <- stoppedSource (Probe.probe "guard-stop" "f=free;" "9:f(1)")
+      source <- stoppedSource (Probe.probeSnapshot "guard-stop" "f=free;" "9:f(1)")
       stable source
       instantiateUnknown source "{}" `shouldBe` Probe.NoOutputs
       instantiateUnknown source "{1=>{}}" `shouldBe` Probe.Success [Probe.Reusable "9"]
     it "does not interpret a stopped negative guard as failure" $ do
-      source <- stoppedSource (Probe.probe "negative-stop" "f=free;" "9:not f(1)")
+      source <- stoppedSource (Probe.probeSnapshot "negative-stop" "f=free;" "9:not f(1)")
       stable source
       instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "9"]
       instantiateUnknown source "{1=>3}" `shouldBe` Probe.NoOutputs
     it "preserves outer logical captures beside deferred module-local names" $ do
-      source <- stoppedSource (Probe.probe "future-module-capture" "x=free;f=free;"
+      source <- stoppedSource (Probe.probeSnapshot "future-module-capture" "x=free;f=free;"
         "(module M{free0=7;value=x;}):f(1)")
       occurrences "free)" source `shouldBe` 2
       stable source
     it "retains qualified references inside deferred namespaces" $ do
-      source <- stoppedSource (Probe.probe "future-namespace" "f=free;"
+      source <- stoppedSource (Probe.probeSnapshot "future-namespace" "f=free;"
         "(module M{namespace T{x=7;} value=T.x;}):f(1)")
       stable source
     it "preserves deferred module export keys when avoiding binder collisions" $ do
-      source <- stoppedSource (Probe.probe "future-module-export-key" "f=free;"
+      source <- stoppedSource (Probe.probeSnapshot "future-module-export-key" "f=free;"
         "(module M{free0=7;free1=9;}):f(1)")
       restored <- case instantiateUnknown source "{1=>{}}" of
         Probe.Success [Probe.Reusable expression] -> pure expression
         result -> fail ("expected resumed module; got " ++ show result)
-      Probe.probe "future-module-export-key" ("m=" ++ restored ++ ";") "m.free0"
+      Probe.probeSnapshot "future-module-export-key" ("m=" ++ restored ++ ";") "m.free0"
         `shouldBe` Probe.Success [Probe.Reusable "7"]
-      Probe.probe "future-module-export-key" ("m=" ++ restored ++ ";") "m.free1"
+      Probe.probeSnapshot "future-module-export-key" ("m=" ++ restored ++ ";") "m.free1"
         `shouldBe` Probe.Success [Probe.Reusable "9"]
     it "retains duplicate public keys in a deferred module" $ do
-      source <- stoppedSource (Probe.probe "future-module-duplicate-key" "f=free;"
+      source <- stoppedSource (Probe.probeSnapshot "future-module-duplicate-key" "f=free;"
         "(module M{a=7;a=8;}):f(1)")
       restored <- case instantiateUnknown source "{1=>{}}" of
         Probe.Success [Probe.Reusable expression] -> pure expression
         result -> fail ("expected resumed module; got " ++ show result)
-      completeOutputs (Probe.probe "future-module-duplicate-key" ("m=" ++ restored ++ ";") "m.a") ["7","8"]
+      completeOutputs (Probe.probeSnapshot "future-module-duplicate-key" ("m=" ++ restored ++ ";") "m.a") ["7","8"]
   describe "mixed and multiple stopped alternatives" $ do
     it "retains a known output and the complete mixed computation" $ do
-      source <- partialSource (Probe.probe "mixed-stop" "f=free;" "...{7;f(1)}") ["7"]
+      source <- partialSource (Probe.probeSnapshot "mixed-stop" "f=free;" "...{7;f(1)}") ["7"]
       stablePartial source ["7"]
       instantiateUnknown source "{}" `shouldBe` Probe.Success [Probe.Reusable "7"]
       completeOutputs (instantiateUnknown source "{1=>3}") ["3","7"]
     it "retains several pending alternatives in one shared variable scope" $ do
-      source <- stoppedSource (Probe.probe "multiple-stops" "f=free;" "...{f(1);f(2)}")
+      source <- stoppedSource (Probe.probeSnapshot "multiple-stops" "f=free;" "...{f(1);f(2)}")
       stable source
       occurrences "free)" source `shouldBe` 1
       instantiateUnknown source "{1=>7}" `shouldBe` Probe.Success [Probe.Reusable "7"]
       completeOutputs (instantiateUnknown source "{1=>7;2=>9}") ["7","9"]
     it "preserves a variable shared by known data and unfinished application" $ do
-      result <- case Probe.probe "shared-mixed" "f=free;" "...{f;f(1)}" of
+      result <- case Probe.probeSnapshot "shared-mixed" "f=free;" "...{f;f(1)}" of
         Probe.Partial _ (Probe.Reusable source) _ -> pure source
         other -> fail ("expected joint mixed source; got " ++ show other)
       occurrences "free)" result `shouldBe` 1
       completeOutputs (instantiateUnknown result "{1=>7}") ["{(1 => 7)}","7"]
     it "keeps incompatible branch contexts separate in mixed source" $ do
-      source <- partialSource (Probe.probe "conditional-mixed" "f=free; x=free;"
+      source <- partialSource (Probe.probeSnapshot "conditional-mixed" "f=free; x=free;"
         "...{(3:({3=>{}})(x));(f(1):({5=>{}})(x))}") ["3"]
       stablePartial source ["3"]
     it "preserves complementary branch restrictions after reconstruction" $ do
-      source <- partialSource (Probe.probe "complementary-mixed" "f=free; eq=(?a,a)=>{};"
+      source <- partialSource (Probe.probeSnapshot "complementary-mixed" "f=free; eq=(?a,a)=>{};"
         "...{(3:eq(f,{1=>3}));(f(1):not eq(f,{1=>3}))}") ["3"]
       stablePartial source ["3"]
       instantiateUnknown source "{}" `shouldBe` Probe.NoOutputs
       instantiateUnknown source "{1=>7}" `shouldBe` Probe.Success [Probe.Reusable "7"]
       instantiateUnknown source "{1=>3}" `shouldBe` Probe.Success [Probe.Reusable "3"]
     it "resolves every alternative under an enclosing shared refinement" $
-      completeOutputs (Probe.probe "refined-mixed" "f=free; same=(?a,a)=>a;"
+      completeOutputs (Probe.probeSnapshot "refined-mixed" "f=free; same=(?a,a)=>a;"
         "(...{f(1);7}):same((f,{1=>3}))") ["3","7"]
     it "does not let strict program preparation discard unfinished alternatives" $ do
       program <- either (fail . show) pure (Parser.parseProgram "strict-mixed"
@@ -260,12 +263,12 @@ main = hspec $ do
         "f=free;pending=f(1);main=IO.done;")
       fmap (const ()) (Effects.prepare program) `shouldBe` Right ()
     it "reconstructs a successful closure which captures a pending binding" $ do
-      let result = Probe.probe "pending-capture" "f=free;pending=f(1);read=?ignored=>pending;" "read"
+      let result = Probe.probeSnapshot "pending-capture" "f=free;pending=f(1);read=?ignored=>pending;" "read"
       source <- case result of
         Probe.Success [Probe.Reusable expression] -> pure expression
         Probe.Constrained [Probe.Reusable expression] -> pure expression
         other -> fail ("expected reusable closure with a pending capture; got " ++ show other)
-      saved <- stoppedSource (Probe.probe "pending-capture-round-trip" "" ("(" ++ source ++ ")(0)"))
+      saved <- stoppedSource (Probe.probeSnapshot "pending-capture-round-trip" "" ("(" ++ source ++ ")(0)"))
       stable saved
       instantiateUnknown saved "{1=>9}" `shouldBe` Probe.Success [Probe.Reusable "9"]
 
@@ -275,9 +278,9 @@ stoppedSource other = fail ("expected reusable stopped work; got " ++ show other
 
 stable :: String -> IO ()
 stable source = do
-  again <- stoppedSource (Probe.probe "stopped-round-trip" "" source)
+  again <- stoppedSource (Probe.probeSnapshot "stopped-round-trip" "" source)
   again `shouldBe` source
-  third <- stoppedSource (Probe.probe "stopped-round-trip" "" again)
+  third <- stoppedSource (Probe.probeSnapshot "stopped-round-trip" "" again)
   third `shouldBe` again
 
 partialSource :: Probe.Result -> [String] -> IO String
@@ -289,9 +292,9 @@ partialSource other _ = fail ("expected known outputs and reusable unfinished wo
 
 stablePartial :: String -> [String] -> IO ()
 stablePartial source expected = do
-  again <- partialSource (Probe.probe "mixed-round-trip" "" source) expected
+  again <- partialSource (Probe.probeSnapshot "mixed-round-trip" "" source) expected
   again `shouldBe` source
-  third <- partialSource (Probe.probe "mixed-round-trip" "" again) expected
+  third <- partialSource (Probe.probeSnapshot "mixed-round-trip" "" again) expected
   third `shouldBe` again
 
 completeOutputs :: Probe.Result -> [String] -> IO ()
@@ -315,7 +318,7 @@ isLeft _ = False
 -- concrete relation. It checks the continuation's behavior, not merely its text.
 instantiateUnknown :: String -> String -> Probe.Result
 instantiateUnknown source replacement = case (Parser.parseExpression "saved" source, Parser.parseExpression "replacement" replacement) of
-  (Right expression, Right value) -> Probe.probe "instantiated-checkpoint" ""
+  (Right expression, Right value) -> Probe.probeSnapshot "instantiated-checkpoint" ""
     (Syntax.renderExpression (replace value expression))
   other -> error ("invalid reusable test source: " ++ show other)
   where

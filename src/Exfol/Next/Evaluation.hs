@@ -5,7 +5,7 @@
 
 -- | Bootstrap pure evaluator. Grammar algorithms live in Exfol source.
 -- Symbolic recursion is data until an explicit fueled interpreter is requested.
-module Exfol.Next.Evaluation (Value (..), prepareValue, bounded, apply, single, probeValues, reconstructValue, prepareValueWith, prepareBindingsWith, boundedWith, probeValuesWith, reconstructValueIn, reconstructValuesIn, hasLogicalContext, Inspection (..), InspectionOutcome (..), inspectionOutcome, SavedLookup, inspectValuesWith, reconstructLookupIn, InspectionOptions (..), defaultInspectionOptions, InspectionDiagnostic (..), InspectionFailure (..), InspectionReport (..), FailureKind (..), StopReason (..), inspectValuesDetailedWith, InspectionCheckpoint, resumeInspectionWith, inspectValuesDetailedProfiledWith, reconstructValueInProfiled, reconstructValuesInProfiled, reconstructLookupInProfiled, reduceSelectionWith) where
+module Exfol.Next.Evaluation (Value (..), project, prepareValue, bounded, apply, single, probeValues, reconstructValue, prepareValueWith, prepareBindingsWith, boundedWith, probeValuesWith, reconstructValueIn, reconstructValuesIn, hasLogicalContext, Inspection (..), InspectionOutcome (..), inspectionOutcome, SavedLookup, inspectValuesWith, reconstructLookupIn, InspectionOptions (..), defaultInspectionOptions, InspectionDiagnostic (..), InspectionFailure (..), InspectionReport (..), FailureKind (..), StopReason (..), inspectValuesDetailedWith, InspectionCheckpoint, resumeInspectionWith, inspectValuesDetailedProfiledWith, reconstructValueInProfiled, reconstructValuesInProfiled, reconstructLookupInProfiled, reduceSelectionWith) where
 
 import qualified Exfol.Next.Profile as Profile
 import Control.Monad (filterM, foldM)
@@ -732,8 +732,9 @@ probeValuesWith source program expression = boundedWith source $ do
   values <- evaluate queryScope query >>= fmap List.nub . mapM materialize
   observed <- concatMapM (observeRefinements queryScope) values
   normalized <- concatMapM (normalizeContext emptyEnvironment) observed
-  let projected = List.nub (map project normalized)
-  pure (inspectionBindings environment, projected)
+  let bindings = inspectionBindings environment
+      projected = List.nub (map (projectInScope (Map.keysSet (logicalReferences bindings))) normalized)
+  pure (bindings, projected)
 
 -- | Inspect a result-position lookup without inventing a result value. Operands
 -- become cached successful leaves or finite structural continuations. Clouds,
@@ -781,17 +782,18 @@ inspectionAction program expression = do
       (queryScope, query) <- prepareQuery environment expression
       beginPhase Profile.QueryEvaluation
       result <- inspectTail queryScope query >>= reifyInspection
+      let projection = projectInScope (Map.keysSet (logicalReferences (inspectionBindings environment)))
       normalized <- withSourceLeaf (inspectionWork result) $ case result of
         CallInspection {} -> rejectWith ImplementationError "call context escaped inspection reification"
         CompleteInspection values -> do
           expanded <- mapM materialize values >>= concatMapM (observeRefinements queryScope)
             >>= concatMapM (normalizeContext emptyEnvironment)
-          pure (CompleteInspection (List.nub (map project expanded)))
+          pure (CompleteInspection (List.nub (map projection expanded)))
         StoppedInspection lookupValue -> pure (StoppedInspection lookupValue)
         MixedInspection values lookupValue -> do
           expanded <- mapM materialize values >>= concatMapM (observeRefinements queryScope)
             >>= concatMapM (normalizeContext emptyEnvironment)
-          pure (MixedInspection (List.nub (map project expanded)) lookupValue)
+          pure (MixedInspection (List.nub (map projection expanded)) lookupValue)
       state <- State.get
       let losses = completedBindingLosses environment
           (entryLimit,frameLimit) = diagnosticSettings state
@@ -820,13 +822,12 @@ reduceSelectionWith allocator options frames expression
       environment <- foldM enter emptyEnvironment frames
       -- Extraction metadata may expose known leaves of unfinished bindings.
       -- Such leaves do not prove that looking up the name returns only them.
-      let observedBindings = inspectionBindings environment
-          bindings = [(path,values) | (Source path,values) <- envToList environment,
+      let bindings = [(path,values) | (Source path,values) <- envToList environment,
             Map.notMember (Source path) (pendingBindings environment)]
-          references = Map.fromList
-            [(identifier,reference) | (path,[Logical identifier]) <- bindings,
-              Right reference <- [referenceSource path]]
-          external = Set.fromList (concatMap (concatMap logicalIds . snd) observedBindings)
+          references = logicalReferences bindings
+          external = Set.fromList
+            (concatMap (concatMap logicalIds) (envElems environment)
+              ++ concatMap (concatMap logicalIds . workValues) (Map.elems (pendingBindings environment)))
       State.modify' (\state -> state
         { externalLogicalReferences = references
         , externalLogicalIdentifiers = external })
@@ -838,7 +839,8 @@ reduceSelectionWith allocator options frames expression
         CompleteInspection values -> do
           expanded <- mapM materialize values >>= concatMapM (observeRefinements queryScope)
             >>= concatMapM (normalizeContext emptyEnvironment)
-          output <- reconstructValuesInAction bindings (List.nub (map project expanded))
+          output <- reconstructValuesInAction bindings
+            (List.nub (map (projectInScope (Map.keysSet references)) expanded))
           pure (output, True)
         StoppedInspection residual -> do
           output <- reconstructLookupInAction bindings residual
@@ -1307,7 +1309,7 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
     Core.Not condition -> do
       result <- withSourceFrame Complement (Deferred condition environment)
         (inspectTail environment condition)
-      withSourceLeaf (Complement (inspectionWork result)) (inspectComplement environment result)
+      withSourceLeaf (Complement (inspectionWork result)) (inspectComplement (expressionLogicalIds environment condition) environment result)
     _ -> CompleteInspection <$> evaluate environment expression
 
 
@@ -2379,13 +2381,16 @@ inspectPrecipitation result = case inspectionWork result of
         >>= fmap (List.nub . concatMap knownValues) . mapM (attachInspection scope)
       _ -> pure []
 
-inspectComplement :: Monad m => Environment -> Inspection -> Evaluation m Inspection
-inspectComplement scope (CallInspection _ target) = inspectComplement scope target
-inspectComplement scope result@(CompleteInspection values) = do
+-- Original operand dependencies survive a zero-output intermediate condition.
+-- They select only caller requirements; they never certify positive equations
+-- or change the meaning of a failed condition's required worlds.
+inspectComplement :: Monad m => [Int] -> Environment -> Inspection -> Evaluation m Inspection
+inspectComplement support scope (CallInspection _ target) = inspectComplement support scope target
+inspectComplement support scope result@(CompleteInspection values) = do
   -- The caller's directed requirements are assumptions of negation. Use only
   -- a neutral dependency carrier to obtain their worlds: admitting an answer
   -- here would incorrectly promote that answer's local guard to an assumption.
-  let identifiers = List.nub (concatMap logicalIds values)
+  let identifiers = List.nub (support ++ concatMap logicalIds values)
       carrier = Cloud (map Logical identifiers)
   ambient <- refineContexts (contextEnvironment scope) (refinementEntries scope) carrier
   bases <- concatMapM (\world -> concatMapM (admitSaved scope) (contextsPure world)) ambient
@@ -2398,7 +2403,7 @@ inspectComplement scope result@(CompleteInspection values) = do
       let work = Complement (inspectionWork result)
       mapM_ (recordDiagnostic work) (failureDiagnostics failure)
       pure (StoppedInspection (SavedLookup work scope))
-inspectComplement scope result = do
+inspectComplement _ scope result = do
   covered <- knownExistence scope result
   pure (if covered then CompleteInspection []
     else StoppedInspection (SavedLookup (Complement (inspectionWork result)) emptyEnvironment))
@@ -2651,9 +2656,9 @@ resumeWork scope work = withSourceLeaf (scopedWork scope work) $ do
   tick
   case work of
     BindingOccurrence origin support target -> case Map.lookup origin (completedBindings scope) of
-      Just values -> pure (CompleteInspection (map (resolve scope) values))
+      Just values -> CompleteInspection <$> concatMapM (attach scope) values
       Nothing -> memoOccurrence scope origin support target (resumeWork scope target >>= retainOccurrence origin support)
-    Evaluated value -> pure (CompleteInspection [scopeResult scope (resolve scope value)])
+    Evaluated value -> CompleteInspection <$> attach scope value
     Application function argument -> do
       functions <- withSourceFrame (\hole -> Application hole (scopedWork scope argument))
         (scopedWork scope function) (resumeWork scope function)
@@ -2675,7 +2680,7 @@ resumeWork scope work = withSourceLeaf (scopedWork scope work) $ do
       withSourceLeaf (Precipitation (inspectionWork result)) (inspectPrecipitation result)
     Complement condition -> do
       result <- withSourceFrame Complement (scopedWork scope condition) (resumeWork scope condition)
-      withSourceLeaf (Complement (inspectionWork result)) (inspectComplement scope result)
+      withSourceLeaf (Complement (inspectionWork result)) (inspectComplement (occurrenceSupport condition) scope result)
     Guarded target condition -> do
       admitted <- withSourceFrame (Guarded (scopedWork scope target))
         (scopedWork scope condition) (resumeWork scope condition)
@@ -3154,31 +3159,59 @@ sourceIdentifier name = case Parser.parseExpression "source-identifier" name of
   Right (Syntax.Name [parsed]) -> parsed == name
   _ -> False
 
+-- | Only an exact singleton logical leaf names an existing identity. Finite
+-- alternatives, conditional members and pending approximations are not aliases.
+-- Plain unique-key module interfaces extend that same lexical extraction path.
+logicalReferences :: [([String], [Value])] -> Map.Map Int Syntax.Expression
+logicalReferences bindings = Map.fromList
+  [(identifier,reference) | (path,[value]) <- bindings,
+    (identifier,leaf) <- leaves path value, Right reference <- [referenceSource leaf]]
+  where
+    leaves path (Logical identifier) = [(identifier,path)]
+    leaves path (Sealed interface) = leaves path interface
+    leaves path (Cloud members)
+      | Just keys <- mapM key members, length keys == length (List.nub keys) =
+          concat [leaves (path ++ [name]) value | Row (StringValue name) value <- members]
+    leaves _ _ = []
+    key (Row (StringValue name) _) = Just name
+    key _ = Nothing
+
 registerBindings :: Monad m => [([String], [Value])] -> Evaluation m ()
-registerBindings bindings = State.modify' (\state -> state { symbolNames = if coreSelectionOnly state
+registerBindings bindings = State.modify' (\state -> state
+  { externalLogicalReferences = logicalReferences bindings
+  , symbolNames = if coreSelectionOnly state
       then Map.fromList [(identifier,path) | (path,[Symbol identifier]) <- bindings]
       else Map.fromList (concat [concatMap (namedSymbols path) members | (path, members) <- bindings]),
     reservedNames = Set.union (reservedNames state) (Set.fromList [root | (root:_,_) <- bindings]) })
-  where
-    namedSymbols path (Symbol identifier) = [(identifier, path)]
-    namedSymbols path (Sealed interface) = namedSymbols path interface
-    namedSymbols path (Cloud members) = concat
-      [namedSymbols (path ++ [name]) member | Row (StringValue name) member <- members]
-    namedSymbols path (RuleGuard _ result) = namedSymbols path result
-    namedSymbols path (ProducedEvidence _ result) = namedSymbols path result
-    namedSymbols path (OwnedGuard _ result) = namedSymbols path result
-    namedSymbols path (ContextualValue _ result) = namedSymbols path result
-    namedSymbols path (Solved _ result) = namedSymbols path result
-    namedSymbols path (Restricted _ result) = namedSymbols path result
-    namedSymbols _ _ = []
+
+
+-- Nominal metadata names an already allocated identity even when its enclosing
+-- computation is unfinished. It does not certify a completed logical alias.
+namedSymbols :: [String] -> Value -> [(UUID.UUID,[String])]
+namedSymbols path (Symbol identifier) = [(identifier, path)]
+namedSymbols path (Sealed interface) = namedSymbols path interface
+namedSymbols path (Cloud members) = concat
+  [namedSymbols (path ++ [name]) member | Row (StringValue name) member <- members]
+namedSymbols path (RuleGuard _ result) = namedSymbols path result
+namedSymbols path (ProducedEvidence _ result) = namedSymbols path result
+namedSymbols path (OwnedGuard _ result) = namedSymbols path result
+namedSymbols path (ContextualValue _ result) = namedSymbols path result
+namedSymbols path (Solved _ result) = namedSymbols path result
+namedSymbols path (Restricted _ result) = namedSymbols path result
+namedSymbols _ _ = []
 
 
 -- Known extraction paths from an unfinished module are metadata, not a partial
 -- successful module value. They let an allocated nominal be named without
 -- replaying allocation or claiming its sibling computations have completed.
 inspectionBindings :: Environment -> [([String],[Value])]
-inspectionBindings environment = [(name,values) | (Source name,values) <- envToList environment]
-  ++ concat [pendingPaths name work | (Source name,work) <- Map.toList (pendingBindings environment)]
+inspectionBindings environment =
+  [(name,values) | (Source name,values) <- envToList environment,
+    Map.notMember (Source name) (pendingBindings environment)]
+  ++ [(path,[Symbol identifier])
+      | (Source name,work) <- Map.toList (pendingBindings environment),
+        (candidate,values) <- pendingPaths name work, value <- values,
+        (identifier,path) <- namedSymbols candidate value]
   where
     pendingPaths path work = case work of
       BindingOccurrence _ _ target -> pendingPaths path target
@@ -6006,7 +6039,14 @@ usedCapture input output environment =
 -- Project proof substitutions away only after the query, retaining conditional
 -- members and all variables that still occur in successful result data.
 project :: Value -> Value
-project = projectIn emptyEnvironment
+project = projectInScope Set.empty
+
+-- | Projection at a lexical extraction boundary retains solved support for
+-- existing public logical identities. Other proof substitutions remain local
+-- and are eliminated exactly as in closed value projection. No new identity is
+-- allocated, and each recursive step visits a strict value child.
+projectInScope :: Set.Set Int -> Value -> Value
+projectInScope external = projectIn emptyEnvironment
   where
     -- Only the extracted contribution is projected. Capture environments and
     -- cloud-member scopes keep their immutable future applicability identities.
@@ -6020,7 +6060,9 @@ project = projectIn emptyEnvironment
       ContextualValue contexts result -> ContextualValue contexts (projectIn inherited result)
       Solved bindings result ->
         let scope = envUnion (envFromList [(LogicalBinding i,[v]) | (i,v) <- bindings]) inherited
-        in projectIn scope (resolve scope result)
+            retained = [(i,resolve scope v) | (i,v) <- bindings, Set.member i external]
+            projected = projectIn scope (resolve scope result)
+        in if null retained then projected else Solved retained projected
       Restricted conditions result ->
         let pending = [(a,b) | (a,b) <- conditions, not (null (logicalIds a ++ logicalIds b))]
         in restrict pending (projectIn inherited result)
@@ -6172,8 +6214,8 @@ expressionLogicalIds environment expression = List.nub (dependencies expression)
 -- the surviving worlds. During construction these facts stay on individual
 -- contributions, so later contradictions cannot erase independent members.
 observeRefinements :: Monad m => Environment -> Value -> Evaluation m [Value]
-observeRefinements environment value = do
-  refineContexts emptyEnvironment (refinementEntries environment) value
+observeRefinements environment value =
+  refineStored (envFilter (\key _ -> case key of Refinement _ -> True; _ -> False) environment) value
 
 refinementEntries :: Environment -> [([Int], [Value])]
 refinementEntries environment = [(ids,contexts) | (Refinement ids,contexts) <- envToList environment]

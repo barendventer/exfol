@@ -82,6 +82,19 @@ and define `N_E(v) = read_E(show_E(v))`. Require both:
 2. **Representation stability:** `N_E(N_E(v)) = N_E(v)` in the canonical scoped
    representation, with the same bindings and interpretation available.
 
+The Next probe preserves references to exact existing logical identities when
+printing their solved restrictions. A singleton result can therefore still carry
+a guard referring to its original binding: later refutation of that binding must
+refute the reconstructed contribution too. Restrictions on individual cloud
+members remain on those members, so independent members survive.
+
+For a deliberately detached observation, the pure Haskell `Probe.probeSnapshot`
+API reconstructs the current solution space without external binding paths. It
+shares ordinary evaluation and result classification, and reports unavailable
+reconstruction if a value cannot close. It does not preserve future refinements
+through the original bindings and is unsuitable for an inline replacement of a
+shared value. It does not supply nominal allocation or execute external effects.
+
 In particular, nominal symbols may print as existing qualified binding references,
 such as `Maybe.someTag`. Ordinary string-keyed relations are not namespaces. An extraction through an
 arbitrary string key uses ordinary lookup, such as `fooProof("proof of foo")`,
