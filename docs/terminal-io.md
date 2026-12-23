@@ -2,7 +2,7 @@
 
 The next iteration has an explicit request driver alongside its frontend. This
 is a small interpreter for constructing and running I/O descriptions, not the
-general family solver. Its transactional XML extension is described in the\n[XML editor guide](xml-editor.md). The protocol
+general family solver. The protocol
 has native and pure simulated interpretations. It adds no parser keywords.
 
 ## Launch commands
@@ -63,7 +63,9 @@ representation. Neither choice settles the final public data encoding.
 
 Exfol.Next.IO.prepare constructs an abstract plan without access to a handler.
 Syntax traversal, continuation matching and beta reduction have a shared
-20-million-step shared budget per pure reduction stage (also used by the\n[Exfol-written parser](exfol-parser.md)); transaction search retains its separate\n10,000-step bound. Refusal reports unresolved or
+20-million-step shared budget per pure reduction stage (also used by the
+[Exfol-written parser](exfol-parser.md)); transaction search retains its separate
+10,000-step bound. Refusal reports unresolved or
 unsupported work; it is never a proof of lookup failure. This slice supports
 top-level nonrecursive bindings, literal strings/numbers, clouds, precipitation,
 associations and application. Continuation patterns support local parameters,
@@ -83,7 +85,9 @@ identical alternatives collapse. This narrow interpreter is not a canonical
 higher-order equality solver, and may conservatively reject equivalent closures.
 
 File/stream errors and invalid requests stop execution with a nonzero exit status.
-Outside an explicit transaction, completed effects are not rolled back.\nInside IO.transaction, file overlays and buffered output are tentative until\ncommit; see [transaction semantics](xml-editor.md#exfol-editing-and-transaction-descriptions). Native pipes may block, as ordinary Unix
+Outside an explicit transaction, completed effects are not rolled back.
+Inside IO.transaction, file overlays and buffered output are tentative until
+commit; see [transaction semantics](#transactions-and-savepoints). Native pipes may block, as ordinary Unix
 programs do. There is no persistent checkpoint or crash-recovery guarantee.
 Read-text/file operations currently buffer whole inputs; bounded chunk streaming
 is a subsequent utility milestone. This is UTF-8 text I/O, not binary cat.
@@ -102,7 +106,7 @@ checked the greeting example. Pure tests exercise the same request sequences and
 in-memory files, multiplicity and handler-response validation.
 
 The console driver now supports file snapshots, nested savepoints, rollback and
-one-file commit for the [XML editing experiment](xml-editor.md). Remaining work
+one-file commit for [ordinary Exfol transaction examples](../examples/next/io/transactions/fallback.exfol). Remaining work
 includes richer explicit branch policies, simulated interactive input, conflict
 detection, bounded streaming, and explicit execution of all tasks in a cloud.
 Utility tests can grow through cat, echo and tee-style programs, then more
@@ -126,7 +130,7 @@ Request constructors are ordinary Exfol relations over fresh module-owned tags.
 The driver recognizes those symbols, never member spelling or string labels.
 The nominal driver rejects legacy named operation objects. `next-run FILE`
 without the flag remains the explicitly selected bootstrap compatibility driver
-for unmigrated fixtures and the legacy XML harness.
+for unmigrated fixtures.
 
 Fresh allocation is injectable and duplicate candidates fail without retries.
 Loading the module allocates tags but performs no external I/O. Preparation and
@@ -140,3 +144,46 @@ resumed driver does not yet retain an allocator/seen-set; generative imports and
 logical export contexts are unsupported; direct `Data.source` lacks the named
 extraction context available to Probe. Unknown tags and refused computations are
 not failed transaction branches. These limits are not full effect-system parity.
+
+## Transactions and savepoints
+
+`IO.transaction(cloud)(next)` selects a bounded depth-first branch policy. It
+tries alternatives until one succeeds. Cloud order is not a portable priority
+contract: when several histories succeed, either may be selected. `IO.fail` or
+a continuation with no outputs rejects a branch. Unsupported work, missing-file
+errors and budget exhaustion are errors/refusals, not reasons to choose fallback.
+`IO.done` completes a candidate; the outer transaction commits before `next` runs.
+
+Nested transactions are savepoints, not external commits. Their writes merge
+tentatively into their parent. Later failure can revisit an earlier nested choice;
+failed children restore their parent's tentative state rather than the live file.
+Search has a shared 10,000-step bound. Immutable file overlays and buffered output
+journals retain tentative effects, and first file reads are cached across sibling
+attempts. Subsequent reads see the current branch's writes. Only a selected outer
+history reaches the external commit handler.
+
+The [transaction examples](../examples/next/io/transactions/fallback.exfol) use
+ordinary exact string matches to reject tentative results. Companion examples
+cover [nested backtracking](../examples/next/io/transactions/nested.exfol),
+[parent overlays](../examples/next/io/transactions/parent-savepoint.exfol) and
+[all-failed alternatives](../examples/next/io/transactions/all-fail.exfol).
+Supply a disposable file path on stdin without a newline; initialize its contents
+to `original` for the fallback example. `next-transaction-tests` checks simulated
+and native execution, cached reads, rollback, commit refusal and plan reconstruction.
+
+A commit permits one file plus buffered stdout/stderr. The native handler writes
+a sibling temporary file, copies basic permissions, closes it and replaces the
+target pathname. Output follows successful replacement. Ordinary errors clean
+up temporary files; commit failure stops the following program.
+
+Limits:
+
+- No locking, conflict detection or cross-file atomic snapshot. External changes
+  since a cached read may be overwritten; assume one cooperating writer.
+- Pathname replacement changes file identity; symlinks/hardlinks do not retain
+  ordinary in-place-update behavior.
+- No fsync/crash-durability guarantee. Console failure after replacement cannot
+  undo the file change.
+- Live terminal/stream reads inside transactions are refused. Read input first.
+- Transactional append requires a readable snapshot or earlier tentative write;
+  nontransactional append retains create-if-missing behavior.

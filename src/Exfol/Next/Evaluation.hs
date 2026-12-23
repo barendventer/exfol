@@ -23,7 +23,6 @@ import qualified Data.Map.Strict as Map
 import qualified Exfol.Next.Syntax as Syntax
 import qualified Exfol.Next.Parser as Parser
 import qualified Exfol.Next.Core as Core
-import qualified Exfol.Next.XML as XML
 import Exfol.Next.Feedback
   ( InspectionOptions (..), defaultInspectionOptions, FailureKind (..), StopReason (..)
   , InspectionDiagnostic (..), InspectionFailure (..)
@@ -3797,7 +3796,6 @@ builtinOperation name = case name of
   ["Rec", operation] | elem operation ["return", "call", "bind", "or", "run", "runWith"] -> Just (Operation ("Rec." ++ operation) [])
   ["Text", operation] | elem operation ["characters", "fromCharacters"] -> Just (Operation ("Text." ++ operation) [])
   ["Data", "source"] -> Just (Operation "Data.source" [])
-  ["XML", operation] | elem operation ["rename", "setAttribute", "deleteAttribute", "extract", "requireTag", "updateAttribute", "attributeValue"] -> Just (Operation ("XML." ++ operation) [])
   ["IO", operation] | operation `elem` operations -> Just (Operation operation [])
   _ -> Nothing
   where
@@ -3877,8 +3875,6 @@ applyBare function argument =
     Logical _ -> rejectStop UnresolvedApplication "application of an unresolved logical variable remains unresolved"
     _ -> recordProof InvalidOperand "the supplied callee is not a callable relation" >> pure []
 
--- Pure XML bridge. Documents do not become a new family value kind.
--- Required matches are logical failure; malformed XML is refusal.
 construct :: Monad m => String -> [Value] -> Evaluation m [Value]
 construct operation arguments = case (operation, arguments) of
   ("Text.characters", [StringValue text]) -> pure [foldr cons (Cloud []) (map (StringValue . pure) text)]
@@ -3896,29 +3892,7 @@ construct operation arguments = case (operation, arguments) of
       answers <- invoke machine entry argument
       State.modify (\state -> state { localReductionQuotas = drop 1 (localReductionQuotas state) })
       pure answers
-  ("XML.rename", [StringValue old, StringValue new, StringValue source]) ->
-    edit source (XML.rename old new)
-  ("XML.setAttribute", [StringValue tag, StringValue key, StringValue value, StringValue source]) ->
-    edit source (XML.setAttribute tag key value)
-  ("XML.updateAttribute", [StringValue tag, StringValue key, StringValue value, StringValue source]) ->
-    edit source (XML.updateAttribute tag key value)
-  ("XML.attributeValue", [StringValue tag, StringValue key, StringValue source]) -> do
-    document <- either reject pure (XML.parse source)
-    pure [StringValue (XML.attributeValue tag key document)]
-  ("XML.deleteAttribute", [StringValue tag, StringValue key, StringValue source]) ->
-    edit source (Right . XML.deleteAttribute tag key)
-  ("XML.extract", [StringValue tag, StringValue source]) -> do
-    document <- either reject pure (XML.parse source)
-    pure [StringValue (XML.extract tag document)]
-  ("XML.requireTag", [StringValue tag, StringValue source]) -> do
-    document <- either reject pure (XML.parse source)
-    pure (if XML.hasTag tag document then [StringValue source] else [])
   _ -> pure [Operation operation arguments]
-  where
-    edit source transform = do
-      document <- either reject pure (XML.parse source)
-      result <- either reject pure (transform document)
-      pure [StringValue (XML.render result)]
 
 -- | Normalize a bounded literal beta fragment when constructing an already
 -- parameterized rule. Keeping the ordered formal list and the rule category

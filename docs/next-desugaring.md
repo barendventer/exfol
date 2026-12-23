@@ -92,7 +92,6 @@ member, establishing termination even when permutation search is expensive.
 | `Rec.*`, `Text.*`, `Data.source` | Bootstrap runtime protocols, not syntactic sugar |
 | `Standard.IO` | Normal Exfol fresh-tag/request module; explicit nominal driver registration |
 | Legacy `IO.*` | Compatibility request constructors; rejected by the nominal driver |
-| `XML.*` | Legacy host harness; not an Exfol application implementation |
 
 The older prototype is a separate language slice and retains its existing
 execution model. This change concerns the next-iteration frontend and evaluator.

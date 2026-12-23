@@ -37,7 +37,7 @@ Companion documents this plan depends on or revises:
 Repository documents read for current-state claims (local clone, plain
 text): `docs/evaluation.md`, `docs/evaluator-architecture.md`,
 `docs/normalization-contract.md`, `docs/dependency-scoped-refinement.md`,
-`docs/agents/work/next-stopped-lookups.md`, `docs/principles.md`.
+`docs/next-stopped-lookups.md`, `docs/principles.md`.
 Code was not inspected for this plan; every claim about implementation
 surfaces in §5 is marked **unverified** until the Phase 0 audit confirms
 it against source.
@@ -976,7 +976,7 @@ below is to be classified, and confirmed or refuted, along two axes:
 7. **Ignored arguments must establish existence** [kind: iv; Next] in stopped-lookup
    continuations: "An ignored argument must still establish argument
    existence"; function- and argument-position pending computations
-   retain "existence obligations" (`docs/agents/work/next-stopped-lookups.md`).
+   retain "existence obligations" (`docs/next-stopped-lookups.md`).
    This is strictness explicitly encoded in the Next evaluator's
    residual representation. Audit: continuation representation,
    reconstruction of existence obligations, probe status reporting.

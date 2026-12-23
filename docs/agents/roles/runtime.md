@@ -12,7 +12,7 @@ Host code may implement OS interactions, general solving/evaluation, representat
 adapters and certified optimizations of language-defined behavior. It may not
 implement the missing application's parsing, search, traversal or business logic.
 Accepting arbitrary input does not make an application operation a general
-language mechanism. XML.* is legacy harness code, not a precedent. Do not hide
+language mechanism. Do not hide
 application dispatch behind a generic name.
 
 Unspecified semantics go to the coordinator as a design question. Do not quietly

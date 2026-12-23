@@ -99,7 +99,9 @@ The first returns 5. The partial array retains index 0; the complete product has
 no outputs. Inspecting identity now emits reusable association source. Captured relations
 and whole-association patterns also have reconstruction tests. Pending applications,
 structural constructors, guard conditions and mixed alternatives retain reusable
-source. Imported contexts can resume stopped exports. Budget checkpoints remain a gap.
+source. Imported contexts can resume stopped exports. Query-stage budget
+checkpoints are implemented; declaration/module/nominal source checkpoints remain
+acceptance gaps.
 
 `examples/next/higher-order.exfol` now exercises the supported closed namespace
 and finite converse fragment. Annotations on examples remain unexecuted and are
@@ -117,16 +119,15 @@ tests, not those annotations.
    are implemented, including `cond(false, ?x, ?y)`, lexical sharing, isolated query contexts and
    faithful reconstruction of successful and stopped results. Structural/mixed
    continuations and ordinary logical module contexts are implemented; budget
-   checkpoints remain open.
+   checkpoints for declarations, modules and nominal allocation remain open.
 3. Extend implemented joint logical module contexts and nominal identity to
    generative imports and incremental builds.
    Integrate assertion observations.
 4. Maintain the implemented explicit next-version browser mode over shared APIs.
    Extend its matched grammar assistance/examples as supported capabilities grow.
-   The current 437 Wasm tests cover prelude operations, nominal request inspection,
-   dependency-scoped contradiction elimination, cloud membership intersection,
-   query-local scope/reconstruction and the Exfol parser. Visual browser interaction
-   QA was unavailable in this environment; do not claim it was performed.
+   Browser tests exercise the actual shared Wasm engine. Engine tests do not
+   establish visual interaction or accessibility quality; report those checks
+   separately for the revision being reviewed.
 5. Once those capabilities are reviewed, promote the new commands/examples in
    place and retire the old implementation in a separately reviewable change.
    Decide the legacy compatibility/archive policy then. No retirement or command
@@ -168,7 +169,7 @@ correlated alternatives, structural disequalities, occurs checks and joint reusa
 source. The active acceptance suite also checks set duplicate collapse, symmetric
 conditional equality, partial versus complete products, whole-association guard
 scope and fresh variables after earlier source branching. Strict I/O preparation
-rejects unresolved main values. These close the eight previously recorded failures.
+rejects unresolved main values.
 
 Ordinary imports retain whole logical contexts and stopped exports. Structural
 continuations and mixed known/pending outcomes are implemented. Completion sharing
@@ -178,11 +179,9 @@ identity. Full
 higher-order matching, generative imports, separate compilation, checking
 annotations and the default execution policy remain parity work.
 
-Bounded validation passes **920 Next regression cases and 599 prelude cases**,
-including 84 constraint, 69 module, 49 residual and 86 nominal/I/O cases.
-The actual WebAssembly engine passes 437 browser tests. Dependent computed-pattern cardinality remains an explicit refusal
-boundary; the `dependent-pattern.exfol` test does not demonstrate a successful
-match. See [the exact constraint boundary](next-constraints.md).
+Dependent computed-pattern cardinality remains an explicit refusal boundary;
+the `dependent-pattern.exfol` test does not demonstrate a successful match. See
+[the exact constraint boundary](next-constraints.md).
 
 Independent review covers conditional equality, duplicate collapse, capture,
 nominal reconstruction and allocation sharing. Conditional member normalization
@@ -201,9 +200,8 @@ shared versus independent choices, captures, partial evaluation and stopped
 application continuations. Strings name the Boolean cases; no new
 primitive Boolean kind or application-specific host implementation is introduced.
 
-Validation also includes 93 doctests and 95 reconstruction cases (89 original and
-six Next cases).
-All 51 displayed queries in the ten ports have exact status/output expectations.
+Displayed port queries have exact status/output expectations in the browser
+engine tests; run those tests when changing the example catalog or evaluator.
 
 The [stopped application slice](next-stopped-lookups.md) has independent
 conformance review. It retains surrounding function/argument applications and
@@ -211,6 +209,6 @@ resumes saved work when later operands supply decisive refinements, without
 replaying evaluated leaves. Tests also narrow saved unknowns to concrete relations
 to check continuation behavior. Generated logical/formal binders avoid extraction
 names such as `free0` and `q0`. Structural constructors, guards, mixed outcomes and
-multiple pending alternatives now have native reconstruction tests; final browser
-validation of that increment remains open. Strict APIs remain unchanged. The sandbox's shared-variable
+multiple pending alternatives have reconstruction tests. Strict APIs remain
+unchanged. The sandbox's shared-variable
 example includes `pending(5)`, an ignored-argument continuation and a pending callee.

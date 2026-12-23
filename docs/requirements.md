@@ -25,8 +25,7 @@ reasoning. These are design requirements, not claims of complete solver support.
 - Application algorithms must be implemented in Exfol. Host support may provide
   generic evaluation/solving, external I/O and temporary representation marshalling;
   it must not bypass missing language capabilities with host parsers or application
-  algorithms. The legacy XML harness is not an Exfol application example. The
-  current priority is the [Exfol-written parser](exfol-parser.md).
+  algorithms. The current priority is the [Exfol-written parser](exfol-parser.md).
 
 - Relation synthesis retains unconstrained parts as constrained symbolic
   remainders rather than choosing a minimal completion or enumerating all

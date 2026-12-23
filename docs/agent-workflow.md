@@ -70,7 +70,7 @@ time or message count. Preserve independent review and meaningful tests.
   an accumulating sequence of unrelated milestones. Do not override the model
   unless instructed.
 - Maintain one current-state record per active capability and list it in
-  [current work](current.md). Update it in place: objective, owners, current API,
+  [current work](agents/current.md). Update it in place: objective, owners, current API,
   last validated revision or snapshot, exact checks, open findings and next step.
   Delete superseded status; keep detailed output in logs and history in Git.
   Distinguish tested state from later edits. Link a shared fact instead of copying
@@ -180,8 +180,7 @@ and the application author writes grammar productions in Exfol.
 Unacceptable: the runtime owner adds XML parsing, substring search or application
 traversal in Haskell so an Exfol wrapper can appear to implement that application.
 Temporary host string marshalling and OS handle operations must remain clearly
-separate from those algorithms. Existing XML host code is legacy test machinery,
-not a precedent for new application implementations.
+separate from those algorithms.
 
 Do not convert mandatory acceptance cases into tests expecting unsupported errors.
 Boundary tests may check that genuinely unresolved observations are not falsely

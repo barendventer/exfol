@@ -120,6 +120,13 @@ retains every satisfying context for the output. Chained guards may refer to a
 parameter before its introduction; nested callable associations and module bodies
 still own separate scopes. Lowered tuple cells are data, not new callable scopes.
 
+Constraint chains associate left: `a : P : Q` means `(a : P) : Q`;
+`a : (P : Q)` retains a nested condition. The complete guard spine on an
+association stays inside its parameter scope. Construction and allocation
+classification use the same finite guarded-association view, so adding a second
+condition must not lose local binders. This does not implement implicit `it`.
+
+
 The Exfol-defined cloud inclusion fixture demonstrates
 `(?x : superset(x, (3, ?y))) => z(y)`: extra input associations are permitted, the
 required field refines `y`, and multivalued fields retain every solution. Missing or

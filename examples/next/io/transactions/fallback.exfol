@@ -1,0 +1,15 @@
+# Supply a file path on stdin, without a newline. Only the winning branch commits.
+main = IO.readText(?path => IO.transaction({
+  IO.readFile(path)(?original =>
+    IO.writeFile(path)("discarded")(
+      IO.readFile(path)(?tentative =>
+        IO.write(("missing" => tentative)(tentative))(IO.done)
+      )
+    )
+  );
+  IO.readFile(path)(?original =>
+    IO.writeFile(path)(("original" => "ready")(original))(
+      IO.write("committed\n")(IO.done)
+    )
+  );
+})(IO.done));

@@ -52,42 +52,14 @@ symbol protocols but have separate execution policies. The old bootstrap
 IO/Data/Rec string-dispatched operations are migration compatibility machinery,
 not the desired standard-library resolution model.
 
-## Delivered and verified slice
+## Implementation status
 
-Bounded native validation passes 599 prelude acceptance/reference tests and
-920 Next regression cases, plus 437 actual WebAssembly engine cases. CodeMirror has
-Next/Original modes and eighteen next-version examples, including shared-variable
-inspection. Visual interaction QA remains separate from engine tests.
-
-Structural/module continuations pass all 84 constraint, 69 module, 49 residual
-and 86 nominal/I/O examples. Resumed allocations are shared through captured
-references and mixed checkpoints; reconstructed source preserves lazy allocation
-and canonical second reconstruction. Reconstruction checks (89 original and six Next cases)
-and executable documentation (93 doctests) also pass. See the
-[active work record](agents/work/structural-stopped-work.md).
-
-Inspector queries can introduce local names directly, such as
-`cond(false, ?x, ?y)`. Scope resolution precedes hygienic indexed lowering and
-preserves nested association scopes. Both successful constrained values and
-stopped lookups reconstruct with explicit variable scope. The actual Wasm suite
-has 437 passing cases, including the updated partial-evaluation demo queries.
-
-Canonical literal equality now covers supported closed callable structure:
-association-local alpha-renaming, unordered clouds, captures and nested scopes,
-without symbolic execution or specialist reductions. Callable set consumers remove
-only proved duplicates and preserve captured applicability. The Exfol-written
-parser still parses its own source under unchanged resource limits. See the
-[equality validation record](agents/work/next-canonical-equality.md).
-
-Full parity is not claimed. Ordinary logical export contexts and structural/mixed
-stopped continuations are implemented. Guards can now use known answers to prove existence despite unfinished
-alternatives, with finite joint-context coverage and retained conditional work.
-General coverage remains conservative. Generative imports, separate
-compilation, broader higher-order/inverse solving, quotation evaluation and
-budget checkpoints remain gaps. Stopped work exposes ordinary reusable source
-through a separate probe outcome; see [the support boundary](next-stopped-lookups.md). The old implementation is
-retained. The nominal driver uses `next-run --standard-io`; compatibility named
-operations are rejected by that driver and remain isolated to the legacy path.
+The [transition guide](next-transition.md) owns the implementation overview and
+migration gates. Detailed contracts live in [joint constraints](next-constraints.md),
+[module contexts](next-module-contexts.md) and [stopped lookups](next-stopped-lookups.md).
+The acceptance criteria below are not a claim that every required test passes.
+Run-specific validation belongs in the corresponding active work record rather
+than duplicated historical totals in this document.
 
 ## Query-stage checkpoint milestone
 
@@ -98,14 +70,9 @@ retains surrounding constructors, completed siblings and admitted constraints.
 Proof/key probes retain their specialized lookup. No new syntax or primitive is
 introduced. Declaration/module/nominal source checkpoints remain the next slice.
 
-The feedback suite has 74 cases with only four existing declaration-stage source
-failures; two old query-frame failures and all 23 new cases pass. Native regression
-validation passes 1,005 cases, and all 445 actual Haskell WebAssembly engine cases
-pass, including the prior empty-cloud budget-source failure and a 12-query
-structural budget matrix. Independent correctness and maintenance review passes.
-The [work record](agents/work/solver-feedback.md) contains commands/evidence and
-the separate canonical local-Let reifier follow-up. Local browser build validation
-does not constitute publication to the hosted Site.
+The [active feedback work](agents/work/solver-feedback.md) records remaining
+declaration-stage source failures and the canonical local-Let reifier follow-up.
+Local browser validation does not constitute publication to the hosted Site.
 
 ## Finite prelude construction
 
@@ -145,7 +112,6 @@ lexical bindings. Overlaps preserve every alternative. Reopened namespaces,
 stopped projections and reconstructed data retain their shared constraints;
 see [the implementation and remaining solver boundary](agents/work/module-spread-scope.md).
 Overlap warnings and acknowledgement annotations remain planned.
-These local changes have not been published to the hosted playground.
 
 ## Guarded whole-input patterns and cloud inclusion
 
@@ -161,12 +127,8 @@ application with `where` clauses. A separately named guarded declaration still
 fails its nonemptiness check. Next's support uses general guard-local parameter
 preparation and the existing joint solver, not a host implementation of inclusion.
 
-Targeted validation passes all 84 constraint tests, including whole-association
-scope, negation, call-local freshness, outer captures, nested guarded callables,
-later refinement/refutation, CLI execution and reusable source. Broad native
-validation and all 437 actual WebAssembly engine tests pass. General open
-inclusion and arbitrary reverse guarded solving are not claimed complete. See the
-[capability and review record](agents/work/guarded-cloud-inclusion.md).
+General open inclusion and arbitrary reverse guarded solving remain incomplete.
+See the [capability and review record](agents/work/guarded-cloud-inclusion.md).
 
 ## Scope-preserving beta-reduction acceptance
 

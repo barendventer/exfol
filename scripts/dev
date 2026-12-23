@@ -29,7 +29,6 @@ Usage: ./scripts/dev TASK [arguments...]
   next-callable-test  Required unknown-callable narrowing acceptance tests
   next-prelude-test  Required library acceptance tests (known unsupported gaps fail)
   next-test   Run Next suites serially with resource limits (Cabal filters accepted)
-  xml         Edit/extract XML with transactional I/O (XMLStarlet-style subset)
   next-run    Execute FILE with the explicit terminal/file I/O driver
   parse    Parse an Exfol source file (no evaluation)
   inspect  Inspect FILE EXPRESSION, including stopped computations
@@ -67,7 +66,7 @@ HELP
   lock) exec nix flake lock "path:$project_root" "$@" ;;
   check) exec nix flake check "path:$project_root" "$@" ;;
   shell) exec nix develop "path:$project_root" "$@" ;;
-  randomized-test|agent-check|agent-log|agent-check-test|next-callable-test|next-prelude-test|next-probe|next-profile|xml|next-run|next-parse|next-test|build|test|doctest|docs|repl|parse|inspect|source|sources|explain|compile|verify|eval|editor) ;;
+  randomized-test|agent-check|agent-log|agent-check-test|next-callable-test|next-prelude-test|next-probe|next-profile|next-run|next-parse|next-test|build|test|doctest|docs|repl|parse|inspect|source|sources|explain|compile|verify|eval|editor) ;;
   *) printf 'Unknown task: %s\nRun ./scripts/dev help\n' "$task" >&2; exit 2 ;;
 esac
 if [[ "${EXFOL_DEV_SHELL:-}" != 1 ]]; then
@@ -89,10 +88,9 @@ case "$task" in
     exec "$project_root/scripts/test-bounded" "$profile_executable" profile "$@" ;;
   next-probe) exec cabal run exe:exfol-next --offline -v0 -- probe "$@" ;;
   next-parse) exec cabal run exe:exfol-next --offline -- parse "$@" ;;
-  xml) exec cabal run exe:exfol-next --offline -v0 -- xml "$@" ;;
   next-run) exec cabal run exe:exfol-next --offline -v0 -- run "$@" ;;
   next-callable-test) exec cabal test -j1 --test-wrapper="$project_root/scripts/test-bounded" next-callable-acceptance-tests --offline --test-show-details=direct "$@" ;;
-  next-test) exec cabal test -j1 -f-randomized-tests --test-wrapper="$project_root/scripts/test-bounded" next-tests next-farmer-tests next-exclusion-tests next-format-tests next-profiling-tests next-profile-cli-tests next-diagnostics-tests next-code-actions-tests next-selection-tests next-selection-context-tests next-comprehension-tests next-io-tests next-xml-tests self-parser-tests next-probe-tests next-modules-tests next-nominal-io-tests next-constraints-tests next-residual-tests next-feedback-tests --offline --test-show-details=direct "$@" ;;
+  next-test) exec cabal test -j1 -f-randomized-tests --test-wrapper="$project_root/scripts/test-bounded" next-tests next-farmer-tests next-exclusion-tests next-format-tests next-profiling-tests next-profile-cli-tests next-diagnostics-tests next-code-actions-tests next-selection-tests next-selection-context-tests next-comprehension-tests next-io-tests next-transaction-tests self-parser-tests next-probe-tests next-modules-tests next-nominal-io-tests next-constraints-tests next-residual-tests next-feedback-tests --offline --test-show-details=direct "$@" ;;
   build) exec cabal build all --offline "$@" ;;
   test) exec cabal test -j1 -f-randomized-tests --test-wrapper="$project_root/scripts/test-bounded" all --offline --test-show-details=direct "$@" ;;
   randomized-test)

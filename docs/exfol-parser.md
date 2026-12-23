@@ -157,6 +157,5 @@ implemented by this parser. Invalid input yields no parse; the console driver
 reports that it received no result. The syntax trees are not yet consumed by an
 Exfol-written resolver/compiler. Those are next steps toward self-hosting.
 
-I/O and new application adapters are no longer the priority. In particular, the
-Haskell XML editor is a legacy runtime harness, not an Exfol application example.
+I/O and new application adapters are no longer the priority.
 Do not extend host application logic to bypass missing language facilities.

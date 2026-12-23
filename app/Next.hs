@@ -13,7 +13,6 @@ import qualified Numeric
 import qualified GHC.Clock as Clock
 import qualified Exfol.Fresh as Fresh
 import qualified Paths_exfol as Paths
-import qualified Exfol.Next.XMLCommand as XMLCommand
 import qualified Exfol.Next.IO as Effects
 import qualified Exfol.Next.NativeIO as Native
 import qualified Exfol.Next.Parser as Parser
@@ -74,10 +73,7 @@ main = do
           Right plan -> do
             mapM_ (\annotation -> IO.hPutStrLn IO.stderr ("warning: " ++ annotation ++ " unexecuted (no I/O-driver annotation handler)")) (Effects.unexecutedAnnotations plan)
             Native.runNative plan >>= either failWith pure
-    "xml":options -> case XMLCommand.compileCommand options >>= Effects.prepare of
-      Left problem -> failWith problem
-      Right plan -> Native.runNative plan >>= either failWith pure
-    _ -> failWith "Usage: exfol-next expression-range FILE START END; exfol-next code-actions --selection-start START --selection-end END [--limit N] FILE EXPRESSION; exfol-next (parse|run) FILE; exfol-next run --standard-io FILE; exfol-next (probe|profile) [--trace-refutations] [--limit N] FILE EXPRESSION; exfol-next xml (ed|sel) ..."
+    _ -> failWith "Usage: exfol-next expression-range FILE START END; exfol-next code-actions --selection-start START --selection-end END [--limit N] FILE EXPRESSION; exfol-next (parse|run) FILE; exfol-next run --standard-io FILE; exfol-next (probe|profile) [--trace-refutations] [--limit N] FILE EXPRESSION"
 
 failWith :: String -> IO a
 failWith problem = IO.hPutStrLn IO.stderr problem >> Exit.exitFailure

@@ -63,7 +63,9 @@ shared logical context. Importer refinement can resume affected exports without
 discarding independent exports or replaying allocations. See
 [module contexts and examples](next-module-contexts.md).
 Generative imports and separately compiled Next artifacts remain future work.
-Budget exhaustion still lacks a reusable checkpoint.
+Allocation-free query-stage budget checkpoints are implemented. Declaration,
+module and nominal source checkpoints remain required gaps; see
+[checkpoint acceptance](parity-sprint.md#query-stage-checkpoint-milestone).
 No external effects are executed by inspection.
 
 The saved-work tree is a separate host representation, not an admitted Exfol value.
@@ -72,3 +74,12 @@ pending lookup. Generated binders avoid extraction-scope names, preserving nomin
 references even when user bindings are named `free0` or `q0`. Tail evaluation consumes the existing finite reduction budget;
 occurs checks prevent cyclic substitutions. This preserves mandatory termination,
 while the bootstrap's default fuel policy remains a separate parity limitation.
+
+## Builtin references in reconstructed callables
+
+Callable source can retain bootstrap names such as `Rec.run`. Lexical parameters
+and captures take precedence over builtin resolution; reconstruction must not
+redirect a reference through a shadowing name in the extraction scope. Probe
+regressions cover local qualified names, extraction-root shadowing, reapplication
+and stable source. This support does not establish reconstruction of evaluated
+operation values or captured operation aliases; those remain separate gaps.

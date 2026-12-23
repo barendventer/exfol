@@ -16,7 +16,8 @@ so that shared notation does not imply identical program behavior.
 Start with [core concepts and syntax](core-and-syntax.md) and the
 [expression grammar and lexical rules](grammar.md). Accepted directions
 and unresolved proposals are distinguished there. The
-[prototype syntax](../syntax-and-examples.md) documents what runs today.
+[Next support guide](../next-transition.md) documents the current implementation;
+[prototype syntax](../syntax-and-examples.md) covers the original implementation.
 
 The [standard-library policy](standard-library.md) requires explicit prelude
 imports and defines the initial relation-combinator acceptance boundary.

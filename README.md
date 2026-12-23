@@ -30,10 +30,11 @@ Implemented in the executable slice:
   expressions, declaration files and its own source.
 
 Quotation evaluation and generative imports remain unsupported. Reusable stopped
-lookup inspection preserves surrounding applications, with product/guard and
-mixed-result continuations still missing. Reverse solving covers a finite
-structural fragment; it is not general synthesis. Closed modules execute, but
-exported logical contexts and separate compilation remain migration work.
+inspection supports structural continuations, including products, guards and
+mixed results, with remaining reconstruction gaps tracked in the transition guide.
+Reverse solving covers a finite structural fragment; it is not general synthesis.
+Ordinary module imports retain and freshen exported logical contexts and stopped
+work; generative imports and separate compilation remain migration work.
 Annotations are not integrated assertion checks. Parsing an example does not
 certify execution.
 
@@ -60,8 +61,9 @@ the transition guide identifies working review examples.
 
 The standard library will use [explicit prelude imports](docs/spec/standard-library.md).
 Run `./scripts/dev next-prelude-test` for required `then`, `else` and `converse`
-acceptance cases. All 28 current cases pass, including explicit imports and
-reconstructed relations. Broader parity gaps remain in the transition guide.
+acceptance cases, including explicit imports, reconstructed relations and
+exhaustive finite reference comparisons. Required acceptance gaps remain;
+see the transition guide rather than assuming the whole suite passes.
 
 ## Original prototype and browser
 
@@ -91,7 +93,7 @@ alone does not make next-iteration programs executable.
 
 Follow [agent responsibilities and capability handoffs](docs/agent-workflow.md).
 Application algorithms belong in Exfol; missing language facilities are separate
-runtime tasks. The legacy host XML harness is not an Exfol application example.
+runtime tasks.
 
 Start with [requirements](docs/requirements.md), [the roadmap](docs/roadmap.md),
 [implementation guidance](docs/implementation-approach.md) and

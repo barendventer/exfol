@@ -1,0 +1,9 @@
+# A failed child restores the parent's tentative file, not the live snapshot.
+main = IO.readText(?path => IO.transaction({
+  IO.writeFile(path)("parent")(
+    IO.transaction({
+      IO.writeFile(path)("child")(IO.fail);
+      IO.readFile(path)(?saved => IO.write(("parent" => saved)(saved))(IO.done));
+    })(IO.done)
+  );
+})(IO.done));

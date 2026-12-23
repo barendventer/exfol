@@ -7,7 +7,9 @@ through the old evaluator would silently change meaning. The prototype remains
 a reference for reusable algorithms and regression cases, not the semantics of
 the new language. No final public language name has been chosen.
 
-See [parity, transition gates and the desktop review guide](next-transition.md).
+See [implemented support and transition gates](next-transition.md) and
+[required parity acceptance](parity-sprint.md). These are the maintained status
+references; this guide introduces the frontend and its commands.
 
 ## First slice: syntax and reconstruction
 
@@ -41,9 +43,7 @@ will be migrated with executable expectations as their semantics are implemented
 
 The `next-tests` suite checks precedence, lexical boundaries, Unicode scalars,
 all adapted examples, bounded constructor reconstruction and CLI exit behavior.
-The pinned Nix environment has now compiled and run the frontend suite. Nix is
-installed outside the default PATH; access to the daemon requires the tool
-sandbox override. No global-toolchain substitution was used.
+Use the pinned Nix environment described in [development](development.md).
 
 ## Quantified cloud comprehensions
 
@@ -61,6 +61,8 @@ See the [contract and supported fragment](proposals/cloud-comprehensions.md) and
 ```
 
 The first yields `{1;3}`; the second remains stopped with a reusable comprehension.
+The head references variables introduced in body clauses; it cannot introduce
+parameters itself. Both execution and deferred reconstruction validate this rule.
 `next-test` includes the dedicated comprehension suite. CodeMirror and GtkSource
 highlight the new keywords; probe protocols remain unchanged. The sandbox build
 contains an example, but building locally does not publish the hosted Site.
@@ -70,32 +72,11 @@ contains an example, but building locally does not publish the hosted Site.
 The [parser milestone](exfol-parser.md) adds an Exfol grammar program and a
 separate pure evaluator with indexed matching, guards, complement and explicitly
 fueled recursive requests. It parses its own source. This is not a host grammar
-adapter. Closed modules, finite inverse matching and scoped closure reconstruction now
-pass the prelude acceptance cases. The next work includes literal elaboration,
-diagnostics and joint logical contexts;
-new I/O application adapters are paused.
-
-## Remaining implementation slices
-
-1. Resolve lexical names and association-local introductions into a scoped core;
-   keep quotation stages distinct, reject accidental rebinding, and preserve
-   nested captures. Add semantic diagnostic spans alongside this traversal.
-2. Complete general set-valued construction, successful-argument requirements,
-   joint constraints and reusable scoped residuals. Complete-array elaboration
-   is implemented for the bootstrap executable fragment.
-   Add value round trips immediately; do not call syntax reconstruction a proof
-   of this invariant.
-3. Establish nested association matching and reverse application sufficient for
-   the prelude's converse and composition cases. Solving power is documented per
-   implementation and can grow; soundness, terminating mandatory reasoning and
-   preservation of unresolved obligations remain invariant.
-4. Derive and test combinators against finite reference tables, including
-   materialization as inspectable relations. Union is not left-biased overlay.
-   Keep an explicit kernel operation until a replacement is demonstrated.
-5. Extend closed modules to joint logical boundaries and separate compilation,
-   and extend structural recursion protocols, then numeric
-   and string interpretations. Discover the bootstrap kernel through these
-   library definitions rather than freezing a speculative list.
+adapter. Supported modules, inverse matching and reconstruction are tracked in
+[the transition guide](next-transition.md). The parser's own evaluation budget and
+materialization limitations are tracked in [the parser milestone](exfol-parser.md).
+New application-specific I/O adapters remain paused while general solver
+capabilities are developed.
 
 Assertions observe the solution space without refining or filtering module
 outputs. Diagnostics distinguish disproved from unresolved assertions; tools may
@@ -117,4 +98,4 @@ executes a top-level main; next-test now includes the I/O suite. This is an
 explicitly bounded interpreter slice alongside the frontend, not implementation
 of the general solver. The driver includes a transactional harness with native/simulated rollback
 tests. Exfol application logic and the general solver remain separate work; the
-legacy XML host harness is not an Exfol application.
+transaction fixtures use ordinary Exfol matches rather than host application logic.

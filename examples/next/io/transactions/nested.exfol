@@ -1,0 +1,9 @@
+# Later failure revisits an earlier nested savepoint.
+main = IO.readText(?path => IO.transaction({
+  IO.transaction({
+    IO.writeFile(path)("wrong")(IO.done);
+    IO.writeFile(path)("wanted")(IO.done);
+  })(
+    IO.readFile(path)(?current => IO.write(("wanted" => current)(current))(IO.done))
+  );
+})(IO.done));
