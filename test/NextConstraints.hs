@@ -188,6 +188,96 @@ main = hspec $ do
       expect restored "guarded:eq gate 3" ["7"]
       expect (restored ++ contradiction) "guarded" []
       expect (restored ++ contradiction) "wrapped" ["7"]
+    it "retains existence through a condition alias without constraining its payload" $ do
+      let source = "eq=?v=>v=>{};gate=free;alias=gate;guarded=7:alias;"
+      expect source "guarded:eq gate {}" ["7"]
+      expect (source ++ contradiction) "guarded" []
+    it "removes only the dependent cloud member after its condition is refuted" $ do
+      let source = "eq=?v=>v=>{};gate=free;values={7:gate;8};"
+      expect (source ++ contradiction) "values" ["{8}"]
+    it "preserves guard existence through an escaping lexical capture" $ do
+      let source = prefix ++ "make=?unused=>(?other=>guarded);closure=make 0;"
+      expect source "closure 0:eq gate 3" ["7"]
+      expect (source ++ contradiction) "closure 0" []
+      expect (source ++ contradiction) "independent" ["99"]
+    it "retains an existing condition identity in ordinary scoped reconstruction" $ do
+      rendered <- oneSource (Probe.probe "scoped-guard-existence" prefix "guarded")
+      let source = prefix ++ "saved=" ++ rendered ++ ";"
+      expect source "saved:eq gate 3" ["7"]
+      expect (source ++ contradiction) "saved" []
+      stableSource prefix "guarded"
+    mapM_ (\(label,definition) -> it ("preserves a captured condition in association " ++ label ++ " position") $ do
+      let source = "eq=?v=>v=>{};gate=free;r=" ++ definition ++ ";"
+      expect source "r 7:eq gate {}" ["8"]
+      expect (source ++ contradiction) "r 7" []
+      rendered <- oneSource (Probe.probeSnapshot "guard-existence-position" source "(gate,r)")
+      let restored = "pair=" ++ rendered ++ ";gate=pair(0);r=pair(1);eq=?v=>v=>{};"
+      expect restored "r 7:eq gate 3" ["8"]
+      expect (restored ++ contradiction) "r 7" []
+      stableSource source "(gate,r)")
+      [("input", "(7:gate)=>8"), ("output", "?unused=>(8:gate)")]
+    it "freshens condition existence with the whole imported module context" $ do
+      let source = "eq=?v=>v=>{};M=module M{gate=free;guarded=7:gate;wrapped=7:{gate};};" ++
+            "Test=module Test{A=import M;B=import M;first=eq A.gate 3;second=eq A.gate 5;};"
+      expect source "Test.A.guarded" []
+      expect source "Test.A.wrapped" ["7"]
+      expect source "Test.B.guarded:eq Test.B.gate {}" ["7"]
+      expect source "M.guarded:eq M.gate 11" ["7"]
+    it "keeps independent condition owners on their own cloud members" $ do
+      let source = "eq=?v=>v=>{};gate=free;other=free;values={7:gate;8:other};"
+      expect (source ++ contradiction) "values:eq other {}" ["{8}"]
+    it "handles a refuted condition before or after its guarded declaration" $ do
+      mapM_ (\declarations -> do
+        let source = "eq=?v=>v=>{};gate=free;" ++ declarations ++ "independent=99;"
+        expect source "guarded" []
+        expect source "independent" ["99"])
+        ["guarded=7:gate;" ++ contradiction, contradiction ++ "guarded=7:gate;"]
+    it "retains reusable complement work until a condition's existence is resolved" $ do
+      let result = Probe.probe "complement-existence" prefix "not guarded"
+      rendered <- case result of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        _ -> oneSource result
+      let restored = prefix ++ "saved=" ++ rendered ++ ";"
+      expect (restored ++ "required=eq gate 3;") "saved" []
+      expect (restored ++ contradiction) "saved" ["{}"]
+    it "preserves refuted-condition absence in standalone negation source" $ do
+      let source = prefix ++ contradiction ++ "saved=not (7:gate);"
+          result = Probe.probeSnapshot "refuted-complement-snapshot" source "saved"
+      rendered <- case result of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        _ -> oneSource result
+      expect ("restored=" ++ rendered ++ ";") "restored" ["{}"]
+    it "does not revive a refuted condition when its complement succeeds" $ do
+      let source = prefix ++ contradiction ++ "absent=not guarded;after=gate;"
+      expect source "absent" ["{}"]
+      expect source "gate" []
+      expect source "after" []
+      expect source "wrapped" ["7"]
+      expect source "independent" ["99"]
+    it "does not complement an impossible enclosing context into success" $ do
+      let source = prefix ++ contradiction
+      expect source "[(not guarded),gate]" []
+      expect source "(not guarded):eq gate 3" []
+    it "retains strict argument availability alongside an existence-guarded result" $ do
+      let source = prefix ++ "argument=free;saved=not ((?ignored=>guarded) argument);" ++
+            contradiction ++ "a=eq argument 3;b=eq argument 5;"
+      expect source "saved" []
+      expect source "not ((?ignored=>guarded) argument)" []
+    it "does not confuse a refuted alternative with absence of every alternative" $ do
+      let source = prefix ++ contradiction
+      expect source "not ...{7:gate;8}" []
+      expect source "not {7:gate}" []
+      expect (prefix ++ "saved=not ...{7:gate;8};" ++ contradiction) "saved" []
+    it "retains refutation support when the condition was already ground at extraction" $ do
+      let source = "eq=?v=>v=>{};gate=free;first=eq gate 3;guarded=7:gate;"
+      expect source "guarded" ["7"]
+      rendered <- oneSource (Probe.probe "resolved-guard-existence" source "guarded")
+      let refuted = source ++ "saved=" ++ rendered ++ ";second=eq gate 5;"
+      expect refuted "guarded" []
+      expect refuted "saved" []
+    it "uses a condition's own resolved context when complementing a finite restriction" $ do
+      expect prefix "(not (guarded:eq gate 3)):eq gate 5" ["{}"]
+      expect prefix "(not (guarded:eq gate 3)):eq gate 3" []
   describe "constraint-preserving reconstruction" $ do
     it "preserves shared identity and stabilizes a second round trip" $ do
       source <- fixture "shared"

@@ -50,18 +50,22 @@ reconstruction. Concrete compatible refinements resume the call in either
 refinement order. Required acceptance tests run via `./scripts/dev next-callable-test`;
 see [the audit and implementation gap](agents/work/unknown-callable-narrowing.md).
 
-## Immediate guard-existence dependency repair
+## Guard-existence dependencies and remaining negative support
 
 The new paired association-input/output coverage includes `(w : ?x) => x`
 and `?x => (w : x)` across ten value structures, with reconstruction and call-local
-freshness. Those checks pass. Separate required regressions expose that
-`gate = free; guarded = 7 : gate;` incorrectly retains 7 after later required uses
-refute `gate`, including after joint reconstruction. Prioritize preserving this
-constraint-operand existence dependency within the current guard-ownership work,
-before broader inverse exclusions or scheduling. `7 : {gate}` must still survive:
-the cloud itself is a successful value even if its member disappears. Preserve
-independent bindings and branch-local ownership, without coercing variables to
-Booleans or making guards module-wide demands. See
+freshness. Those checks pass. Named existence guards now retain their original
+logical dependency: later required uses which refute `gate` remove `7 : gate`,
+including after joint reconstruction. `7 : {gate}` survives because the cloud
+itself remains a successful value even if its member disappears. Aliases, captures,
+independent imports and ordinary extraction have acceptance coverage.
+
+Next, complete saved negation of such a conditional value after its condition is
+refuted. Distinguish conditional-result dependencies from independently required
+strict argument support; neither flat support refutation nor an empty intermediate
+world is sufficient to prove the whole operand absent. Preserve caller constraints,
+surviving alternatives and refuted identities. This remains ahead of broader
+inverse exclusions or scheduling. See
 [the examples and support boundary](next-constraints.md#free-variables-used-as-constraints).
 
 ## Planned any/all duality and non-strict application

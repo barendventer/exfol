@@ -13,6 +13,7 @@ Build/test commands live in [development](../development.md).
 
 | Capability | Remaining work | Record |
 | --- | --- | --- |
+| Guard existence dependencies | Positive existence retention validated; complete negative-support/refuted-condition resumption and standalone source fidelity | [Existence work](work/guard-existence-dependencies.md) |
 | Unknown-callable narrowing | Reusable budget/comparison residuals, negative guard propagation and broader inverse matching | [Callable narrowing](work/unknown-callable-narrowing.md) |
 | Selected negative callee guards | Bounded transport is implemented; broader negative equality/exclusion cases remain | [Negative callee work](work/selected-negative-callee-guards.md) |
 | Literal construction beta reduction | Nested-binder and guard-ownership gaps beyond bounded literal input normalization | [Construction beta](work/construction-beta.md) |

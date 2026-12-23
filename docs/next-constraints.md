@@ -105,11 +105,27 @@ is insufficient. Negation must preserve any unresolved existence obligation;
 an unconstrained variable is not permission to invent either a positive or a
 negative proof.
 
-Current acceptance exposes a specific gap: a named `gate = free` used in
-`7 : gate` currently loses its existence dependency when `gate` is later refuted,
-both directly and after joint reconstruction. Those are active failing tests,
-not the intended interpretation above. The paired input/output structure matrix
-passes; that does not establish general constraint-operand dependency support.
+Named logical conditions retain their existence dependency. For example,
+`gate = free; guarded = 7 : gate; wrapped = 7 : {gate};` removes `guarded`
+after required uses refute `gate`, while `wrapped` survives. Aliases, captured
+conditions, input/output associations, independent imports and joint reconstruction
+preserve this distinction. Inspection emits an ordinary guard when that dependency
+is still unresolved; it must not select a payload merely to witness existence.
+
+Negating unresolved existence retains reusable work. Resuming that work after
+the condition is refuted remains an acceptance gap: the implementation must
+distinguish conditional-result support from independently required strict argument
+support before proving absence. A stopped answer is not proof of failure, and
+negation must not revive a refuted variable or discard independent alternatives.
+Standalone reconstruction of refuted-condition negation is also required; private
+empty refinement records cannot be omitted while claiming faithful source.
+
+A caller's existing strict application obligation can establish that its callee
+exists even while the lookup result remains stopped. Negating that callee's
+existence must not confuse it with the unresolved result. Only caller-inherited
+necessary callee operands supply this proof; an answer's own obligations and
+unrelated variables cannot borrow it. A plain free variable is already successful
+data, while `7 : other` retains a separate conditional-existence dependency.
 
 ## Parameters introduced in input guards
 
@@ -125,7 +141,6 @@ Constraint chains associate left: `a : P : Q` means `(a : P) : Q`;
 association stays inside its parameter scope. Construction and allocation
 classification use the same finite guarded-association view, so adding a second
 condition must not lose local binders. This does not implement implicit `it`.
-
 
 The Exfol-defined cloud inclusion fixture demonstrates
 `(?x : superset(x, (3, ?y))) => z(y)`: extra input associations are permitted, the

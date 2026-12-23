@@ -90,3 +90,11 @@ Qualitative observations, not measured token accounting:
 
 Future handoffs should update these observations with concrete retry counts or
 elapsed-time evidence when available, and report only material changes.
+
+Guard-existence work exposed a costly boundary assumption: a flat dependency ID
+does not say whether an operand is a strict prerequisite or a conditional result.
+A generic negation bypass regressed ignored-argument cases; an independent review
+also caught private refutation records missing from reconstructed source. Keep
+those counterexamples with the capability request before extending checkpoint
+specialization. The bounded repair reuses existing contribution requirements and
+caller-inherited callee proofs; broader support polarity remains unresolved.

@@ -155,12 +155,15 @@ mapWork transform work = case work of
   Deferred expression captured -> Deferred expression (mapEnvironment transform captured)
   where recur = mapWork transform
 
--- | Certified raw-leaf requirements. Positive equations come from successful
+-- | Finite contribution requirements. Positive equations come from successful
 -- matching; negative equations come only from exact unconditional comparisons.
--- Endpoints are immutable references, never ambient-resolved substitutions.
+-- Existence retains a successful logical operand as dependency support, without
+-- assigning its payload or certifying an independent equality. All references
+-- stay immutable rather than becoming ambient-resolved substitutions.
 data LeafRequirement
   = PositiveEquation Value Value
   | NegativeEquation Value Value
+  | Existence Value
   deriving (Eq, Show)
 
 mapLeafRequirement :: (Value -> Value) -> LeafRequirement -> LeafRequirement
@@ -168,13 +171,18 @@ mapLeafRequirement transform (PositiveEquation left right) =
   PositiveEquation (transform left) (transform right)
 mapLeafRequirement transform (NegativeEquation left right) =
   NegativeEquation (transform left) (transform right)
+mapLeafRequirement transform (Existence value) = Existence (transform value)
 
 requirementValues :: [LeafRequirement] -> [Value]
-requirementValues = concatMap (\fact -> let (left,right) = equationEndpoints fact in [left,right])
+requirementValues = concatMap operands
+  where
+    operands (Existence value) = [value]
+    operands fact = let (left,right) = equationEndpoints fact in [left,right]
 
 equationEndpoints :: LeafRequirement -> (Value,Value)
 equationEndpoints (PositiveEquation left right) = (left,right)
 equationEndpoints (NegativeEquation left right) = (left,right)
+equationEndpoints (Existence value) = (value,value)
 
 data Value where
   -- Existing successful data with finite retained declaration constraints.
@@ -4116,24 +4124,28 @@ sourceIn occupied value = do
         else expression)
     ProducedEvidence facts result -> do
       body <- sourceIn occupied result
-      foldM (\target fact -> do
-        let (left,right) = equationEndpoints fact
-        a <- sourceIn occupied left
-        b <- sourceIn occupied right
-        pure (case fact of
-          PositiveEquation {} -> Syntax.Apply (Syntax.Associate a target) b
-          NegativeEquation {} -> Syntax.Apply (Syntax.Associate (Syntax.Choice []) target)
-            (Syntax.Not (Syntax.Apply (Syntax.Associate a (Syntax.Choice [])) b)))) body (reverse facts)
+      foldM (\target fact -> case fact of
+        Existence operand -> Syntax.Guard target <$> sourceIn occupied operand
+        _ -> do
+          let (left,right) = equationEndpoints fact
+          a <- sourceIn occupied left
+          b <- sourceIn occupied right
+          pure (case fact of
+            PositiveEquation {} -> Syntax.Apply (Syntax.Associate a target) b
+            NegativeEquation {} -> Syntax.Apply (Syntax.Associate (Syntax.Choice []) target)
+              (Syntax.Not (Syntax.Apply (Syntax.Associate a (Syntax.Choice [])) b)))) body (reverse facts)
     OwnedGuard facts result -> do
       body <- sourceIn occupied result
-      foldM (\target fact -> do
-        let (left,right) = equationEndpoints fact
-        a <- sourceIn occupied left
-        b <- sourceIn occupied right
-        let comparison = Syntax.Apply (Syntax.Associate a (Syntax.Choice [])) b
-        pure (Syntax.Guard target (case fact of
-          PositiveEquation {} -> comparison
-          NegativeEquation {} -> Syntax.Not comparison))) body (reverse facts)
+      foldM (\target fact -> case fact of
+        Existence operand -> Syntax.Guard target <$> sourceIn occupied operand
+        _ -> do
+          let (left,right) = equationEndpoints fact
+          a <- sourceIn occupied left
+          b <- sourceIn occupied right
+          let comparison = Syntax.Apply (Syntax.Associate a (Syntax.Choice [])) b
+          pure (Syntax.Guard target (case fact of
+            PositiveEquation {} -> comparison
+            NegativeEquation {} -> Syntax.Not comparison))) body (reverse facts)
     ContextualValue contexts result -> do
       body <- sourceIn occupied result
       retainedContextSource occupied contexts body
@@ -5366,6 +5378,7 @@ literalValueAt rigid depth value = do
         a <- literalValueAt rigid depth left
         b <- literalValueAt rigid depth right
         let sign = case fact of
+              Existence {} -> "existence"
               PositiveEquation {} -> "positive-equation"
               NegativeEquation {} -> "negative-equation"
         pure (literalNode sign <$> sequence [a,b])) facts
@@ -6103,7 +6116,20 @@ conditionEvidence value = case value of
   ContextualValue _ result -> conditionEvidence result
   Solved _ result -> conditionEvidence result
   Restricted _ result -> conditionEvidence result
+  Logical {} -> [Existence value]
   _ -> []
+
+-- | Discharge only existence whose operand is already a concrete value in the
+-- surrounding joint world. The world's own context retains the supporting
+-- substitutions; conditional cloud children never create parent obligations.
+-- This is a finite filter and performs no source evaluation or allocation.
+unresolvedExistences :: Environment -> [LeafRequirement] -> [LeafRequirement]
+unresolvedExistences scope = filter retain
+  where
+    retain (Existence operand) = case bare (resolve scope operand) of
+      Logical {} -> True
+      _ -> False
+    retain _ = True
 
 requirementWorlds :: Monad m => [LeafRequirement] -> Evaluation m [Value]
 requirementWorlds equations = do
@@ -6115,15 +6141,18 @@ requirementWorlds equations = do
 producedWork :: [LeafRequirement] -> Work -> Work
 producedWork equations target = foldr produce target equations
   where
+    produce (Existence value) body = Guarded body (Evaluated value)
     produce (PositiveEquation left right) body =
       Application (ConstructRow (Evaluated left) body) (Evaluated right)
     produce (NegativeEquation left right) body =
       Application (ConstructRow (Evaluated (Cloud [])) body)
         (Complement (Application (ConstructRow (Evaluated left) (Evaluated (Cloud []))) (Evaluated right)))
 
--- Signed raw facts use the ordinary checked solver; no resolved ambient
--- restriction is promoted into this channel.
+-- Raw requirements use ordinary admission/unification; no resolved ambient
+-- restriction is promoted into this channel. Existence supplies only directed
+-- support: admission never chooses a payload or executes its source again.
 admitEquation :: Monad m => Environment -> LeafRequirement -> Evaluation m [Environment]
+admitEquation scope (Existence value) = admit scope value
 admitEquation scope (PositiveEquation left right) = unify scope left right
 admitEquation scope (NegativeEquation left right) = admit scope (Restricted [(left,right)] (Cloud []))
 
@@ -6304,6 +6333,9 @@ projectInScope external = projectIn emptyEnvironment
       _ -> inherited
     projectFacts scope facts = List.nub (concatMap projectFact facts)
       where
+        projectFact fact@(Existence operand) = case bare (resolve scope operand) of
+          Logical {} -> [fact]
+          _ -> []
         projectFact fact = case mapLeafRequirement (resolve scope) fact of
           PositiveEquation a b | a /= b -> [PositiveEquation a b]
           NegativeEquation a b | a == b || not (null (logicalIds a ++ logicalIds b)) -> [NegativeEquation a b]
@@ -6358,6 +6390,19 @@ negateAnswer scope answer = do
   -- nested context before complementing it; a raw map union could overwrite an
   -- inconsistent older assignment and turn an impossible witness into success.
   contexts <- admit scope answer
+  -- An unresolved existence dependency has no equation whose finite complement
+  -- represents its absence. An inherited strict callable obligation does prove
+  -- its callee's existence, though not its result's existence. Read only the
+  -- caller's common necessary operands: an answer-local obligation cannot
+  -- certify its own guard. This finite envelope walk executes no saved work.
+  let inheritedCallees = concatMap (necessaryCallableOperands scope) (applicationContexts scope)
+      unresolvedExistence context (Existence value) = case bare (resolve context value) of
+        logical@Logical {} -> logical `notElem` map (bare . resolve context) inheritedCallees
+        _ -> False
+      unresolvedExistence _ _ = False
+  if any (\context -> any (unresolvedExistence context) (conditionEvidence answer)) contexts
+    then rejectStop UnsupportedMatching "complement of unresolved existence remains unresolved"
+    else pure ()
   -- Negation is relative to the caller's world. A retained obligation already
   -- present there is an assumption, not a new predicate to complement. Exact
   -- work membership is a conservative entailment check; novel obligations
@@ -6617,8 +6662,8 @@ normalizeBare scope value = case value of
   RuleGuard count result -> do
     _ <- checkedRuleGuard count result
     map (RuleGuard count) <$> normalizeBare scope result
-  ProducedEvidence facts result -> map (producedEvidence facts) <$> normalizeBare scope result
-  OwnedGuard facts result -> map (ownedGuard facts) <$> normalizeBare scope result
+  ProducedEvidence facts result -> map (producedEvidence (unresolvedExistences scope facts)) <$> normalizeBare scope result
+  OwnedGuard facts result -> map (ownedGuard (unresolvedExistences scope facts)) <$> normalizeBare scope result
   Cloud members -> do
     normalized <- concatMapM (normalizeContext scope) members
     pure [Cloud (List.nub normalized)]

@@ -52,6 +52,10 @@ main = hspec $ do
     it "does not negate the existence of a constrained callee" $ do
       source <- readFile fixture
       Probe.probeSnapshot "existing-callee-complement" source "not f" `shouldBe` Probe.NoOutputs
+    it "does not use a callee's existence to discharge an unrelated variable's condition" $ do
+      let source = "f=free;other=free;pending=f 5;"
+      Probe.probeSnapshot "unrelated-existence-complement" source "not (7:other)"
+        `shouldSatisfy` reusableSuspension
     it "retains refinable negative lookup work and stable reconstructed source" $ do
       source <- readFile fixture
       let result = Probe.probeSnapshot "negative-lookup" source "not (f 5)"
