@@ -156,16 +156,26 @@ mapWork transform work = case work of
   Deferred expression captured -> Deferred expression (mapEnvironment transform captured)
   where recur = mapWork transform
 
--- | Exact successful raw-leaf equations. These are immutable references, not
--- substitutions reconstructed from an ambient matching scope.
-data PositiveEquation = PositiveEquation Value Value deriving (Eq, Show)
+-- | Certified raw-leaf requirements. Positive equations come from successful
+-- matching; negative equations come only from exact unconditional comparisons.
+-- Endpoints are immutable references, never ambient-resolved substitutions.
+data LeafRequirement
+  = PositiveEquation Value Value
+  | NegativeEquation Value Value
+  deriving (Eq, Show)
 
-mapPositiveEquation :: (Value -> Value) -> PositiveEquation -> PositiveEquation
-mapPositiveEquation transform (PositiveEquation left right) =
+mapLeafRequirement :: (Value -> Value) -> LeafRequirement -> LeafRequirement
+mapLeafRequirement transform (PositiveEquation left right) =
   PositiveEquation (transform left) (transform right)
+mapLeafRequirement transform (NegativeEquation left right) =
+  NegativeEquation (transform left) (transform right)
 
-positiveValues :: [PositiveEquation] -> [Value]
-positiveValues equations = concat [[left,right] | PositiveEquation left right <- equations]
+requirementValues :: [LeafRequirement] -> [Value]
+requirementValues = concatMap (\fact -> let (left,right) = equationEndpoints fact in [left,right])
+
+equationEndpoints :: LeafRequirement -> (Value,Value)
+equationEndpoints (PositiveEquation left right) = (left,right)
+equationEndpoints (NegativeEquation left right) = (left,right)
 
 data Value where
   -- Existing successful data with finite retained declaration constraints.
@@ -174,8 +184,8 @@ data Value where
   -- count identifies only the leading guards that originated on the callee.
   -- Producers enforce a positive count, direct Rule payload and enough guards.
   RuleGuard :: Int -> Value -> Value
-  ProducedEvidence :: [PositiveEquation] -> Value -> Value
-  OwnedGuard :: [PositiveEquation] -> Value -> Value
+  ProducedEvidence :: [LeafRequirement] -> Value -> Value
+  OwnedGuard :: [LeafRequirement] -> Value -> Value
   ContextualValue :: [Work] -> Value -> Value
   Solved :: [(Int, Value)] -> Value -> Value
   Logical :: Int -> Value
@@ -482,8 +492,8 @@ semanticEnvironment scope = Environment
 semanticValue :: Value -> Value
 semanticValue value = case value of
   RuleGuard count result -> RuleGuard count (semanticValue result)
-  ProducedEvidence facts result -> ProducedEvidence (map (mapPositiveEquation semanticValue) facts) (semanticValue result)
-  OwnedGuard facts result -> OwnedGuard (map (mapPositiveEquation semanticValue) facts) (semanticValue result)
+  ProducedEvidence facts result -> ProducedEvidence (map (mapLeafRequirement semanticValue) facts) (semanticValue result)
+  OwnedGuard facts result -> OwnedGuard (map (mapLeafRequirement semanticValue) facts) (semanticValue result)
   Rule input output captured -> Rule input output (semanticEnvironment captured)
   ContextualValue contexts result -> ContextualValue (map semanticWork contexts) (semanticValue result)
   Solved bindings result -> Solved [(i,semanticValue target) | (i,target) <- bindings] (semanticValue result)
@@ -503,8 +513,8 @@ completionPayload scope context@(CompletionContext _ _ _ _ _) = prune
     retained = completionRetains scope context
     prune value = case value of
       RuleGuard count result -> RuleGuard count (prune result)
-      ProducedEvidence facts result -> ProducedEvidence (map (mapPositiveEquation prune) facts) (prune result)
-      OwnedGuard facts result -> OwnedGuard (map (mapPositiveEquation prune) facts) (prune result)
+      ProducedEvidence facts result -> ProducedEvidence (map (mapLeafRequirement prune) facts) (prune result)
+      OwnedGuard facts result -> OwnedGuard (map (mapLeafRequirement prune) facts) (prune result)
       ContextualValue contexts result -> withApplicationContexts
         [completionWork scope context work | work <- contexts,
           any retained (concatMap logicalIds (workValues work))] (prune result)
@@ -1222,7 +1232,7 @@ inspectTail environment expression = case envLookup Required environment of
 strictProducedInspection :: Monad m => [Value] -> Evaluation m Inspection
 strictProducedInspection values = inspectSourceAlternatives
   [(Evaluated value, do
-    worlds <- positiveWorlds (producedFacts value)
+    worlds <- requirementWorlds (producedFacts value)
     withCallWorlds worlds (CompleteInspection [value])) | value <- values]
 
 inspectTailBare :: Monad m => Environment -> Core.Expression -> Evaluation m Inspection
@@ -1306,11 +1316,105 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
       result <- withSourceFrame Precipitation (Deferred operand environment)
         (inspectTail environment operand)
       withSourceLeaf (Precipitation (inspectionWork result)) (inspectPrecipitation result)
-    Core.Not condition -> do
+    Core.Not condition -> inspectNegation environment condition
+    _ -> CompleteInspection <$> evaluate environment expression
+
+
+-- | Certify only a direct, unconditional leaf comparison. This certificate is
+-- transient: the already evaluated operands are examined immediately before
+-- application, and never inferred from necessary facts on its output. Envelopes,
+-- pending work, alternative operands and compound values cannot establish the
+-- equivalence needed by negation. In particular an ambient solved operand is
+-- not mistaken for an independent literal comparison.
+--
+-- Both application operands execute exactly once using the ordinary source
+-- frames. The ordinary application and complement still decide all outcomes;
+-- certification merely preserves their original raw disequality for a later
+-- explicit guard owner. Recognition descends no syntax or captures and allocates
+-- nothing, so it adds only constant finite work to the existing budgeted path.
+inspectNegation :: Monad m => Environment -> Core.Expression -> Evaluation m Inspection
+inspectNegation environment condition = do
+  -- Preserve the existing shared-allocation boundary of Core.Apply. That path
+  -- uses strict evaluation and is deliberately outside this certificate slice.
+  allocating <- case envLookup Required environment of
+    Just contexts | length contexts > 1 -> mayAllocate (envDelete Required environment) condition
+    _ -> pure False
+  if allocating then uncertified else inspectDirect
+  where
+    uncertified = do
       result <- withSourceFrame Complement (Deferred condition environment)
         (inspectTail environment condition)
-      withSourceLeaf (Complement (inspectionWork result)) (inspectComplement (expressionLogicalIds environment condition) environment result)
-    _ -> CompleteInspection <$> evaluate environment expression
+      withSourceLeaf (Complement (inspectionWork result))
+        (inspectComplement (expressionLogicalIds environment condition) environment result)
+    inspectDirect = case condition of
+      Core.Apply function argument -> do
+        let futureFunction = Deferred function environment
+            futureArgument = Deferred argument environment
+        functions <- withSourceFrame (\hole -> Complement (Application hole futureArgument))
+          futureFunction (inspectTail environment function)
+        arguments <- withSourceFrame (Complement . Application (inspectionWork functions))
+          futureArgument (inspectTail environment argument)
+        let application = Application (inspectionWork functions) (inspectionWork arguments)
+            certificate = exactLeafComparison functions arguments
+        result <- withSourceFrame Complement application (inspectApplication functions arguments)
+        let reusableOperand = case certificate of
+              Just _ -> application
+              Nothing -> inspectionWork result
+        withSourceLeaf (Complement reusableOperand) $ do
+          negated <- inspectComplement (expressionLogicalIds environment condition) environment result
+          case certificate of
+            Just (left,right) -> retainProduced [NegativeEquation left right] negated
+            Nothing -> pure negated
+      _ -> uncertified
+
+-- Saved exact comparisons use the same transient boundary. Only their resolved
+-- operand work resumes; the original source computation and effects are absent.
+inspectNegationWork :: Monad m => Environment -> Work -> Evaluation m Inspection
+inspectNegationWork scope condition = case condition of
+  Application function argument -> do
+    let futureFunction = scopedWork scope function
+        futureArgument = scopedWork scope argument
+    functions <- withSourceFrame (\hole -> Complement (Application hole futureArgument))
+      futureFunction (resumeWork scope function)
+    arguments <- withSourceFrame (Complement . Application (inspectionWork functions))
+      futureArgument (resumeWork scope argument)
+    let application = Application (inspectionWork functions) (inspectionWork arguments)
+        certificate = exactLeafComparison functions arguments
+    result <- withSourceFrame Complement application (inspectApplication functions arguments)
+    let reusableOperand = case certificate of
+          Just _ -> application
+          Nothing -> inspectionWork result
+    withSourceLeaf (Complement reusableOperand) $ do
+      negated <- inspectComplement (occurrenceSupport condition) scope result
+      case certificate of
+        Just (left,right) -> retainProduced [NegativeEquation left right] negated
+        Nothing -> pure negated
+  _ -> do
+    result <- withSourceFrame Complement (scopedWork scope condition) (resumeWork scope condition)
+    withSourceLeaf (Complement (inspectionWork result))
+      (inspectComplement (occurrenceSupport condition) scope result)
+
+exactLeafComparison :: Inspection -> Inspection -> Maybe (Value,Value)
+exactLeafComparison functions arguments = do
+  [Row key output] <- unconditional functions
+  [actual] <- unconditional arguments
+  if leaf key && leaf actual && successful output
+    then Just (key,actual) else Nothing
+  where
+    unconditional (CompleteInspection values) = Just values
+    unconditional (CallInspection worlds result)
+      | all (== Cloud []) worlds && not (null worlds) = unconditional result
+    unconditional _ = Nothing
+    leaf Logical {} = True
+    leaf IntegerValue {} = True
+    leaf StringValue {} = True
+    leaf Symbol {} = True
+    leaf _ = False
+    successful (Cloud []) = True
+    successful IntegerValue {} = True
+    successful StringValue {} = True
+    successful Symbol {} = True
+    successful _ = False
 
 
 -- | Completed cloud members remain in the enclosing constructor while the next
@@ -1698,11 +1802,11 @@ refreshNamed keys initial = foldM refresh initial
 retainCompletedPositiveRequirements :: Monad m => [Int] -> Inspection -> Environment -> Evaluation m Environment
 retainCompletedPositiveRequirements originalSupport result environment = do
   let alternatives = map producedFacts (knownValues result)
-      factIdentifiers = concatMap (concatMap logicalIds . positiveValues) alternatives
+      factIdentifiers = concatMap (concatMap logicalIds . requirementValues) alternatives
       identifiers = List.sort (List.nub (originalSupport ++ factIdentifiers))
       key = Refinement identifiers
   if null factIdentifiers then pure environment else do
-    worlds <- concatMapM positiveWorlds alternatives
+    worlds <- concatMapM requirementWorlds alternatives
     let previous = envFind [Cloud []] key environment
     joint <- withCallWorlds worlds (setCallWorlds previous (CompleteInspection []))
     pure (envInsert key (callWorlds joint) environment)
@@ -1773,8 +1877,8 @@ allEnvironmentIds environment = concatMap keyIds (map fst (envToList environment
 allValueIds :: Value -> [Int]
 allValueIds value = logicalIds value ++ case value of
   RuleGuard _ result -> allValueIds result
-  ProducedEvidence facts result -> allValueIds result ++ concatMap allValueIds (positiveValues facts)
-  OwnedGuard facts result -> allValueIds result ++ concatMap allValueIds (positiveValues facts)
+  ProducedEvidence facts result -> allValueIds result ++ concatMap allValueIds (requirementValues facts)
+  OwnedGuard facts result -> allValueIds result ++ concatMap allValueIds (requirementValues facts)
   Rule _ _ captured -> allEnvironmentIds captured
   ContextualValue contexts result -> allValueIds result ++ concatMap allWorkIds contexts
   Solved bindings result -> allValueIds result ++ concatMap (allValueIds . snd) bindings
@@ -1816,8 +1920,8 @@ renameEnvironment renaming environment = Environment
 renameValue :: Map.Map Int Int -> Value -> Value
 renameValue renaming value = case value of
   RuleGuard count result -> RuleGuard count (recur result)
-  ProducedEvidence facts result -> ProducedEvidence (map (mapPositiveEquation recur) facts) (recur result)
-  OwnedGuard facts result -> OwnedGuard (map (mapPositiveEquation recur) facts) (recur result)
+  ProducedEvidence facts result -> ProducedEvidence (map (mapLeafRequirement recur) facts) (recur result)
+  OwnedGuard facts result -> OwnedGuard (map (mapLeafRequirement recur) facts) (recur result)
   Logical old -> Logical (identifier old)
   ContextualValue contexts result -> ContextualValue (map (renameWork renaming) contexts) (recur result)
   Solved bindings result -> Solved [(identifier old,recur target) | (old,target) <- bindings] (recur result)
@@ -1854,8 +1958,8 @@ inspectGuard = inspectGuardUsing inspectTail retainOwned (\_ _ action -> action)
 
 inspectGuardUsing :: Monad m
   => (Environment -> Core.Expression -> Evaluation m Inspection)
-  -> ([PositiveEquation] -> Inspection -> Evaluation m Inspection)
-  -> ([(Environment,[PositiveEquation])] -> Core.Expression -> Evaluation m Inspection -> Evaluation m Inspection)
+  -> ([LeafRequirement] -> Inspection -> Evaluation m Inspection)
+  -> ([(Environment,[LeafRequirement])] -> Core.Expression -> Evaluation m Inspection -> Evaluation m Inspection)
   -> Environment -> Core.Expression -> [Value] -> Evaluation m Inspection
 inspectGuardUsing inspectTarget own targetFrame environment target values = do
   branches <- concatMapM (\value -> do
@@ -1909,7 +2013,7 @@ inspectRuleOutput count scope expression = case expression of
   _ -> rejectWith ImplementationError "whole-rule output lost its recorded guard prefix"
   where
     activateCondition facts result = do
-      worlds <- positiveWorlds facts
+      worlds <- requirementWorlds facts
       withCallWorlds worlds result >>= retainProduced facts
 
 -- Freeze counted guards as computation positions even when the underlying
@@ -1934,7 +2038,7 @@ suspendRuleOutput count scope expression = case expression of
 -- stores the current Work hole in an ordinary constant-key rule; reconstruction
 -- expands it through the existing generated-reference/source machinery. No
 -- original input pattern or evaluated allocation is run again.
-withApplicableOutputFrames :: Monad m => [(Environment,[PositiveEquation])]
+withApplicableOutputFrames :: Monad m => [(Environment,[LeafRequirement])]
   -> Core.Expression -> Evaluation m Inspection -> Evaluation m Inspection
 withApplicableOutputFrames [] _ action = action
 withApplicableOutputFrames branches@((scope,_):_) target action = do
@@ -2149,7 +2253,7 @@ inspectApply function argument = do
     activateMatchedOwner owners attempts result
       | null owners || null (matchedScopes attempts) = pure result
       | otherwise = do
-          worlds <- positiveWorlds owners
+          worlds <- requirementWorlds owners
           withCallWorlds worlds result >>= retainProduced owners
 
 -- | Build the remaining application around a pending operand. Obtaining no
@@ -2711,9 +2815,7 @@ resumeWork scope work = withSourceLeaf (scopedWork scope work) $ do
     Precipitation operand -> do
       result <- withSourceFrame Precipitation (scopedWork scope operand) (resumeWork scope operand)
       withSourceLeaf (Precipitation (inspectionWork result)) (inspectPrecipitation result)
-    Complement condition -> do
-      result <- withSourceFrame Complement (scopedWork scope condition) (resumeWork scope condition)
-      withSourceLeaf (Complement (inspectionWork result)) (inspectComplement (occurrenceSupport condition) scope result)
+    Complement condition -> inspectNegationWork scope condition
     Guarded target condition -> do
       admitted <- withSourceFrame (Guarded (scopedWork scope target))
         (scopedWork scope condition) (resumeWork scope condition)
@@ -2862,8 +2964,8 @@ workBinderNames work = case work of
   where
     valueNames value = case value of
       RuleGuard _ result -> valueNames result
-      ProducedEvidence facts result -> valueNames result ++ concatMap valueNames (positiveValues facts)
-      OwnedGuard facts result -> valueNames result ++ concatMap valueNames (positiveValues facts)
+      ProducedEvidence facts result -> valueNames result ++ concatMap valueNames (requirementValues facts)
+      OwnedGuard facts result -> valueNames result ++ concatMap valueNames (requirementValues facts)
       Rule input output captured -> expressionNames input ++ expressionNames output
         ++ concatMap valueNames (environmentValues (usedCapture input output captured))
       ContextualValue contexts result -> valueNames result ++ concatMap workBinderNames contexts
@@ -2932,8 +3034,8 @@ prepareSourceSharing work = State.modify' (\state -> state
     privateAllocation _ _ = False
     valueOccurrences value = case value of
       RuleGuard _ result -> valueOccurrences result
-      ProducedEvidence facts result -> valueOccurrences result ++ concatMap valueOccurrences (positiveValues facts)
-      OwnedGuard facts result -> valueOccurrences result ++ concatMap valueOccurrences (positiveValues facts)
+      ProducedEvidence facts result -> valueOccurrences result ++ concatMap valueOccurrences (requirementValues facts)
+      OwnedGuard facts result -> valueOccurrences result ++ concatMap valueOccurrences (requirementValues facts)
       ContextualValue contexts result -> valueOccurrences result ++ concatMap occurrences contexts
       Solved bindings result -> valueOccurrences result ++ concatMap (valueOccurrences . snd) bindings
       Restricted conditions result -> valueOccurrences result ++ concat [valueOccurrences a ++ valueOccurrences b | (a,b) <- conditions]
@@ -3364,9 +3466,9 @@ hasLogicalContext value = not (null (unresolved emptyEnvironment value))
       Solved bindings result -> unresolved (envUnion
         (envFromList [(LogicalBinding identifier,[target]) | (identifier,target) <- bindings]) scope) result
       ProducedEvidence facts result -> unresolved scope result ++
-        concatMap (unresolved scope . resolve scope) (positiveValues facts)
+        concatMap (unresolved scope . resolve scope) (requirementValues facts)
       OwnedGuard facts result -> unresolved scope result ++
-        concatMap (unresolved scope . resolve scope) (positiveValues facts)
+        concatMap (unresolved scope . resolve scope) (requirementValues facts)
       ContextualValue contexts result -> unresolved scope result ++
         concatMap (concatMap (unresolved scope) . workValues) contexts
       Restricted conditions result -> unresolved scope result ++
@@ -4002,10 +4104,35 @@ valueSource original = do
 -- binder away from its enclosing scope. It never resolves a capture using the
 -- inspection caller's environment. Generated sharing is expanded only in this
 -- pure fragment; unknown/runtime constructors remain explicit refusals.
+-- | An exact signed owner already enforces the identical availability
+-- restriction. Emitting that restriction as an additional outer guard first
+-- would evaluate the owner under its own assumption and erase its producer on
+-- rereading. Omit only this proved redundancy at the source boundary. Other
+-- restrictions, member/capture owners and caller contexts remain untouched.
+-- The one-slot indexed cloud is the existing solver's joint-equation encoding;
+-- unwrapping it here proves the same single disequality, not a new inference.
+sourceRequirementEnvelope :: Value -> Value
+sourceRequirementEnvelope value = retainEnvelope value
+  where
+    facts = conditionEvidence value
+    retainEnvelope (ProducedEvidence evidence body) = ProducedEvidence evidence (retainEnvelope body)
+    retainEnvelope (OwnedGuard evidence body) = OwnedGuard evidence (retainEnvelope body)
+    retainEnvelope (ContextualValue contexts body) = ContextualValue contexts (retainEnvelope body)
+    retainEnvelope (Solved bindings body) = Solved bindings (retainEnvelope body)
+    retainEnvelope (Restricted conditions body) = restrict
+      (filter (not . redundant) conditions) (retainEnvelope body)
+    retainEnvelope body = body
+    redundant condition = let (left,right) = singleRestrictionOperands condition in any (same left right) facts
+    singleRestrictionOperands (Cloud [Row (IntegerValue 0) left],Cloud [Row (IntegerValue 0) right]) = (left,right)
+    singleRestrictionOperands condition = condition
+    same left right (NegativeEquation a b) =
+      (left == a && right == b) || (left == b && right == a)
+    same _ _ _ = False
+
 sourceIn :: Monad m => [String] -> Value -> Evaluation m Syntax.Expression
 sourceIn occupied value = do
   tick
-  case value of
+  case sourceRequirementEnvelope value of
     RuleGuard count result -> do
       (input,output,captured) <- checkedRuleGuard count result
       reserved <- reservedNames <$> State.get
@@ -4015,16 +4142,24 @@ sourceIn occupied value = do
         else expression)
     ProducedEvidence facts result -> do
       body <- sourceIn occupied result
-      foldM (\target (PositiveEquation left right) -> do
+      foldM (\target fact -> do
+        let (left,right) = equationEndpoints fact
         a <- sourceIn occupied left
         b <- sourceIn occupied right
-        pure (Syntax.Apply (Syntax.Associate a target) b)) body (reverse facts)
+        pure (case fact of
+          PositiveEquation {} -> Syntax.Apply (Syntax.Associate a target) b
+          NegativeEquation {} -> Syntax.Apply (Syntax.Associate (Syntax.Choice []) target)
+            (Syntax.Not (Syntax.Apply (Syntax.Associate a (Syntax.Choice [])) b)))) body (reverse facts)
     OwnedGuard facts result -> do
       body <- sourceIn occupied result
-      foldM (\target (PositiveEquation left right) -> do
+      foldM (\target fact -> do
+        let (left,right) = equationEndpoints fact
         a <- sourceIn occupied left
         b <- sourceIn occupied right
-        pure (Syntax.Guard target (Syntax.Apply (Syntax.Associate a (Syntax.Choice [])) b))) body (reverse facts)
+        let comparison = Syntax.Apply (Syntax.Associate a (Syntax.Choice [])) b
+        pure (Syntax.Guard target (case fact of
+          PositiveEquation {} -> comparison
+          NegativeEquation {} -> Syntax.Not comparison))) body (reverse facts)
     ContextualValue contexts result -> do
       body <- sourceIn occupied result
       retainedContextSource occupied contexts body
@@ -4429,7 +4564,7 @@ drive machine request = do
 -- later contradiction from resurrecting an earlier substitution. These finite
 -- branch records remain internal to matching; callers receive ordinary scoped
 -- requirement worlds and the successful environments separately.
-data MatchAttempt = MatchAttempt Environment [Value] [PositiveEquation] Bool
+data MatchAttempt = MatchAttempt Environment [Value] [LeafRequirement] Bool
 
 -- | Each completed matching attempt owns its exact producer facts and its
 -- own output contribution before alternative combination. The action executes
@@ -4704,8 +4839,8 @@ preimagesBare relation result =
         else pure candidates
     contextIds :: Value -> [Int]
     contextIds value = case value of
-      ProducedEvidence facts target -> concatMap logicalIds (positiveValues facts) ++ contextIds target
-      OwnedGuard facts target -> concatMap logicalIds (positiveValues facts) ++ contextIds target
+      ProducedEvidence facts target -> concatMap logicalIds (requirementValues facts) ++ contextIds target
+      OwnedGuard facts target -> concatMap logicalIds (requirementValues facts) ++ contextIds target
       ContextualValue contexts target -> concatMap (concatMap logicalIds . workValues) contexts ++ contextIds target
       Solved bindings target -> concat [identifier:logicalIds bound | (identifier,bound) <- bindings]
         ++ contextIds target
@@ -5252,10 +5387,14 @@ literalValueAt rigid depth value = do
     _ -> pure Nothing
   where
     evidenceTree tag facts result = do
-      equations <- mapM (\(PositiveEquation left right) -> do
+      equations <- mapM (\fact -> do
+        let (left,right) = equationEndpoints fact
         a <- literalValueAt rigid depth left
         b <- literalValueAt rigid depth right
-        pure (literalNode "positive-equation" <$> sequence [a,b])) facts
+        let sign = case fact of
+              PositiveEquation {} -> "positive-equation"
+              NegativeEquation {} -> "negative-equation"
+        pure (literalNode sign <$> sequence [a,b])) facts
       body <- literalValueAt rigid depth result
       pure (literalNode tag <$> sequence [literalSet "equations" <$> sequence equations,body])
     binary tag left right = do
@@ -5582,8 +5721,8 @@ literalUnique values = case List.nub values of
 -- | Detect nested callable syntax without evaluating its captured body.
 -- Each step descends a strict child of the finite admitted value.
 containsRule :: Value -> Bool
-containsRule (ProducedEvidence facts result) = containsRule result || any containsRule (positiveValues facts)
-containsRule (OwnedGuard facts result) = containsRule result || any containsRule (positiveValues facts)
+containsRule (ProducedEvidence facts result) = containsRule result || any containsRule (requirementValues facts)
+containsRule (OwnedGuard facts result) = containsRule result || any containsRule (requirementValues facts)
 containsRule (RuleGuard _ result) = containsRule result
 containsRule Rule {} = True
 containsRule (Row key result) = containsRule key || containsRule result
@@ -5819,8 +5958,8 @@ resolve scope value = case envLookupGE (LogicalBinding minBound) scope of
 logicalIds :: Value -> [Int]
 logicalIds value = case value of
   RuleGuard _ result -> logicalIds result
-  ProducedEvidence facts result -> logicalIds result ++ concatMap logicalIds (positiveValues facts)
-  OwnedGuard facts result -> logicalIds result ++ concatMap logicalIds (positiveValues facts)
+  ProducedEvidence facts result -> logicalIds result ++ concatMap logicalIds (requirementValues facts)
+  OwnedGuard facts result -> logicalIds result ++ concatMap logicalIds (requirementValues facts)
   ContextualValue contexts result -> logicalIds result ++ concatMap (concatMap logicalIds . workValues) contexts
   Solved bindings result -> logicalIds result ++ concat [i:logicalIds v | (i,v) <- bindings]
   Logical identifier -> [identifier]
@@ -5893,8 +6032,8 @@ admitSaved current saved = admit current
 admit :: Monad m => Environment -> Value -> Evaluation m [Environment]
 admit scope value = case value of
   RuleGuard count result -> checkedRuleGuard count result >> validate scope
-  ProducedEvidence facts result -> admitPositive facts result
-  OwnedGuard facts result -> admitPositive facts result
+  ProducedEvidence facts result -> admitRequirements facts result
+  OwnedGuard facts result -> admitRequirements facts result
   ContextualValue contexts result -> do
     let retained = List.nub (applicationContexts scope ++ contexts)
         next = envPending ApplicationContexts (ConstructCloud retained) scope
@@ -5910,9 +6049,8 @@ admit scope value = case value of
   _ -> validate scope
 
   where
-    admitPositive facts result = do
-      scopes <- foldM (\branches (PositiveEquation left right) ->
-        concatMapM (\next -> unify next left right) branches) [scope] facts
+    admitRequirements facts result = do
+      scopes <- foldM (\branches fact -> concatMapM (`admitEquation` fact) branches) [scope] facts
       concatMapM (`admit` result) scopes
 
 contextRestrictions :: Environment -> [(Value,Value)]
@@ -5961,19 +6099,19 @@ envelopeBare value = case value of
   OwnedGuard facts result -> ownedGuard facts (envelopeBare result)
   _ -> value
 
-producedEvidence :: [PositiveEquation] -> Value -> Value
+producedEvidence :: [LeafRequirement] -> Value -> Value
 producedEvidence [] value = value
 producedEvidence facts (ProducedEvidence prior value) = ProducedEvidence (List.nub (facts ++ prior)) value
 producedEvidence facts value = ProducedEvidence (List.nub facts) value
 
-ownedGuard :: [PositiveEquation] -> Value -> Value
+ownedGuard :: [LeafRequirement] -> Value -> Value
 ownedGuard [] value = value
 ownedGuard facts (OwnedGuard prior value) = OwnedGuard (List.nub (facts ++ prior)) value
 ownedGuard facts value = OwnedGuard (List.nub facts) value
 
 -- Only the envelope of this contribution is evidence; child members/captures
 -- retain their own owners and cannot become evidence of their parent closure.
-producedFacts :: Value -> [PositiveEquation]
+producedFacts :: Value -> [LeafRequirement]
 producedFacts value = case value of
   ProducedEvidence facts result -> List.nub (facts ++ producedFacts result)
   ContextualValue _ result -> producedFacts result
@@ -5984,7 +6122,7 @@ producedFacts value = case value of
 -- | An explicit condition certifies its own outer producer and guard facts.
 -- This operation is confined to the guard consumer: ordinary argument flow
 -- never turns an operand's owned guard into a parent closure's requirement.
-conditionEvidence :: Value -> [PositiveEquation]
+conditionEvidence :: Value -> [LeafRequirement]
 conditionEvidence value = case value of
   ProducedEvidence facts result -> List.nub (facts ++ conditionEvidence result)
   OwnedGuard facts result -> List.nub (facts ++ conditionEvidence result)
@@ -5993,23 +6131,33 @@ conditionEvidence value = case value of
   Restricted _ result -> conditionEvidence result
   _ -> []
 
-positiveWorlds :: Monad m => [PositiveEquation] -> Evaluation m [Value]
-positiveWorlds equations = do
-  scopes <- foldM (\branches (PositiveEquation left right) ->
-    concatMapM (\scope -> unify scope left right) branches) [emptyEnvironment] equations
+requirementWorlds :: Monad m => [LeafRequirement] -> Evaluation m [Value]
+requirementWorlds equations = do
+  scopes <- foldM (\branches fact -> concatMapM (`admitEquation` fact) branches) [emptyEnvironment] equations
   pure [scopeResult scope (Cloud []) | scope <- scopes]
 
 -- Saved output work regains its exact producer through ordinary finite leaf
 -- matching after completion. Existing evaluated leaves/effects remain leaves.
-producedWork :: [PositiveEquation] -> Work -> Work
-producedWork equations target = foldr (\(PositiveEquation left right) body ->
-  Application (ConstructRow (Evaluated left) body) (Evaluated right)) target equations
+producedWork :: [LeafRequirement] -> Work -> Work
+producedWork equations target = foldr produce target equations
+  where
+    produce (PositiveEquation left right) body =
+      Application (ConstructRow (Evaluated left) body) (Evaluated right)
+    produce (NegativeEquation left right) body =
+      Application (ConstructRow (Evaluated (Cloud [])) body)
+        (Complement (Application (ConstructRow (Evaluated left) (Evaluated (Cloud []))) (Evaluated right)))
+
+-- Signed raw facts use the ordinary checked solver; no resolved ambient
+-- restriction is promoted into this channel.
+admitEquation :: Monad m => Environment -> LeafRequirement -> Evaluation m [Environment]
+admitEquation scope (PositiveEquation left right) = unify scope left right
+admitEquation scope (NegativeEquation left right) = admit scope (Restricted [(left,right)] (Cloud []))
 
 -- | An explicit guard owns both successful previews and its unfinished target.
 -- Its condition is stored as already evaluated exact evidence, so resumption
 -- never repeats the original condition's allocation or effects. A still-stopped
 -- target recreates this same one guard frame rather than nesting another one.
-retainOwned :: Monad m => [PositiveEquation] -> Inspection -> Evaluation m Inspection
+retainOwned :: Monad m => [LeafRequirement] -> Inspection -> Evaluation m Inspection
 retainOwned [] result = pure result
 retainOwned facts wrapped@(CallInspection _ _) = mapCallInspection (retainOwned facts) wrapped
 retainOwned facts result = pure (case result of
@@ -6020,7 +6168,7 @@ retainOwned facts result = pure (case result of
     retain (SavedLookup work scope) = SavedLookup
       (Guarded work (Evaluated (producedEvidence facts (Cloud [])))) scope
 
-retainProduced :: Monad m => [PositiveEquation] -> Inspection -> Evaluation m Inspection
+retainProduced :: Monad m => [LeafRequirement] -> Inspection -> Evaluation m Inspection
 retainProduced [] result = pure result
 retainProduced facts wrapped@(CallInspection _ _) = mapCallInspection (retainProduced facts) wrapped
 retainProduced facts result = pure (case result of
@@ -6180,9 +6328,12 @@ projectInScope external = projectIn emptyEnvironment
       ContextualValue _ result -> outerScope inherited result
       Restricted _ result -> outerScope inherited result
       _ -> inherited
-    projectFacts scope facts = List.nub
-      [PositiveEquation a b | PositiveEquation left right <- facts,
-        let a = resolve scope left, let b = resolve scope right, a /= b]
+    projectFacts scope facts = List.nub (concatMap projectFact facts)
+      where
+        projectFact fact = case mapLeafRequirement (resolve scope) fact of
+          PositiveEquation a b | a /= b -> [PositiveEquation a b]
+          NegativeEquation a b | a == b || not (null (logicalIds a ++ logicalIds b)) -> [NegativeEquation a b]
+          _ -> []
     projectMember _ x@(ProducedEvidence _ _) = x
     projectMember _ x@(OwnedGuard _ _) = x
     projectMember _ x@(ContextualValue _ _) = x
@@ -6202,8 +6353,8 @@ contextual _ = False
 contextsPure :: Value -> [Environment]
 contextsPure value = [collect value]
   where
-    collect (ProducedEvidence facts result) = collectPositive facts result
-    collect (OwnedGuard facts result) = collectPositive facts result
+    collect (ProducedEvidence facts result) = collectRequirements facts result
+    collect (OwnedGuard facts result) = collectRequirements facts result
     collect (ContextualValue contexts result) =
       let scope = collect result
       in envPending ApplicationContexts (ConstructCloud (List.nub (contexts ++ applicationContexts scope))) scope
@@ -6214,7 +6365,7 @@ contextsPure value = [collect value]
     -- This view extracts already represented outer scopes; intrinsic
     -- envelopes stay on their value contribution and are admitted by 'admit'.
     -- Never manufacture substitutions from their equations here.
-    collectPositive _ result = collect result
+    collectRequirements _ result = collect result
 
 -- | Complement a finite disjunction of successful joint contexts. A negative
 -- obligation is a disequality of whole tuples, not a list of coordinatewise

@@ -62,6 +62,20 @@ reconstruction. Concrete compatible refinements resume the call in either
 refinement order. Required acceptance tests run via `./scripts/dev next-callable-test`;
 see [the audit and implementation gap](agents/work/unknown-callable-narrowing.md).
 
+## Immediate guard-existence dependency repair
+
+The new paired association-input/output coverage includes `(w : ?x) => x`
+and `?x => (w : x)` across ten value structures, with reconstruction and call-local
+freshness. Those checks pass. Separate required regressions expose that
+`gate = free; guarded = 7 : gate;` incorrectly retains 7 after later required uses
+refute `gate`, including after joint reconstruction. Prioritize preserving this
+constraint-operand existence dependency within the current guard-ownership work,
+before broader inverse exclusions or scheduling. `7 : {gate}` must still survive:
+the cloud itself is a successful value even if its member disappears. Preserve
+independent bindings and branch-local ownership, without coercing variables to
+Booleans or making guards module-wide demands. See
+[the examples and support boundary](next-constraints.md#free-variables-used-as-constraints).
+
 ## Planned match/collect duality and input patterns
 
 Include as-patterns in this syntax iteration: an alias names the already matched

@@ -43,6 +43,74 @@ containing itself, including a relation that actually captures that variable.
 Unreferenced lexical bindings are not semantic captures. Formal parameters are
 local binders, not escaping caller variables.
 
+## Free variables used as constraints
+
+A constraint tests existence, not a Boolean encoding or a particular value kind.
+A free variable in that position retains its identity and any conditions on its
+existence. It must not be erased as an unconditional truth merely because it has
+not yet been refuted. Nor does uncertainty prove failure. This is the intended
+contract; the paired input/output acceptance matrix in `test/NextConstraints.hs`
+checks the implementation rather than assuming every such case already works.
+
+```exfol
+gate = free;
+guarded = 7 : gate;
+independent = 99;
+```
+
+`guarded` contributes 7 where `gate` has a surviving value. Refining the value of
+`gate` to 3 or to an empty cloud still permits 7: the constraint does not require
+`true`, a callable, or any particular payload. If other required uses refute
+`gate`, the dependent contribution disappears, while `independent` survives.
+The guard on `guarded` does not itself demand or assign `gate` module-wide.
+Inspection/replacement must preserve this shared dependency, not silently replace
+`guarded` by an unconditional 7. A successful constrained value is not stopped work
+merely because its condition contains a variable; actual unfinished reasoning
+must retain a reusable obligation separately.
+
+These forms differ:
+
+```exfol
+7 : {}         # successful empty cloud: permits 7
+7 : ...{}      # no alternatives: contributes nothing
+7 : gate       # retains gate's existence dependency
+7 : {gate}     # the cloud itself is a value, even if gate's member disappears
+7 : free       # fresh anonymous dependency, not a reference to gate
+```
+
+Independent `free` occurrences are independent variables. To share a condition,
+name it as above or use an association-local parameter. In particular,
+
+```exfol
+r = (7 : ?x) => x;
+s = ?x => (7 : x);
+```
+
+`r` matches input 7 and returns the same variable introduced by its input guard;
+that returned variable remains available for later refinement. Separate calls
+introduce separate identities. Within the successful branch of `w : ?x`, both
+`w` and `x` coexist, so `x : w` succeeds in that same context. This is a
+branch-local existence fact, not an equality or a module-wide requirement on
+independent uses of either value. Nothing selects a particular payload for `x`.
+`s` uses its supplied parameter as an existence condition on the returned 7. Supplying the empty cloud `{}` is a successful
+argument; supplying `...{}` supplies no argument under current strict application.
+Neither example coerces the variable to a Boolean.
+
+More generally, `(w : ?x) => x` must preserve the guard-local identity when `w`
+is a number, string, cloud, association, indexed relation, or closed module.
+The corresponding output-position form `?x => (w : x)` must preserve the same
+existence distinction. Input matching, later refinement/refutation, captures and
+source reconstruction all need coverage; passing only ground output examples
+is insufficient. Negation must preserve any unresolved existence obligation;
+an unconstrained variable is not permission to invent either a positive or a
+negative proof.
+
+Current acceptance exposes a specific gap: a named `gate = free` used in
+`7 : gate` currently loses its existence dependency when `gate` is later refuted,
+both directly and after joint reconstruction. Those are active failing tests,
+not the intended interpretation above. The paired input/output structure matrix
+passes; that does not establish general constraint-operand dependency support.
+
 ## Parameters introduced in input guards
 
 An input such as `(?x : condition(?y, x)) => result(y)` introduces `y` in the

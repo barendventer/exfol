@@ -22,6 +22,12 @@ successful original logical/inert leaf matches through `isolatedLeafMatchWorlds`
 For matching x with y under ambient x=3,y=3, the independent fact is x=y, not
 x=3,y=3. Existing negative and compound call worlds remain uncertified.
 
+The subsequent [negative selected-member repair](selected-negative-callee-guards.md)
+extends these exact requirements with signed raw-leaf disequalities from a
+certified unconditional comparison. It does not negate generic necessary facts
+or certify ambient resolved restrictions. Negative member activation and its
+reconstruction now pass; arbitrary inverse output exclusions remain gaps.
+
 Two private value envelopes distinguish roles:
 
 - `ProducedEvidence facts value` retains exact facts on the contribution that
@@ -188,8 +194,8 @@ completion. The reviewer inspected evidence but did not run independent builds.
   preservation against metadata-only false inequality are implemented separately.
 - Six inherited constraint gaps remain: two disjunctive declarations, negative
   selected-member activation, reconstructed-member activation, captured output
-  exclusions and CLI output exclusion. Negative evidence is not certified by the
-  new positive producer.
+  exclusions and CLI output exclusion. Broader negative evidence is not certified by the
+  positive producer; the bounded direct-comparison negative repair is linked above.
 - Mixed-condition coverage and independently required work inside condition-local
   let/share need their own exact evidence path. Returned-contribution evidence
   alone does not certify every finite condition computation.

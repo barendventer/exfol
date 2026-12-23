@@ -213,6 +213,13 @@ create independent variables. Association-local `?x` binders remain distinct.
 Static namespaces cannot retain open logical variables. Module sealing closes
 the context collecting their refinements.
 
+A variable may also appear as a constraint. Its existence condition remains
+contingent and shared; lack of a refutation does not make it an erasable tautology.
+A cloud containing a variable is different: the cloud itself remains a value even
+when a member disappears. See [free variables used as constraints](../next-constraints.md#free-variables-used-as-constraints)
+for input/output examples and the distinction between intended semantics and
+verified evaluator support.
+
 ## Core prelude and evaluation hooks
 
 The prelude uses [explicit ordinary imports](standard-library.md); no implicit

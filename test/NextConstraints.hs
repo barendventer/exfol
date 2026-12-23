@@ -139,6 +139,55 @@ main = hspec $ do
         `shouldBe` Probe.Success [Probe.Reusable "2"]
       Probe.probeSnapshot "narrowed" restore "({3 => 3})(restored)"
         `shouldBe` Probe.NoOutputs
+  describe "variables on both sides of guarded associations" $ do
+    mapM_ (\(label,value) -> describe label $ do
+      it "preserves a guard-local variable introduced in the input and returned in the output" $ do
+        let source = "eq=?v=>v=>{};r=((" ++ value ++ "):?x)=>x;independent=99;"
+            call = "r(" ++ value ++ ")"
+        expect source ("eq (" ++ call ++ ") 11") ["{}"]
+        expect source ("eq (" ++ call ++ ") 13") ["{}"]
+        let refined = source ++ "answer=" ++ call ++ ";selected=eq answer 11;"
+        expect refined "answer" ["11"]
+        expect (refined ++ "contradiction=eq answer 13;") "answer" []
+        expect (refined ++ "contradiction=eq answer 13;") "independent" ["99"]
+        let separate = source ++ "a=" ++ call ++ ";b=" ++ call ++ ";pinA=eq a 11;pinB=eq b 13;"
+        expect separate "a" ["11"]
+        expect separate "b" ["13"]
+        rendered <- oneSource (Probe.probeSnapshot "input-guard-variable" source "r")
+        expect ("eq=?v=>v=>{};saved=" ++ rendered ++ ";")
+          ("eq (saved(" ++ value ++ ")) 13") ["{}"]
+        stableSource source "r"
+      it "preserves an input variable used as the returned structure's guard" $ do
+        let source = "eq=?v=>v=>{};r=?x=>(" ++ value ++ "):x;"
+        expect source ("eq (r 11) (" ++ value ++ ")") ["{}"]
+        expect source ("eq (r {}) (" ++ value ++ ")") ["{}"]
+        expect source "r(...{})" []
+        rendered <- oneSource (Probe.probeSnapshot "output-guard-variable" source "r")
+        expect ("eq=?v=>v=>{};saved=" ++ rendered ++ ";")
+          ("eq (saved 13) (" ++ value ++ ")") ["{}"]
+        stableSource source "r")
+      [("number", "7"), ("string", "\"word\""), ("empty cloud", "{}"),
+       ("cloud", "{3;5}"), ("association", "(3=>5)"),
+       ("relation", "{3=>5;4=>6}"), ("partial tuple", "(3,5)"),
+       ("strict tuple", "[3,5]"),
+       ("nested relation", "{\"entry\"=>{3=>5}}"),
+       ("closed module", "module M{value=7;}")]
+  describe "free-variable constraint existence" $ do
+    let prefix = "eq=?v=>v=>{};gate=free;guarded=7:gate;wrapped=7:{gate};independent=99;"
+        contradiction = "first=eq gate 3;second=eq gate 5;"
+    it "accepts any surviving payload without treating the constraint as a Boolean" $ do
+      expect prefix "guarded:eq gate 3" ["7"]
+      expect prefix "guarded:eq gate {}" ["7"]
+    it "removes the guarded contribution after refutation but keeps a cloud-wrapped condition" $ do
+      expect (prefix ++ contradiction) "guarded" []
+      expect (prefix ++ contradiction) "wrapped" ["7"]
+      expect (prefix ++ contradiction) "independent" ["99"]
+    it "preserves the named condition's existence dependency through joint reconstruction" $ do
+      rendered <- oneSource (Probe.probeSnapshot "free-constraint-existence" prefix "(gate,guarded,wrapped)")
+      let restored = "pair=" ++ rendered ++ ";gate=pair(0);guarded=pair(1);wrapped=pair(2);eq=?v=>v=>{};"
+      expect restored "guarded:eq gate 3" ["7"]
+      expect (restored ++ contradiction) "guarded" []
+      expect (restored ++ contradiction) "wrapped" ["7"]
   describe "constraint-preserving reconstruction" $ do
     it "preserves shared identity and stabilizes a second round trip" $ do
       source <- fixture "shared"
@@ -596,6 +645,51 @@ main = hspec $ do
       expect "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};required=r 1;" "eq x 9" []
     it "retains an allowed output under a selected cloud member's callee guard" $
       expect "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};required=r 1;" "eq x 8" ["8"]
+    it "keeps a negative member guard dormant before a required call" $ do
+      let source = "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};"
+      expect source "eq x 9" ["9"]
+    it "does not activate a mismatching negative member guard" $ do
+      let source = "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};required=r 2;independent=99;"
+      expect source "eq x 9" ["9"]
+      expect source "required" []
+      expect source "independent" ["99"]
+    it "does not let a mismatching unguarded sibling neutralize a selected negative guard" $ do
+      let source = "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)));2=>8};required=r 1;"
+      expect source "eq x 9" []
+      expect source "eq x 8" ["8"]
+    it "keeps a negative guarded argument local when the callee ignores it" $ do
+      let source = "x=free;eq=?v=>v=>v;argument=99:not((9=>{})(x));required=(?ignored=>7) argument;"
+      expect source "eq x 9" ["9"]
+      expect source "required:eq x 9" []
+      expect source "required:eq x 8" ["7"]
+    it "keeps an ordinary negative output guard contribution-local" $ do
+      let source = "x=free;eq=?v=>v=>v;r={1=>(7:not((9=>{})(x)))};required=r 1;"
+      expect source "eq x 9" ["9"]
+      expect source "required:eq x 9" []
+      expect source "required:eq x 8" ["7"]
+    mapM_ (\(label,forward) -> it ("transports a selected negative guard through " ++ label) $ do
+      let source = "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};" ++
+            "g=" ++ forward ++ ";required=g 1;independent=99;"
+      expect source "eq x 9" []
+      expect source "eq x 8" ["8"]
+      expect source "independent" ["99"])
+      [("an alias", "r"), ("an identity call", "(?v=>v) r")]
+    mapM_ (\(label,condition) -> it ("preserves both variable identities in a selected negative " ++ label) $ do
+      let source = "x=free;y=free;eq=?v=>v=>v;r={((1=>7):not(" ++ condition ++ "))};required=r 1;"
+      expect source "eq x 3:eq y 3" []
+      expect source "eq x 3:eq y 5" ["3"]
+      expect source "eq y 3:eq x 5" ["3"])
+      [("equality guard", "eq x y"), ("leaf comparison guard", "(x=>{}) y")]
+    it "does not certify an unconditional comparison when its output is a free variable" $ do
+      let source = "x=free;z=free;eq=?v=>v=>v;r={((1=>7):not((9=>z) x))};required=r 1;"
+      expect source "eq x 9" ["9"]
+      expect source "required:eq x 8" ["7"]
+    it "keeps an ambiently simplified negative guard paired with its branch support" $ do
+      let source = "x=free;y=free;eq=?v=>v=>{};r={" ++
+            "let{pin=eq y 3;}in((1=>7):not(eq x y));(1=>8):eq y 5};required=r 1;"
+      expect source "required:eq y 5:eq x 3" ["8"]
+      expect source "required:eq y 3:eq x 3" []
+      expect source "required:eq y 3:eq x 4" ["7"]
     it "activates a dormant cloud member's guard after joint reconstruction" $ do
       saved <- oneSource (Probe.probeSnapshot "guarded-member-source"
         "x=free;eq=?v=>v=>v;r={((1=>7):not((9=>{})(x)))};" "(x,r)")
