@@ -4,7 +4,22 @@
 > specification, implementation and APIs, is experimental and subject to change.
 > No stable standard or compatibility guarantee is currently offered.
 
-## Relational application law
+## Selected redesign and current implementation
+
+Decision (2026-12-22): the upcoming redesign uses non-strict application and
+noncallable clouds, with declarative `any`/`all` forms for exposing and collecting
+alternatives. An unused absent argument will no longer by itself eliminate a
+call's result. Preserve the argument's shared computation and constraints when
+it is used; non-strictness does not prescribe a lazy evaluation schedule.
+Detailed grammar, demand/matching and reverse-solving rules remain to be designed.
+`match`, `collect`, `anything` and `infallible` remain reserved; the latter two
+have no selected semantics.
+
+The laws and examples below describe the **currently implemented strict
+prototype**, not the selected redesign. Update their acceptance expectations in
+the coordinated syntax/evaluator migration; do not silently reinterpret them now.
+
+## Current prototype relational application law
 
 Application consumes value alternatives supplied by its function and argument
 expressions. Schematically, under a shared context:
@@ -104,16 +119,12 @@ a general tractability problem, rather than assuming one in advance.
 
 ## Pipeline decision and alternatives
 
-Open decision (2026-12-18): the current implementation retains argument-existence
-strictness, but its long-term status is not settled. Decide when beginning workflow
-builder implementation, using examples of recovery, branching and symbolic program
-composition as well as pipelines. The leading alternatives are an infallible
-parameter expression and non-strict application by default. Two pipeline forms
-remain an alternative, not the selected direction: they may only work around a
-more general application problem. Workflow builders and symbolic programs are
-planned regardless of this choice, and may themselves benefit from either leading
-alternative. VOS remains the default convention pending evidence from those APIs.
-No new capture or pipeline syntax is implemented.
+Settled decision (2026-12-22): non-strict application by default is selected for
+the coordinated `any`/`all` redesign. The infallible parameter expression and two
+pipeline forms are retained alternatives, not competing active proposals.
+Workflow builders and symbolic programs remain planned independently. VOS remains
+the default library convention; no new pipeline or capture syntax is selected.
+The recovery example below still describes current strict prototype behavior.
 
 A recovery relation can be expressed with existing cloud values:
 
@@ -132,8 +143,8 @@ Retain these alternatives for reconsideration:
 | Alternative | Benefit | Trade-off / current disposition |
 | --- | --- | --- |
 | Two explicit pipeline forms | Ordinary flow and empty-result recovery without changing application | Retained alternative; may address only a symptom of general application strictness |
-| Infallible parameter/computation capture form | Callable interface can request the whole argument result space | Leading candidate; prefer an expression within ordinary associations, with application/matching and reverse-solving rules |
-| Non-strict application by default | Unused failing arguments do not eliminate results; supports ordinary curried recovery | Leading candidate; revises absence propagation, preserving shared choices and joint constraints |
+| Infallible parameter/computation capture form | Callable interface can request the whole argument result space | Retained alternative; prefer an expression within ordinary associations, with application/matching and reverse-solving rules |
+| Non-strict application by default | Unused failing arguments do not eliminate results; supports ordinary curried recovery | Selected for redesign; revises absence propagation, preserving shared choices and joint constraints |
 | Workflow builders or symbolic programs instead of pipelines | Explicit composition, demand and recovery policies | Planned independently; not a substitute for deciding application semantics |
 
 `collect` contains successful assignments as a cloud (or retains unresolved
@@ -166,16 +177,14 @@ matching/converse restrictions. Its cost is another callable category that match
 inspection and transformations must handle. Do not introduce it merely in anticipation
 of implementation difficulty.
 
-### Implementation policy while the decision is open
+### Implementation policy before migration
 
-Implement and test current strict semantics, not two parallel semantic engines.
+Implement and test the current strict semantics until the coordinated migration.
 Keep argument evaluation, matching, context ownership and reconstruction boundaries
-explicit where useful in their own right. Do not add speculative mode switches,
-dual test oracles or an abstraction framework solely to accommodate both choices.
-If non-strict application is chosen later, a substantial evaluator/solver refactor
-and revised semantic acceptance tests are acceptable. Existing strictness tests
-record current behavior, not a permanent compatibility commitment. Decide before
-implementing workflow builders; use their examples to judge the alternatives.
+explicit where useful in their own right. Do not add speculative mode switches or
+two parallel semantic engines. The selected non-strict redesign requires revised
+acceptance tests and may require a substantial evaluator/solver refactor. Existing
+strictness tests record current behavior, not a compatibility commitment.
 
 Strictness is a semantic choice, not an instruction to evaluate every argument
 first or enumerate every alternative. Demand-guided scheduling, existence proofs,

@@ -76,7 +76,7 @@ independent bindings and branch-local ownership, without coercing variables to
 Booleans or making guards module-wide demands. See
 [the examples and support boundary](next-constraints.md#free-variables-used-as-constraints).
 
-## Planned match/collect duality and input patterns
+## Planned any/all duality and non-strict application
 
 Include as-patterns in this syntax iteration: an alias names the already matched
 value and its existing context, introducing no fresh logical variable, equality
@@ -84,28 +84,32 @@ obligation or additional correlation. Alias elimination must preserve sharing,
 captures and nominal identity; it must not duplicate `free`/`new` introductions.
 Choose concrete syntax using whole-input aliases alongside inverse collection.
 
-Compare `match`/`collect` with the alternative names `any`/`all` using complete
-examples before selecting the keywords. `any` can express exposing individual
-candidates as alternative results, and `all` collecting those results, including
-an empty cloud. Do not assume `any` selects only one candidate or introduces an
-order. Compare binding-site relation construction, ordinary calls, constrained
-collection, empty cases and as-patterns in input position. The names below are
-working terminology, not a settled keyword choice.
+Decision (2026-12-22): use declarative `any`/`all` terminology, adopt non-strict
+application and remove implicit cloud callability in the upcoming redesign.
+`any` exposes individual cloud members as alternatives; `all` collects alternatives
+as a cloud, including the empty cloud. Neither implies enumeration order or selecting
+only one candidate. Clouds must be explicitly exposed before their callable members
+are applied. Keep `match` and `collect` reserved; also reserve `anything` and
+`infallible` without assigning either additional semantics.
 
-Requirement for the proposed unary `match`/`collect` design (not implemented
+These are selected design directions, not implemented parser/evaluator behavior.
+Design the coordinated grammar and non-strict matching/refinement contract before
+migration; preserve inspectable residuals, sharing and correlations throughout.
+
+Requirement for the selected unary `any`/`all` design (not implemented
 syntax): their input-position behavior must respect reversal of their
-expression-position meaning. `(match ?x) => g x` gathers the supplied alternatives
+expression-position meaning. `(any ?x) => g x` gathers the supplied alternatives
 into a cloud for `x`, including `{}` when there are no alternatives. This is an
 irrefutable input form and requires explicit integration with application
 strictness; it is not merely a spelling change for existing precipitation.
 
-`(collect ?x) => g x` expresses an exact cloud match: solve for alternatives whose
+`(all ?x) => g x` expresses an exact cloud match: solve for alternatives whose
 collection is exactly the supplied cloud under set semantics. Do not implement
 this as independent member selection or subset matching. Retain joint correlations
 and all restrictions on the alternatives; no ordering or multiplicity is implied.
 A known atom cannot match a collected cloud. Unknown inputs or inverse collection
 that cannot yet be solved must retain constrained symbolic work, not prove failure.
-A call to `collect` alone is not grounds for suspension: an undetermined cloud may
+A call to `all` alone is not grounds for suspension: an undetermined cloud may
 be represented by a cloud-valued logical variable with exact collection constraints.
 Keep a successful constrained solution space distinct from unfinished evaluation;
 suspend only actual remaining computation or solving obligations, preserving those
@@ -115,8 +119,8 @@ introduced-variable scope before implementation.
 
 Acceptance must cover empty, singleton and multiple-member clouds; reject known
 atoms; preserve exact coverage and correlations under later refinement; and
-reconstruct unresolved inverse collection as usable source. The `match` keyword,
-unary collection syntax and removal of implicit cloud callability remain a
+reconstruct unresolved inverse collection as usable source. The `any`/`all` syntax,
+non-strict application and removal of implicit cloud callability remain a
 coordinated syntax/semantics change, not a claim about the current parser.
 
 ## Immediate reconstruction requirement: correlated individual bindings
@@ -1740,11 +1744,10 @@ strategy. They do not add implicit execution or expose private evaluator state.
 
 ## Application semantics checkpoint before workflow builders
 
-Before beginning workflow builder implementation, decide between the leading
-infallible parameter expression and non-strict default application proposals.
-Evaluate recovery, correlated alternatives, symbolic programs, reverse solving,
-and time/space to reusable extensions, not pipelines alone. Workflow builders
-remain planned whichever semantics is chosen. Two pipeline forms are an alternative,
-not the selected solution. Preserve current strict behavior until this decision;
-do not maintain two speculative evaluation engines. A later substantial refactor
-is acceptable. See [design and implementation policy](spec/application-and-construction.md#pipeline-decision-and-alternatives).
+The user selected non-strict default application on 2026-12-22, alongside the
+`any`/`all` redesign and removal of callable clouds. The decision is settled;
+its implementation and detailed matching/reversal rules remain pending. Exercise
+recovery, correlated alternatives, symbolic programs and time/space to reusable
+extensions when implementing it. Keep the current strict prototype behavior until
+the coordinated migration; do not maintain two speculative engines. Workflow
+builders remain planned. See [the decision and retained alternatives](spec/application-and-construction.md#pipeline-decision-and-alternatives).

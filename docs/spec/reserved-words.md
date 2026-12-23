@@ -44,6 +44,18 @@ module's owned nominal identities.
 | Word | Intended area | Current status |
 | --- | --- | --- |
 | `this` | Possible explicit self reference | No evaluation meaning; open recursion remains deferred |
+| `any` | Expose individual alternatives from a cloud | Selected for the upcoming redesign; replaces the proposed `match` spelling |
+| `all` | Collect alternatives as a cloud | Selected for the upcoming redesign; replaces the proposed unary `collect` spelling |
+| `match` | Held spelling | Reserved; no new meaning selected |
+| `anything` | Held spelling | Reserved; no meaning selected |
+| `infallible` | Held spelling | Reserved; no meaning selected |
+
+`collect` remains reserved, with its current comprehension syntax listed above;
+its treatment in the redesigned grammar is not specified by this naming decision.
+These reservations describe the target specification. The current prototype's
+parser and examples retain their existing keyword set until the coordinated
+syntax migration; in particular existing ordinary bindings named `all` have not
+yet been migrated.
 
 Reserving a spelling does not add its proposed feature or imply that it must be
 implemented. In particular, ordinary local module references do not use `this`.

@@ -22,6 +22,12 @@ point without deciding whether a later revision admits Unicode identifiers.
 Keywords are recognized only as complete identifiers: `notable` is an identifier.
 Adjacent tokens use maximal matching: `...` and `=>` are single tokens.
 
+The upcoming redesign selects `any`/`all`, non-strict application and noncallable
+clouds. Its coordinated grammar migration is pending; the productions below
+continue to describe the current syntax. `any`, `all`, `match`, `anything` and
+`infallible` are held by the target reserved-word list without parser forms here;
+`collect` remains reserved with its current comprehension form.
+
 The authoritative [reserved-word list](reserved-words.md) distinguishes active
 keywords from words held for future syntax. The active keywords are `namespace`,
 `module`, `import`, `fresh`, `new`, `free`, `not`, `let`, `in`, `collect` and `from`; `this` is reserved without

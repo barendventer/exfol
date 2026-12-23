@@ -14,8 +14,14 @@ an initial specification draft, not a replacement for the prototype contract.
 Accepted directions are inspectable choices, indexed tuple/array relations,
 higher-order associations, explicit completeness constraints and a shared prelude.
 Braces construct inspectable choice values, generalizing relation notation.
-Prefix `...` selects alternatives from a choice. The complete grammar and
-product encoding remain open. These forms are not implemented in the prototype.
+The upcoming redesign selects declarative `any`/`all` forms, non-strict
+application and noncallable clouds (decision 2026-12-22). Callable members of a
+cloud require explicit exposure before application. `match`, `collect`,
+`anything` and `infallible` remain reserved; the last two have no selected meaning.
+See [the application transition](application-and-construction.md#selected-redesign-and-current-implementation)
+and [reserved words](reserved-words.md). Detailed grammar and matching rules for
+this coordinated redesign remain pending. Examples below retain the current
+prototype's `...` and comprehension syntax until migration.
 
 ## Literal atoms and explicit interfaces
 
