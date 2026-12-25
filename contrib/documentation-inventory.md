@@ -121,6 +121,61 @@ Initial link-discovered inventory, 2026-12-25. This is an audit working record, 
 - [agents/work/editor-code-actions](../docs/agents/work/editor-code-actions.md)
 - [agents/work/self-parser-budget](../docs/agents/work/self-parser-budget.md)
 
+## Inventory reconciliation: local tracked-file listing (2026-12-25)
+
+Maintainer supplied output of `git ls-files '*.md'`. All previously link-discovered documentation paths are represented in that listing, except the newly remote-committed research handoff; the inventory itself is also absent locally. Exact local commit was not supplied. The following additions reconcile the inventory with the supplied listing and include this inventory itself. Content of newly listed files has not yet been audited.
+
+### Agent instruction files
+
+- [AGENTS.md](../AGENTS.md)
+- [app/AGENTS.md](../app/AGENTS.md)
+- [examples/AGENTS.md](../examples/AGENTS.md)
+- [library/AGENTS.md](../library/AGENTS.md)
+- [src/AGENTS.md](../src/AGENTS.md)
+- [test/AGENTS.md](../test/AGENTS.md)
+
+### Contributor research and responses
+
+- [contrib/beta-reduction-acceptance-criteria.md](beta-reduction-acceptance-criteria.md)
+- [contrib/editor-concurrency-and-transactional-storage.md](editor-concurrency-and-transactional-storage.md)
+- [contrib/needed-narrowing-refactoring-plan.md](needed-narrowing-refactoring-plan.md)
+- [contrib/responses/needed-narrowing-refactoring-plan-review.md](responses/needed-narrowing-refactoring-plan-review.md)
+- [contrib/search-pruning-proposal.md](search-pruning-proposal.md)
+- [contrib/documentation-inventory.md](documentation-inventory.md)
+
+### Additional implementation and UI records
+
+- [docs/farmer-puzzle-review.md](../docs/farmer-puzzle-review.md)
+- [docs/next-feedback.md](../docs/next-feedback.md)
+- [docs/ui-design-guidelines.md](../docs/ui-design-guidelines.md)
+- [examples/next/ported/README.md](../examples/next/ported/README.md)
+
+### Additional proposals
+
+- [docs/proposals/README.md](../docs/proposals/README.md)
+- [docs/proposals/arithmetic-lowering-feasibility.md](../docs/proposals/arithmetic-lowering-feasibility.md)
+- [docs/proposals/fold-scheduling.md](../docs/proposals/fold-scheduling.md)
+- [docs/proposals/next-system-readiness.md](../docs/proposals/next-system-readiness.md)
+- [docs/proposals/sparse-binary-numbers.md](../docs/proposals/sparse-binary-numbers.md)
+
+### Additional agent work records
+
+- [docs/agents/work/README.md](../docs/agents/work/README.md)
+- [docs/agents/work/construction-beta.md](../docs/agents/work/construction-beta.md)
+- [docs/agents/work/contributor-efficiency.md](../docs/agents/work/contributor-efficiency.md)
+- [docs/agents/work/dependency-scoped-refinement.md](../docs/agents/work/dependency-scoped-refinement.md)
+- [docs/agents/work/desktop-prototype.md](../docs/agents/work/desktop-prototype.md)
+- [docs/agents/work/farmer-puzzle-acceptance.md](../docs/agents/work/farmer-puzzle-acceptance.md)
+- [docs/agents/work/guard-existence-dependencies.md](../docs/agents/work/guard-existence-dependencies.md)
+- [docs/agents/work/guard-existence.md](../docs/agents/work/guard-existence.md)
+- [docs/agents/work/guard-ownership-audit.md](../docs/agents/work/guard-ownership-audit.md)
+- [docs/agents/work/guarded-cloud-inclusion.md](../docs/agents/work/guarded-cloud-inclusion.md)
+- [docs/agents/work/hidden-shared-capture-reconstruction.md](../docs/agents/work/hidden-shared-capture-reconstruction.md)
+- [docs/agents/work/individual-binding-reconstruction.md](../docs/agents/work/individual-binding-reconstruction.md)
+- [docs/agents/work/inline-converse-exclusions.md](../docs/agents/work/inline-converse-exclusions.md)
+- [docs/agents/work/selected-negative-callee-guards.md](../docs/agents/work/selected-negative-callee-guards.md)
+- [docs/agents/work/stopped-complement-support.md](../docs/agents/work/stopped-complement-support.md)
+
 ## Audit progress
 
 Content retrieved in initial inventory: root README, spec/README, principles, requirements, roadmap, implementation-approach, next-iteration, next-transition, agent-workflow, agent-tooling, next-desugaring, exfol-parser, evaluation, module-boundaries, development, syntax-and-examples. Retrieval is not a completed semantic audit.
@@ -131,4 +186,4 @@ Initial audit targets:
 - Implementation status: README, requirements, roadmap and Next transition; verify generative import and quotation claims against implementation evidence.
 - Authority and scope: distinguish family-wide contracts, profile choices, Original behavior, Next behavior, proposals and historical work records.
 
-Next steps: obtain exhaustive tracked-file listing at a pinned commit (from Work if necessary); reconcile missing/unlinked documents and broken links; record per-document scope, authority, status and conflicts; develop a reader-facing index separately from the audit record if useful. Preserve unresolved semantic questions for human review. Do not treat a filename or link as evidence of current implementation support.
+Next steps: confirm the reconciled listing against a pinned commit when CI path artifacts become available; check broken links; record per-document scope, authority, status and conflicts; develop a reader-facing index separately from the audit record if useful. Preserve unresolved semantic questions for human review. Do not treat a filename or link as evidence of current implementation support.
