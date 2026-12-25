@@ -1,0 +1,70 @@
+# Research example: symmetric contiguous sublist containment.
+# Associations are cons cells; {} is nil.
+# A successful predicate returns {}; failure produces no outputs.
+eq = ?x => x => {};
+
+listMachine = {
+  "prefix" => {
+    ({}, ?ys) => Rec.return({});
+    ((?x => ?xs), (?y => ?ys)) =>
+      Rec.call("prefix")(xs, ys) : eq x y;
+  };
+  "contains" => {
+    (?xs, ?ys) => Rec.call("prefix")(xs, ys);
+    (?xs, (?y => ?ys)) => Rec.call("contains")(xs, ys);
+  };
+  "sublist" => (?xs, ?ys) => Rec.or({
+    Rec.call("contains")(xs, ys);
+    Rec.call("contains")(ys, xs);
+  });
+};
+
+sublist = ?xs => ?ys =>
+  Rec.run listMachine "sublist" (xs, ys);
+
+abc = ("a" => ("b" => ("c" => {})));
+ab = ("a" => ("b" => {}));
+bc = ("b" => ("c" => {}));
+ac = ("a" => ("c" => {}));
+
+# Research baseline, 2026-12-25.
+# Prior Instant session reported the following results using an uploaded
+# browser WASM evaluator, default allowance, Node WASI. Exact binary commit,
+# raw logs and checksum were not retained; independently reproduce before
+# treating this as verified conformance evidence.
+#
+# Concrete queries: reported success with {}:
+# sublist ab abc
+# sublist abc bc
+# sublist abc abc
+# sublist {} abc
+#
+# Reported no outputs:
+# sublist ac abc
+# sublist ab bc
+#
+# Nonrecursive control: reported {"a"}:
+# collect x from { ?x : eq (x => {}) ("a" => {}); }
+#
+# Minimal recursive reproducer: desired {"a"}; reported stopped:
+# collect x from { ?x : Rec.run listMachine "prefix" (x => {}, abc); }
+#
+# Aspirational query: desired {"a"; "b"; "c"}; reported stopped:
+# collect x from { ?x : sublist (x => {}) abc; }
+#
+# Aspirational query: desired {("a" => "b"); ("b" => "c")};
+# reported stopped:
+# collect (x => y) from { ?x; ?y; sublist (x => (y => {})) abc; }
+#
+# Reported diagnostic for symbolic cases: unsupported_matching,
+# "expression requires further relational reasoning"; reconstructible
+# residual, not definitive failure or resource exhaustion.
+#
+# Research question: can constraints on free variables propagate through
+# recursive requests and back to the caller? Root cause is not established.
+# Preserve the natural formulation and expected outcomes. Do not weaken
+# queries or treat stopped outcomes as passing synthesis tests.
+# On subsequent runs record evaluator commit/checksum, exact queries,
+# allowance, outputs, diagnostics, and test status. Keep historical baseline.
+# This is a contrib experiment, not an integrated acceptance suite or a
+# request to prioritize recursion solver changes over other work.
