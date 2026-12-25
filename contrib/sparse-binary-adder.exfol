@@ -1,0 +1,44 @@
+# Sparse four-bit words: finite types and extension discovery.
+# Experimental representation, not Exfol numeric semantics.
+p0 = {};
+p1 = {p0 => p0};
+p2 = {p1 => p1};
+p3 = {p0 => p0; p1 => p1};
+eq = ?x => x => {};
+bit = ?n => ?p => { (1 : n p); (0 : not (n p)); };
+full = {
+ (0,0,0) => [0,0]; (0,0,1) => [1,0];
+ (0,1,0) => [1,0]; (0,1,1) => [0,1];
+ (1,0,0) => [1,0]; (1,0,1) => [0,1];
+ (1,1,0) => [0,1]; (1,1,1) => [1,1];
+};
+stage = ?a => ?b => ?p => ?c => full (...(bit a p), ...(bit b p), c);
+add = ?a => ?b => ?c => let {
+ s0 = stage a b p0 c;
+ s1 = stage a b p1 (s0 1);
+ s2 = stage a b p2 (s1 1);
+ s3 = stage a b p3 (s2 1);
+} in [{ (p0 => p0 : eq (s0 0) 1); (p1 => p1 : eq (s1 0) 1); (p2 => p2 : eq (s2 0) 1); (p3 => p3 : eq (s3 0) 1); }, s3 1];
+words = { {}; {p0 => p0} };
+extend = ?p => ?ws => { ...ws; ...(collect { ...w; (p => p) } from { ?w : eq w ...ws; }) };
+word4 = collect (w => w) from { ?w : eq w ...(extend p3 (extend p2 (extend p1 words))); };
+checkedAdd = ?a => ?b => ?c => add (word4 a) (word4 b) c;
+
+# Verified baseline 2026-12-25, Node 22.16.0 WASI next-probe, default allowance.
+# WASM SHA256 4579b0e007ec8e8c4d04e0697b687278832e49083a92687d54f3ba6323d22364
+# Source commit of binary unknown.
+# collect x from { ?x : word4 x; }
+# success: cloud of all sixteen sparse words.
+# add p1 p1 0
+# success: [p2, 0], reconstructed as indexed relation.
+# collect x from { ?x : word4 x; eq (add x p1 0) [p2, 0]; }
+# Expected: {p1}. Observed: stopped, values [], unsupported_matching:
+# expression requires further relational reasoning.
+# Residual reconstruction available; diagnostics truncated; failure_kind null;
+# checkpoint null. Not a proof of absence or reported resource exhaustion.
+# Research question: can a finite restricted identity type supply extensions
+# to dependent computations without explicit enumeration by the programmer?
+# Preserve this query as a capability target. Exhaustive 512-case forward
+# validation and other membership probes remain to be independently verified.
+# add observes definedness, not identity of returned values; checkedAdd
+# restricts inputs to valid words. Carry-in is constrained by full's table.
