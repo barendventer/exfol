@@ -1,69 +1,32 @@
 # Inferring relations from constraints
 
-The original prototype solver supports filling shared logical holes inside a constructed
-relation. This is template-based inference, not unrestricted function synthesis.
-[The encoding example](../examples/relation-synthesis.exfol) demonstrates the
-supported capability without enumerating complete candidate relations.
+Next supports finite relation-template inference with shared logical holes.
+This is not unrestricted program synthesis.
 
-The relation-key example does something narrower: looking up a free key in a
-registry unifies that key with an already supplied relation value. It selects
-existing data rather than inventing an implementation from observed behavior.
+## Encoding experiment
 
-## Original prototype encoding example
+[Next example](../examples/next/relation-synthesis.exfol) supplies four input
+associations with free outputs, constrains encoding to commute with the cyclic
+successor relation, and supplies one observed pair A=>C. The result explicitly
+depends on all four commutation constraints and the clue. Without the clue,
+the four cyclic rotations are admissible; no complete candidate relations are
+enumerated by the programmer.
 
-The programmer supplies four input associations and leaves all four outputs free:
+Observed on 2026-12-26 using the uploaded WASI binary, SHA256
+`4579b0e007ec8e8c4d04e0697b687278832e49083a92687d54f3ba6323d22364`,
+Node 22.16.0, default next-probe allowance (source commit unknown):
+- Direct port querying encode alone: constrained, A=>C, remaining outputs free
+  under retained constraints; stepA separately establishes A=>C and B=>D.
+- Explicit joint result: success, A=>C, B=>D, C=>A, D=>B with joint constraints.
+- Matching result against the expected complete table succeeds; result "B"
+  returns D with constraints.
+- Removing the clue declaration and guard returns exactly four rotations.
+- A separate collect query over the direct port stopped with unsupported_matching.
 
-```text
-a = free
-b = free
-c = free
-d = free
-encode = {"A" => a; "B" => b; "C" => c; "D" => d}
-```
-
-A known `next` relation defines the cycle A, B, C, D, A. Four required uses of
-structural equality impose `encode(next(letter)) = next(encode(letter))`, once
-for each letter. Using `next` constrains the output holes to its finite domain;
-no separate declaration of their allowed values is needed. These constraints
-leave four rotations. One observation, `encode("A") = "C"`, selects this relation:
-
-```text
-{"A" => "C"; "B" => "D"; "C" => "A"; "D" => "B"}
-```
-
-Only that one observed pair is supplied. The remaining outputs follow from the
-successor constraints. The programmer does not list the four candidate functions.
-The constraints retain their joint alternatives until the clue refines them;
-the evaluator does not choose an arbitrary satisfying witness. Contradictory
-clues make a required definition fail. Bare assertions verify the inferred result
-and do not add solving constraints. The constructed result can be inspected,
-called, reversed and reconstructed as ordinary relation data.
-
-This is a complete behavioral check over the supplied finite input domain. It
-makes no claim about an infinite domain or inputs outside the four associations.
-Finite tables and rule matching supply finite alternative products; existing
-occurs checks and structural constraint simplification terminate. There is no
-new solver algorithm, recursive search or external prover in this demo.
-
-## Original prototype limits
-
-- Relation shape is supplied: the solver fills known association slots. It does
-  not decide how many associations to introduce or infer a recursive algorithm.
-- A completely unknown target, `f = free`, does not yet gain a required association
-  merely from `f(input)`. That call remains stopped work with reusable source.
-- Relations containing unresolved captures remain opaque atoms to the first-order
-  equality solver in some contexts. This example refines their shared output
-  variables through ordinary lookups instead of decomposing arbitrary relation values.
-- Arbitrary higher-order rule-body calls and parameterized composition builders
-  remain separate acceptance requirements. This demo uses supported module-level calls.
-- In a multivalued relation, observing an output only requires membership; it does
-  not by itself establish that it is the only output or that the domain is exact.
-  General synthesis would need to preserve those distinctions, including negative
-  requirements and any explicitly requested function policy.
-
-The tests cover all four unconstrained rotations, the uniquely inferred relation,
-contradictory clues, and reusable-source round trips. The playground example uses
-the shared Haskell evaluator and the same source file.
+These are observed probes, not integrated annotation checks or proof of current
+master conformance. The explicit dependency version is the preferred port.
+General unknown-relation synthesis and arbitrary higher-order inference remain
+research questions; do not infer their absence from this finite experiment.
 
 ## Accepted direction: constrained symbolic remainders
 
