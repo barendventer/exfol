@@ -29,7 +29,7 @@ established identities needed to preserve its meaning. A receiving component mus
 not require access to private engine state or a host-language continuation.
 Ordinary constrained values remain distinct from suspended computation.
 
-Quotations and explicitly constructed expression data are first-class values: programs may match and transform their structure. Residuals are evaluator-level descriptions of unfinished work, not first-class Exfol values. Components and external tools may inspect, transfer, refine and resume residuals while preserving their meaning; ordinary Exfol programs must not match, compare, quote as data, or branch on residual structure or the fact of suspension. Dependent computations retain their unresolved obligations; independent work may proceed. Compatible improvements in evaluator capability may resolve more work but must not change previously justified semantic results. Constrained free variables are ordinary underspecified values, not residuals. Reconstructible source for a residual denotes the pending computation, not a quotation of it.
+Quotations are first-class expression data whose structure programs may match and transform. A residual is an evaluator-level representation of a pending computation, not an additional Exfol value kind. Its possible results are ordinary Exfol values (or no results). Programs may match, compare and constrain those possible results; they must not observe the residual representation, stopping reason or fact of suspension. Matching must retain and propagate semantic obligations rather than reject a suspended operand merely because it is suspended. Components and external tools may inspect, transfer, refine and resume residuals. Compatible evaluator improvements must preserve justified conclusions. Constrained free variables are ordinary underspecified values; reconstructing residual source reconstructs the computation, not a quotation.
 
 Opaque in-process checkpoints may be used internally for efficient resumption,
 but do not satisfy this boundary contract by themselves. A hard process kill may
@@ -146,6 +146,32 @@ and terminating transformations; freshness alone does not provide that proof.
 See [the synthesis decision and reasoning](../relation-synthesis.md#accepted-direction-constrained-symbolic-remainders).
 
 ### Refinement of suspended obligations
+
+Matching a pending application against a pattern constrains its possible results,
+not its residual encoding. For example, if `f a` is pending, a match against `3`
+may introduce a scoped logical result variable `x` with the joint obligations
+`x in Results(f a)` and `x = 3` (metanotation, not new source syntax).
+Preserve result existence, alternatives, correlations and all input dependencies.
+A fresh unconstrained variable is not a sound replacement for a pending lookup.
+The match may establish success, refute the branch, refine the pending work or
+remain suspended. Refutation need not execute the pending application. Do not
+categorically reject matching on suspended operands or require full resumption
+before propagating a justified constraint.
+
+Evaluation need not reach a computational normal form. A serializable ordinary
+value with logical variables and joint constraints may be returned where its
+existence and represented possibilities are justified; otherwise retain the
+pending obligation as residual work, including any conditional existence.
+Serialization preserves meaning, not necessarily reduction progress. This does
+not require admitting arbitrary active redexes as first-class value structures.
+The precise constraint encoding and extent of partial reduction remain research
+and implementation questions.
+
+Conformance cases must cover a pending match that remains unresolved, one refuted
+by a later constraint without resumption, one enabled by refinement, and one
+refined through a freshened imported joint context without mutating the exporter.
+Independent alternatives must survive branch refutation. Compare justified
+semantic outcomes across compatible evaluator capabilities, not residual shapes.
 
 Pending work remains part of its enclosing refinement context, including within a
 single module. Shared variables, joint constraints and justified information from
