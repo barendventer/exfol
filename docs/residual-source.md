@@ -1,5 +1,7 @@
 # Reusable expressions for stopped work
 
+Quotations and explicitly constructed expression data are first-class values: programs may match and transform their structure. Residuals are evaluator-level descriptions of unfinished work, not first-class Exfol values. Components and external tools may inspect, transfer, refine and resume residuals while preserving their meaning; ordinary Exfol programs must not match, compare, quote as data, or branch on residual structure or the fact of suspension. Dependent computations retain their unresolved obligations; independent work may proceed. Compatible improvements in evaluator capability may resolve more work but must not change previously justified semantic results. Constrained free variables are ordinary underspecified values, not residuals. Reconstructible source for a residual denotes the pending computation, not a quotation of it.
+
 The APIs and syntax below describe the original prototype. The next evaluator
 currently supports [result-position stopped lookups](next-stopped-lookups.md);
 general continuations remain a parity goal.
