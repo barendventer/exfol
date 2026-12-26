@@ -11,6 +11,39 @@ unknown work rather than claiming that it failed. The family has a
 [shared specification](docs/spec/README.md); no final public language name has
 been chosen.
 
+## Why Exfol?
+
+Conventional programming separates computing values, describing their possible
+forms, and reasoning about programs. Exfol investigates whether these activities
+can share a relational foundation, reducing the need to express the same
+knowledge in several specialized forms.
+
+The vision is to express knowledge about computation once and exploit it in
+many ways: forward and backward computation, constraint refinement, type
+inference, analysis, transformation and program synthesis. Relations remain
+inspectable values, and underspecified values can be meaningful results in
+their own right. Mandatory evaluation terminates; unfinished computations
+remain available for further evaluation rather than being mistaken for failure.
+Extensible reasoning components could progressively increase what can be
+derived from existing definitions without restricting what the language can
+express to what a particular implementation can decide.
+
+Exfol need not replace existing programming languages to be useful. Relational
+descriptions could serve as a common foundation from which implementations in
+other languages are derived, from JavaScript snippets and SQL expressions to
+native code or hardware circuits. Compilation, transpilation, specialization
+and synthesis could become related forms of evaluation, producing artifacts
+suited to particular environments and constraints. The ambition is to express
+what is known about a computation independently of where, when or how it will
+ultimately be performed.
+
+Exfol is a research project first and a prospective programming language
+second. Whether necessarily terminating evaluation with intrinsic partial and
+abstract computation can realize this vision usefully is an open question.
+These are research ambitions, not established capabilities or commitments to
+specific backends. Discovering their practical and theoretical limits,
+including negative results, is itself a worthwhile outcome.
+
 ## Current development: the next iteration
 
 The next iteration has a separate frontend and a small executable bootstrap core.
