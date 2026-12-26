@@ -23,7 +23,7 @@ many ways: forward and backward computation, constraint refinement, type
 inference, analysis, transformation and program synthesis. Relations remain
 inspectable values, and underspecified values can be meaningful results in
 their own right. Mandatory evaluation terminates; unfinished computations
-remain available for further evaluation rather than being mistaken for failure.
+remain available to evaluator components for further evaluation rather than being mistaken for failure. Residuals are not first-class values; explicitly quoted expression data can be matched and transformed without exposing evaluator limitations to programs.
 Extensible reasoning components could progressively increase what can be
 derived from existing definitions without restricting what the language can
 express to what a particular implementation can decide.
