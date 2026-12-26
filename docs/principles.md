@@ -138,7 +138,7 @@ remain clearly distinguished from implemented ones.
   but cannot undo constraints, identities or correlations established by the
   caller. Nested delegation obeys the same boundary.
 - **Reify boundaries instead of breaking relational reasoning.** Work the core
-  cannot soundly complete remains a scoped, constrained symbolic expression for
+  cannot soundly complete remains a scoped, constrained residual for
   later refinement or another evaluator. Do not introduce execution mechanisms
   that invalidate relational use, or categorically forbid backward solving
   because a computation may lose information. A many-to-one operation has a
@@ -187,6 +187,8 @@ remain clearly distinguished from implemented ones.
 - **Discover language limitations honestly.** Implement application logic in
   Exfol, not an application-specific host substitute. Required unsupported cases
   remain acceptance gaps. See [agent responsibilities](agent-workflow.md).
+
+**Quotation is not suspension.** Quotations and explicitly constructed expression data are first-class values: programs may match and transform their structure. Residuals are evaluator-level descriptions of unfinished work, not first-class Exfol values. Components and external tools may inspect, transfer, refine and resume residuals while preserving their meaning; ordinary Exfol programs must not match, compare, quote as data, or branch on residual structure or the fact of suspension. Dependent computations retain their unresolved obligations; independent work may proceed. Compatible improvements in evaluator capability may resolve more work but must not change previously justified semantic results. Constrained free variables are ordinary underspecified values, not residuals. Reconstructible source for a residual denotes the pending computation, not a quotation of it.
 
 For a change that relies on a new assumption or narrows a representation, record
 the invariant, why it holds, how it is enforced, and what happens when it does not
