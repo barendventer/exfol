@@ -378,7 +378,7 @@ reasoning. These are design requirements, not claims of complete solver support.
 - Identity is expressible as one symbolic association with a local bound
   parameter. Bound-name changes preserve definition equality.
 - Ordinary lookup and symbolic expression construction are syntactically distinct.
-- Symbolic expressions are values that can be constructed, matched, consumed, and
+- Explicitly quoted or constructed expression data are values that can be constructed, matched, consumed, and
   transformed. Producing one is successful one-step evaluation regardless of
   whether a later evaluator terminates.
 - Defer colon-prefixed literal symbols. Use strings for textual labels and
@@ -463,8 +463,9 @@ now returns a constrained result rather than assigning the original unknown.
 
 ## Critical assessment: are symbolic expressions enough?
 
-Symbolic expressions are a suitable extension boundary for representing requests,
-residual computations, and alternative interpretations. They do not by themselves
+Quotations and explicitly constructed expression data are first-class values: programs may match and transform their structure. Residuals are evaluator-level descriptions of unfinished work, not first-class Exfol values. Components and external tools may inspect, transfer, refine and resume residuals while preserving their meaning; ordinary Exfol programs must not match, compare, quote as data, or branch on residual structure or the fact of suspension. Dependent computations retain their unresolved obligations; independent work may proceed. Compatible improvements in evaluator capability may resolve more work but must not change previously justified semantic results. Constrained free variables are ordinary underspecified values, not residuals. Reconstructible source for a residual denotes the pending computation, not a quotation of it.
+
+Explicit expression data are a suitable extension boundary for representing requests and alternative interpretations. Residual computations instead cross evaluator/component boundaries under the [solver and evaluator contract](spec/solver-and-evaluator-contract.md). They do not by themselves
 provide the behavior requested by those expressions. The claim is accepted as an
 architectural hypothesis, not a guarantee that every extension needs only syntax.
 
@@ -479,8 +480,7 @@ In particular, later work must supply:
   core. Overlaying symbolic rules may require exclusions; composition may require
   constraints that simple term unification cannot express.
 - Analysis boundaries: exact boolean/finite checks do not imply exact emptiness,
-  equivalence, or terminating lookup for arbitrary symbolic extensions. Residual
-  syntax is a successful value, but cannot silently substitute for a membership
+  equivalence, or terminating lookup for arbitrary symbolic extensions. A residual is not a successful value and cannot substitute for a membership
   decision when deciding whether `else` should fall back.
 - Explicit sequence and sequence-pattern semantics for variadic relations.
 - Equality rules distinguishing alpha-equivalence, selected normalization laws,
