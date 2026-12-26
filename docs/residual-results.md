@@ -4,6 +4,8 @@ The evaluator distinguishes successful symbolic values, constrained results, and
 computations whose success or outputs have not been determined. The library and
 `exfol inspect FILE EXPRESSION` expose the same contract.
 
+Quotations and explicitly constructed expression data are first-class values: programs may match and transform their structure. Residuals are evaluator-level descriptions of unfinished work, not first-class Exfol values. Components and external tools may inspect, transfer, refine and resume residuals while preserving their meaning; ordinary Exfol programs must not match, compare, quote as data, or branch on residual structure or the fact of suspension. Dependent computations retain their unresolved obligations; independent work may proceed. Compatible improvements in evaluator capability may resolve more work but must not change previously justified semantic results. Constrained free variables are ordinary underspecified values, not residuals. Reconstructible source for a residual denotes the pending computation, not a quotation of it.
+
 ## Completion and existence
 
 `inspectOutcome` exposes four forms:
@@ -69,7 +71,7 @@ symbolic captures. Ground value categories remain distinct from relations.
 If combining solved contexts exposes an undecided atom equality, the complete
 joint equations remain attached to stopped work, including repeated left-hand
 variables. They must not be collapsed into a map that drops conflicting or
-unresolved requirements. An already stopped computation is specialized as data;
+unresolved requirements. An already stopped computation is specialized in the evaluator's residual representation;
 this pass does not automatically retry it. Explicit resumption is available through `resumeResidual`; see [its contract](resumption.md).
 
 ## What stopped work preserves
