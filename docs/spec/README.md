@@ -53,7 +53,7 @@ and representation correspondences without requiring binary, Peano or machine en
 [Symbolic expressions and quotation](symbolic-expressions.md) specifies quoted
 expression data, interpolation and ordinary keyed protocols for interpretation.
 
-Quotations are first-class values; residuals are non-value descriptions of unfinished evaluation exchanged by components. See the solver and evaluator contract above for the non-observability requirement.
+Quotations are first-class values; residuals describe unfinished evaluation exchanged by components. Programs may match the possible ordinary results of suspended computations, not their residual representations. See the solver and evaluator contract above for the non-observability requirement.
 
 The [initial Unicode string draft](strings.md) records scalar-based textual meaning
 and provisional sequence operations, leaving representation and full APIs open.
