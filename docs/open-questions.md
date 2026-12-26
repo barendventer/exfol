@@ -1,14 +1,14 @@
 # Open design questions
 
 These notes record questions and candidate solutions, not additional language
-commitments except where explicitly identified as accepted. Examples follow the
-[syntax reference](syntax-and-examples.md); mathematical laws and set-builder
+commitments except where explicitly identified as accepted. Examples below use Next notation where migrated; remaining Original-specific
+implementation notes are not Next requirements. Mathematical laws and set-builder
 notation are marked separately. The grammar is not yet final.
 The agreed relational core is summarized in [the README](../README.md).
 The [implementation roadmap](roadmap.md) records the planned phases.
 
 Accepted first-pass decision: identity will be expressible as one symbolic
-association `{ ?x => ?x }`, with an association-local bound parameter, matching and
+association `{ ?x => x }`, with an association-local bound parameter, matching and
 substitution, and equality insensitive to bound parameter names (alpha-equivalence).
 This does not require enumeration of all concrete values. Broader binding scope,
 general semantic equality, and content-addressed storage remain separate questions.
@@ -18,16 +18,16 @@ general semantic equality, and content-addressed storage remain separate questio
 The first-pass global identity has one symbolic association:
 
 ```text
-identity = { ?x => ?x }
+identity = { ?x => x };
 
 # Mathematical laws (I denotes identity):
-I then f = f
-f then I = f
+P.then(I, f) = f
+P.then(f, I) = f
 ```
 
 For a fixed collection of relations with the agreed composition, a two-sided
 identity is extensionally unique. If both I and J are identities, then
-`I = I then J = J`. This does not require declared types.
+`I = P.then(I, J) = J` (P is the explicitly imported prelude). This does not require declared types.
 
 Restricted identities can nevertheless be distinct values:
 
@@ -49,8 +49,7 @@ Open questions:
   expressions are themselves values?
 - Which canonical binding representation implements the accepted single symbolic
   association, and which further symbolic patterns are supported?
-- `if f` constructs identity restricted to the domain of f in the supported
-  evaluator fragment. Which richer symbolic domains can remain decidable?
+- A restricted identity on the domain of f can be described using a definedness guard. Which richer symbolic domains can remain decidable?
 - `[]` is the preferred unit value, with `{ [] => [] }` describing its singleton
   domain. Global identity remains the unit of relational composition, a separate
   property. How should descriptive domains be exposed to generic data builders?
@@ -75,8 +74,8 @@ refine their solutions while retaining correlations between variable occurrences
 Output-only variables remain symbolic; caller instantiation is not mandatory in
 general. Inconsistent constraints remove a rule-local branch. For independently
 checked parameter/let bindings, an empty solution space is a static error.
-`assert empty` checks absence without declaring a name; `empty` names an empty
-relation value. Equality to that value is not an empty solution space.
+Next distinguishes absent outputs from a returned empty cloud; see
+[annotation checks](spec/annotations.md). Equality to that value is not an empty solution space.
 Parameter/let declaration syntax remains open. First-order source bindings and
 inspection already retain constrained results; broader capture and resumption
 interfaces remain planned.
@@ -121,8 +120,8 @@ requires a choice of objects, morphisms, products, and equality.
 ### Information lost by ordinary flattening
 
 ```text
-empty p
-q = { "a" => {} }
+p = {};
+q = { "a" => {} };
 ```
 
 Lookup at `"a"` fails in p, but succeeds with an empty relation as its value in q.
