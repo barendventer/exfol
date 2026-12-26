@@ -1,5 +1,7 @@
 # Explicit refinement, resumption, and explanations
 
+Quotations and explicitly constructed expression data are first-class values: programs may match and transform their structure. Residuals are evaluator-level descriptions of unfinished work, not first-class Exfol values. Components and external tools may inspect, transfer, refine and resume residuals while preserving their meaning; ordinary Exfol programs must not match, compare, quote as data, or branch on residual structure or the fact of suspension. Dependent computations retain their unresolved obligations; independent work may proceed. Compatible improvements in evaluator capability may resolve more work but must not change previously justified semantic results. Constrained free variables are ordinary underspecified values, not residuals. Reconstructible source for a residual denotes the pending computation, not a quotation of it.
+
 `resumeResidual residual assignments` retries a finite saved computation once.
 Each assignment is `(logicalID, parsedExpression)`. IDs are obtained from
 `inspectResidual`; they belong to that snapshot's session, not a process-global
