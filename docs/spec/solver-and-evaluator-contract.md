@@ -29,6 +29,8 @@ established identities needed to preserve its meaning. A receiving component mus
 not require access to private engine state or a host-language continuation.
 Ordinary constrained values remain distinct from suspended computation.
 
+Quotations and explicitly constructed expression data are first-class values: programs may match and transform their structure. Residuals are evaluator-level descriptions of unfinished work, not first-class Exfol values. Components and external tools may inspect, transfer, refine and resume residuals while preserving their meaning; ordinary Exfol programs must not match, compare, quote as data, or branch on residual structure or the fact of suspension. Dependent computations retain their unresolved obligations; independent work may proceed. Compatible improvements in evaluator capability may resolve more work but must not change previously justified semantic results. Constrained free variables are ordinary underspecified values, not residuals. Reconstructible source for a residual denotes the pending computation, not a quotation of it.
+
 Opaque in-process checkpoints may be used internally for efficient resumption,
 but do not satisfy this boundary contract by themselves. A hard process kill may
 prevent a usable return altogether; it must not be reported as semantic absence.
@@ -49,8 +51,7 @@ implementation-dependent. An implementation must document its supported fragment
 recognizing a scheme does not by itself justify executing it without a termination
 argument or the explicitly selected execution policy.
 
-When recursive evaluation is refused, its semantic result must retain an ordinary,
-reusable symbolic request identifying the recursive description or scheme, its
+When recursive evaluation is refused, the evaluator must retain a reusable residual identifying the recursive description or scheme, its
 arguments/current state, and the continuation needed to resume it. Captures,
 nominal identities, joint constraints and correlations must survive reconstruction.
 Completed partial work may replace the original description only through a
@@ -67,8 +68,8 @@ handling does not reclassify the core result as refusal or proved absence.
 An unsupported scheme,
 missing termination proof or exhausted budget does not establish any of those
 outcomes. Reasons and
-resource measurements are diagnostics outside the semantic request. A consumer
-may retain, transform or resume that request under further refinement or another
+resource measurements are diagnostics outside the semantic request. A receiving evaluator or external tool
+may retain, meaning-preservingly transform or resume that residual under further refinement or another
 evaluator without access to private producer state. In particular, the residual
 must retain enough computational meaning for an explicitly selected general runtime
 evaluator to execute it as unchecked, unrestricted recursion, even when the core
@@ -333,7 +334,7 @@ scope, joint constraints, supplied arguments and resolved effects. Saving and
 reconstructing that expression must not silently restart completed effects or
 reset limits whose persistence is part of the chosen execution policy.
 
-Blessed symbolic requests are values. Constructing a self request succeeds even
+Explicitly constructed symbolic requests are values, unlike residuals of their evaluation. Constructing a self request succeeds even
 if interpreting it indefinitely would diverge. Proven-divergence expressions may
 be exposed through the prelude; implementations need not recognize every divergent
 case. Mapping such an expression to bottom, data or a failed branch is a profile
@@ -393,8 +394,7 @@ N(value) has the same meaning as value
 N(N(value)) has the same canonical representation as N(value)
 ```
 
-These laws apply to higher-order relations, constrained values and residual
-expressions. They may assume the extraction scope's existing nominal bindings;
+These laws apply to higher-order relations and constrained values. Analogous reconstruction laws apply to residual computation descriptions at component boundaries, not as value equality or program-visible structure. They may assume the extraction scope's existing nominal bindings;
 they do not require durable cross-version serialization. A proved failed evaluation
 has no result value that must be printed as an expression.
 
