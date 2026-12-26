@@ -52,7 +52,8 @@ this distinction. Shared logical captures retain their context and source
 reconstruction includes lexical supporting bindings; see [captures](captures.md).
 This does not claim that the unchecked general Core constructor is scope-safe.
 
-Explicit precedence remains meaningful: `f else g` gives `f` priority. The planned
+Explicit precedence remains meaningful: `P.else(f, g)` gives `f` priority
+(`P` is an explicitly imported prelude). The planned
 `function` first-match policy must select behavior during construction, yielding
 ordinary relational data; discarded ordering is not part of the resulting value.
 The keyword's runtime behavior is not implemented yet. Effects such as `new` are
@@ -60,7 +61,9 @@ resolved during construction, before comparing the resulting association sets.
 
 ## Literal equality versus interpretation
 
-The current structural implementation distinguishes these keys, despite their
+The following Original-prototype example records a structural comparison gap;
+its syntax and observed behavior are not Next requirements. That implementation
+distinguishes these keys, despite their
 matching input/output behavior:
 
 ```exfol
