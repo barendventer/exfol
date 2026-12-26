@@ -38,10 +38,11 @@ implemented general relation synthesis.
 
 For example, solving the composition equation `P.then(f, g) = h` (a mathematical equality obligation, not Next declaration syntax; `P` denotes an explicitly imported `Standard.Prelude`) with
 `f = {1 => 2}` and `h = {1 => 3}` requires `2 => 3` in `g` and forbids other
-outputs at input `2`. The proposed solution description is schematically:
+outputs at input `2`. The proposed solution description is schematically (using Next guard notation,
+with `eq = ?x => x => {};`):
 
 ```text
-{ 2 => 3; ?a => ?b where ?a != 2 }
+{ 2 => 3; (?a => ?b): not (eq a 2) }
 ```
 
 Here the last association describes an unresolved remainder of the solution
