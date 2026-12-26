@@ -1,6 +1,6 @@
 # Inferring relations from constraints
 
-The solver currently supports filling shared logical holes inside a constructed
+The original prototype solver supports filling shared logical holes inside a constructed
 relation. This is template-based inference, not unrestricted function synthesis.
 [The encoding example](../examples/relation-synthesis.exfol) demonstrates the
 supported capability without enumerating complete candidate relations.
@@ -9,7 +9,7 @@ The relation-key example does something narrower: looking up a free key in a
 registry unifies that key with an already supplied relation value. It selects
 existing data rather than inventing an implementation from observed behavior.
 
-## Encoding example
+## Original prototype encoding example
 
 The programmer supplies four input associations and leaves all four outputs free:
 
@@ -45,7 +45,7 @@ Finite tables and rule matching supply finite alternative products; existing
 occurs checks and structural constraint simplification terminate. There is no
 new solver algorithm, recursive search or external prover in this demo.
 
-## Current limits
+## Original prototype limits
 
 - Relation shape is supplied: the solver fills known association slots. It does
   not decide how many associations to introduce or infer a recursive algorithm.
@@ -73,7 +73,7 @@ solver to enumerate a finite set of complete candidate relations or choose a
 minimal completion. This is the agreed approach to the remainder problem, not
 implemented general relation synthesis.
 
-For example, solving the composition equation `f then g = h` with
+For example, solving the composition equation `P.then(f, g) = h` (a mathematical equality obligation, not Next declaration syntax; `P` denotes an explicitly imported `Standard.Prelude`) with
 `f = {1 => 2}` and `h = {1 => 3}` requires `2 => 3` in `g` and forbids other
 outputs at input `2`. The proposed solution description is schematically:
 
