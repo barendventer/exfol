@@ -2,8 +2,9 @@
 
 Current work targets Next parity, followed by the selected any/all syntax and
 non-strict application redesign. The sections below distinguish active priorities,
-remaining capabilities and original-prototype milestones. Syntax from the original
-prototype is not a specification of Next.
+remaining capabilities and original-prototype milestones. Syntax and eager construction policies from the original
+prototype are not a specification of Next. Original milestone records below
+are candidates for retirement after extracting any outstanding requirements.
 
 Use [Next transition status](next-transition.md) and [parity acceptance](parity-sprint.md)
 for implemented support and unresolved tests. Contributor setup and implementation
@@ -11,7 +12,8 @@ policies live in [development](development.md), [principles](principles.md) and
 [implementation approach](implementation-approach.md).
 
 Hard constraint for every phase: the static analyzer terminates on every input.
-Definitions cannot execute recursion; symbolic recursive expressions are data.
+Recursive evaluation requires a justified terminating policy; unsupported work
+remains pending for refinement or an explicitly selected evaluator.
 Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
