@@ -116,7 +116,7 @@ them its only outputs. Use logical variables and attached constraints to represe
 the unresolved remainder, rather than choosing a minimal satisfying relation or
 requiring enumeration of complete candidates.
 
-For example, if `f` contains only `1 => 2` and the complete equation `f then g = h`
+For example, if `f` contains only `1 => 2` and the complete equation `P.then(f, g) = h` (a mathematical equality obligation, not Next declaration syntax; `P` denotes an explicitly imported `Standard.Prelude`)
 requires exactly `1 => 3`, inference requires `2 => 3` in `g` and excludes other
 outputs at input 2. It leaves associations at other inputs unspecified. Their
 possible inputs and outputs remain represented by variables and constraints;
