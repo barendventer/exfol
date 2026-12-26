@@ -9,6 +9,8 @@ They are part of the [family grammar](grammar.md), not implemented prototype for
 Strings, fresh symbols and resolved module/namespace bindings already provide tags
 and names; no atomic-symbol literal such as `:name` is introduced.
 
+Quotations and explicitly constructed expression data are first-class values: programs may match and transform their structure. Residuals are evaluator-level descriptions of unfinished work, not first-class Exfol values. Components and external tools may inspect, transfer, refine and resume residuals while preserving their meaning; ordinary Exfol programs must not match, compare, quote as data, or branch on residual structure or the fact of suspension. Dependent computations retain their unresolved obligations; independent work may proceed. Compatible improvements in evaluator capability may resolve more work but must not change previously justified semantic results. Constrained free variables are ordinary underspecified values, not residuals. Reconstructible source for a residual denotes the pending computation, not a quotation of it. See the [solver and evaluator contract](solver-and-evaluator-contract.md).
+
 ## Quotation, embedded values and tree splices
 
 Syntax:
