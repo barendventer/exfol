@@ -290,9 +290,8 @@ reasoning. These are design requirements, not claims of complete solver support.
   from its constructed associations without executing recursive definitions.
 - Unsatisfiable rule-local constraints remove that branch, not other surviving
   branches. An independently checked parameter/let binding with no satisfying
-  value is a static error. Use `assert empty expr` to check absence without a
-  binding; `empty` declares a returned empty relation. Parameter/let declaration
-  syntax remains open.
+  value is a static error. In Next, distinguish absent outputs from a returned empty cloud;
+  diagnostic checks are specified separately in [annotations](spec/annotations.md).
   Equating a parameter to the empty relation is satisfiable and is distinct from
   an empty solution space.
 - Inspection retains solved first-order caller restrictions alongside result
@@ -337,44 +336,35 @@ reasoning. These are design requirements, not claims of complete solver support.
   operation is required. Persistent identity across edited-source builds remains deferred; artifacts
   preserve identities on cache loads and record ownership for generative imports. This declaration-time
   facility is distinct from symbolic requests for runtime fresh allocation.
-- In the first implementation, `then` and `else` immediately construct their
-  resulting relations at compile time. Relations are extensional, inspectable
-  association tables, including the supported symbolic association forms.
-  Deferred evaluation, runtime generation, and space optimizations are future
-  concerns, not part of the initial implementation. Potential expansion in compile
-  time and binary size is acknowledged; analyzer termination remains mandatory.
-- `empty name` declares a name for the empty relation. `empty name = expr`
-  requires static proof that expr is empty, not merely permission for possible
-  emptiness. An ordinary definition yielding empty is a static error, including
-  `no = {}`. Unproved assertions must produce a terminating diagnostic.
-- `assert empty expr` requires proved absence of successful outputs and declares
-  no binding. It rejects returned values, including `{}`, `false`, and symbolic
-  output-only variables. Unsupported/residual work cannot establish emptiness.
-  `empty name = expr` remains the distinct assertion-and-declaration of a returned
-  empty relation value. Both forms are implemented in the supported fragment.
-- Provide `unless f` as a primitive domain-complement test and `if f` as its
-  redundant positive counterpart. Both return the unchanged input on success:
-  `if f` is defined exactly on `dom(f)`; `unless f` exactly outside it.
-  `if f = unless (unless f)`. These inspect one-step definedness, not the eventual
-  evaluation of symbolic outputs. Their supported symbolic domain representation
-  must allow terminating analysis and lookup.
+- In Next, composition and left-domain-biased overlay are ordinary Exfol relations
+  supplied through explicit prelude imports (`P.then(f, g)` and `P.else(f, g)`).
+  Preserve inspectability and extensional behavior without requiring eager table
+  materialization. See [standard library](spec/standard-library.md) and the
+  [solver contract](spec/solver-and-evaluator-contract.md).
+- Next distinguishes a successful empty cloud `{}` from no outputs (`...{}`).
+  Tooling checks `@check.empty` and `@check.equal({{}})` express these distinct
+  expectations; neither imposes a solver constraint. See [annotations](spec/annotations.md)
+  for the proposed checking protocol and integration status. Original `empty`,
+  `assert empty`, `if` and `unless` syntax is not Next syntax.
+  Definedness and its complement must preserve unresolved obligations; use Next
+  guards and `not` rather than introducing primitive legacy operators.
 - The static analyzer must terminate on every input. This is a hard requirement,
-  not a best-effort property. Definitions cannot execute recursion; recursive
-  computation is represented only as symbolic data for a separately selected
-  evaluator. Analysis must not repeatedly execute symbolic recursion requests.
+  not a best-effort property. Recursive evaluation is permitted under a justified terminating policy;
+  otherwise retain pending work for refinement or a separately selected evaluator.
 - Termination and completeness are separate requirements. Outside an explicitly
   supported decidable fragment, analysis may terminate with an unsupported or
   unknown result. For mandatory proof obligations, an assertion that cannot be proved or disproved
-  is an error, not a warning. This includes an unproved `empty` assertion and failure to
-  establish an ordinary binding's required nonemptiness. Distinguish an unproved
+  is an error, not a warning. This includes an unproved required absence check; pending binding existence
+  remains distinct from proved absence. Distinguish an unproved
   assertion from a disproved assertion in diagnostics; neither is accepted.
   This default acceptance policy is provisional. Explicit permissive assertions
-  for diagnostic partial equalities are a separate policy; bare representation
-  assertions do not have an unprovable comparison outcome. Never report an
+  for diagnostic partial equalities are a separate policy; legacy bare representation assertions are Original-specific; Next checks follow
+  the current comparison and annotation contracts. Never report an
   unproved property as established. Residual symbolic results may preserve the
   unresolved expression and constraints without satisfying a required assertion.
 - Inspectable relations, left-biased `else`, relational `then`, and explicit
-  acknowledgment of empty definitions form the core.
+  explicit distinction between empty values and absent outputs are important;
+  the combinators are library relations, not core syntax.
 - Identity is expressible as one symbolic association with a local bound
   parameter. Bound-name changes preserve definition equality.
 - Ordinary lookup and symbolic expression construction are syntactically distinct.
