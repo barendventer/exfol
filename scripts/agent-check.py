@@ -134,7 +134,9 @@ def run(args):
         write_json(store / (args.label + ".json"), metadata)
 
     save()
-    print(f"Running {args.label}; full log: {log}", flush=True)
+    log_kind = "bounded" if limit else "full"
+    metadata["log_limit_bytes"] = limit or None
+    print(f"Running {args.label}; {log_kind} log: {log}", flush=True)
     start = time.monotonic()
     process = None
 
@@ -150,6 +152,7 @@ def run(args):
                                            start_new_session=True)
                 if limit:
                     metadata["original_log_bytes"] = bounded_copy(process.stdout, output, limit)
+                    metadata["log_truncated"] = metadata["original_log_bytes"] > limit
                     process.stdout.close()
                 status = process.wait()
                 status = status if status >= 0 else 128 - status
@@ -173,7 +176,7 @@ def run(args):
     save()
     lines = [f"{args.label}: exit {status}; {metadata['seconds']}s; {metadata['bytes']} log bytes"]
     lines += summary(log, status)
-    lines += [f"Full log: {log}", f"Run record: {directory / 'run.json'}"]
+    lines += [f"{log_kind.capitalize()} log: {log}", f"Run record: {directory / 'run.json'}"]
     rendered = "\n".join(lines) + "\n"
     (directory / "summary.txt").write_text(rendered)
     print(rendered, end="")

@@ -23,22 +23,31 @@ for path in sorted(output.rglob('*')):
         files[path.relative_to(output).as_posix()] = {
             'sha256':digest,
             'bytes':path.stat().st_size}
+source_commit = git('rev-parse','HEAD')
+run_id = os.getenv('GITHUB_RUN_ID')
+groups = {}
+for directory in sorted(output.iterdir()):
+    if directory.is_dir():
+        members = [name for name in files if name.startswith(directory.name+'/')]
+        groups[directory.name] = {
+            'name':f'{directory.name}-{source_commit}-{run_id}' if run_id else None,
+            'available':bool(members) or directory.name == 'evidence', 'files':members}
 manifest = {
-    'schema':1, 'source_commit':git('rev-parse','HEAD'),
+    'schema':1, 'source_commit':source_commit,
     'source_tree':git('rev-parse','HEAD^{tree}'),
     'dirty':bool(git('status','--porcelain')), 'platform':platform.platform(),
     'machine':platform.machine(),
+    'runner_image_id':os.getenv('EXFOL_RUNNER_IMAGE_ID'),
     'flake_lock_sha256':hashlib.sha256((root/'flake.lock').read_bytes()).hexdigest(),
     'workflow':{key:os.getenv(key) for key in ['GITHUB_REPOSITORY','GITHUB_WORKFLOW',
         'GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','GITHUB_SHA','GITHUB_REF','GITHUB_EVENT_NAME']},
-    'artifact_groups':['wasm','playground','engine-source','native','editor-syntax',
-        'sources','inventories','evidence'],
+    'artifact_groups':groups,
     'retention_days':14, 'steps':statuses, 'files':files,
     'invocations':{'wasm':'node wasi-probe.mjs exfol.wasm source.exfol "(3=>9) 3"',
         'native':'xz -dc closure.nar.xz | nix-store --import; see native/package-path.txt'},
     'deferred':{
         'flatpak':'Existing packager needs a GNOME runtime and Flatpak integration; not run inside the unprivileged worker.',
         'api-docs':'Deferred until a standalone Haddock distribution is validated.',
-        'sealed-modules':'No stable Next separate-compilation package; source examples and library are included.',
+        'sealed-modules':'Original .exfolm interfaces exist but are omitted pending versioned distribution checks; Next separate compilation is unfinished. Source examples and library are included.',
         'vsix':'Syntax source is provided; no pinned VSIX packager currently exists.'}}
 (output/'manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n')

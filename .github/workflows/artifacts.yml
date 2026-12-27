@@ -23,7 +23,7 @@ jobs:
     env:
       EXFOL_TEST_LIMIT_MODE: heap
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, Node 24
         with:
           ref: ${{ inputs.revision }}
           fetch-depth: 0
@@ -35,9 +35,10 @@ jobs:
         run: |
           test "$REVISION" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor HEAD origin/master
+          test -f scripts/ci/build-artifacts || { echo 'Revision predates the artifact tooling.' >&2; exit 1; }
           test -z "$(git status --porcelain)"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "ARTIFACT_ROOT=$RUNNER_TEMP/exfol-artifacts" >> "$GITHUB_ENV"
+          echo "ARTIFACT_ROOT=$RUNNER_TEMP/exfol-artifacts-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
       - name: Build and test with pinned tools
         run: nix develop .#ci --command bash scripts/ci/build-artifacts "$ARTIFACT_ROOT"
       - name: Finalize available evidence after failures
@@ -47,7 +48,7 @@ jobs:
           python3 scripts/ci/manifest.py "$ARTIFACT_ROOT"
       - name: Publish separately downloadable outputs and failure evidence
         if: always() && steps.source.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
         with:
           name: evidence-${{ steps.source.outputs.commit }}-${{ github.run_id }}
           path: |
@@ -57,7 +58,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload wasm
         if: always() && steps.source.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
         with:
           name: wasm-${{ steps.source.outputs.commit }}-${{ github.run_id }}
           path: ${{ env.ARTIFACT_ROOT }}/wasm/
@@ -65,7 +66,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload playground
         if: always() && steps.source.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
         with:
           name: playground-${{ steps.source.outputs.commit }}-${{ github.run_id }}
           path: ${{ env.ARTIFACT_ROOT }}/playground/
@@ -73,7 +74,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload engine-source
         if: always() && steps.source.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
         with:
           name: engine-source-${{ steps.source.outputs.commit }}-${{ github.run_id }}
           path: ${{ env.ARTIFACT_ROOT }}/engine-source/
@@ -81,7 +82,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload native
         if: always() && steps.source.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
         with:
           name: native-${{ steps.source.outputs.commit }}-${{ github.run_id }}
           path: ${{ env.ARTIFACT_ROOT }}/native/
@@ -89,7 +90,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload editor-syntax
         if: always() && steps.source.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
         with:
           name: editor-syntax-${{ steps.source.outputs.commit }}-${{ github.run_id }}
           path: ${{ env.ARTIFACT_ROOT }}/editor-syntax/
@@ -97,7 +98,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload sources
         if: always() && steps.source.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
         with:
           name: sources-${{ steps.source.outputs.commit }}-${{ github.run_id }}
           path: ${{ env.ARTIFACT_ROOT }}/sources/
@@ -105,7 +106,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload inventories
         if: always() && steps.source.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
         with:
           name: inventories-${{ steps.source.outputs.commit }}-${{ github.run_id }}
           path: ${{ env.ARTIFACT_ROOT }}/inventories/

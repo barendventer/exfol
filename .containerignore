@@ -1,5 +1,6 @@
 .git
 .agent-logs
+**/__pycache__
 dist-newstyle
 browser/dist-newstyle
 sites/exfol-playground/node_modules

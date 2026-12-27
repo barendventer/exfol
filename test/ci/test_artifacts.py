@@ -2,11 +2,13 @@
 import hashlib
 import importlib.util
 import io
+import os
 import json
 import pathlib
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 
 SOURCE = pathlib.Path(__file__).resolve().parents[2]
@@ -74,5 +76,18 @@ class ArtifactTests(unittest.TestCase):
         self.assertTrue(output.getvalue().startswith(b'head'))
         self.assertTrue(output.getvalue().endswith(b'tail'))
         self.assertLess(len(output.getvalue()),1200)
+
+    def test_bounded_logger_preserves_failure_exit_status(self):
+        logs=pathlib.Path(self.temporary.name)/'logs'
+        result=subprocess.run([sys.executable,str(SOURCE/'scripts/agent-check.py'),
+            'run','bounded-failure','--',sys.executable,'-c',
+            'import sys; print("x"*100000); sys.exit(7)'],capture_output=True,text=True,
+            env={**os.environ,'EXFOL_CHECK_LOG_DIR':str(logs),'EXFOL_CHECK_MAX_LOG_BYTES':'1024'})
+        self.assertEqual(result.returncode,7,result.stderr)
+        record=json.loads((logs/'bounded-failure.json').read_text())
+        self.assertEqual(record['exit_code'],7)
+        self.assertTrue(record['log_truncated'])
+        self.assertGreater(record['original_log_bytes'],100000)
+        self.assertLess(pathlib.Path(record['log']).stat().st_size,1200)
 
 if __name__ == '__main__': unittest.main()

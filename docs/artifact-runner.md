@@ -8,23 +8,27 @@ deployments, host services or global NixOS configuration are changed.
 
 The image is Linux/amd64, based on a digest-pinned Debian image. The GitHub
 runner and Nix archives are version- and SHA256-pinned in `ci/runner/Containerfile`;
-actions are commit-pinned and compiler inputs use `flake.lock`. Debian dependency
-packages receive the repository's current security updates during image build;
+actions are commit-pinned and compiler inputs use `flake.lock`. The action pins
+use Node 24, matching runner 2.339.1's bundled runtime. Debian dependency packages
+receive the repository's current security updates during image build;
 the image is not claimed bit-for-bit reproducible. Record the resulting image ID
 when operating it. Update the runner pin promptly: GitHub can stop scheduling
 jobs on outdated runners even when automatic update is disabled.
 
 Use only this repository's maintainer-reviewed `master` history. Manual dispatch
 is restricted to `barendventer` on `master`; the input must be a full SHA already
-in that history. **Never approve/run public PR code on this runner.** A personal
-repository runner is not cryptographically restricted to one workflow: the
-operator must not authorize other workflows or untrusted jobs targeting its
+in that history. **Never approve/run public PR code on this runner.**
+Requested revisions must contain the CI tooling; retroactive builds of older
+pre-CI commits are not implemented by this bootstrap workflow.
+A personal repository runner is not cryptographically restricted to one workflow;
+the operator must not authorize other workflows or untrusted jobs targeting its
 labels. Start the one-job runner only for the trusted manual dispatch and remove
 it afterwards. An ephemeral runner is not a security boundary for untrusted code.
 
 The container runs as an unprivileged internal user inside rootless Podman, with
 all capabilities dropped, no-new-privileges, 12 GiB memory/no additional swap and
-2048 PIDs. Nix builds one job with two compiler cores; Cabal tests run serially.
+2048 PIDs. A minimal container init reaps orphaned test descendants after timeout.
+Nix builds one job with two compiler cores; Cabal tests run serially.
 The host currently delegates memory/PID controllers, not a CPU controller, so
 there is **no claimed hard CPU quota**. A job times out after 180 minutes.
 Per-test wall/heap limits reuse `scripts/test-bounded`. Container tests explicitly
@@ -53,6 +57,7 @@ and registers an ephemeral, one-job runner. Do not run this command with shell
 tracing. The host GitHub credential is never passed into the container. Default
 runner name/label: `exfol-artifact-runner` / `exfol-artifacts`. Optional custom
 labels must start `exfol-artifacts-`.
+Default generic runner labels are disabled; jobs must request the custom label.
 
 A new `workflow_dispatch` workflow must be present on the default branch before
 GitHub permits dispatch. **Review/merge the manual-only PR first**; no automatic
@@ -69,7 +74,8 @@ scripts/ci/runner remove
 ```
 
 For cancellation use `gh run cancel RUN_ID`, wait for the job to stop, then
-`scripts/ci/runner stop` if needed and `remove`. If registration was interrupted,
+`scripts/ci/runner stop` if needed and `remove` (which also removes a stale GitHub
+registration of this exact runner name). If registration was interrupted,
 inspect `gh api repos/barendventer/exfol/actions/runners` and delete only this
 runner's stale ID with `gh api --method DELETE .../actions/runners/ID`.
 `purge-caches` explicitly removes the three named volumes and refuses active
@@ -89,8 +95,13 @@ older reviewed commit. Each build/test command has a 100-minute outer deadline;
 its log retains at most 16 MiB plus a truncation marker (bounded head and tail),
 while fully draining output and preserving the command's original exit status.
 The existing agent-check wrapper records original versus retained byte counts.
-Missing files/statuses are not success. Known failing
-acceptance suites remain failing; available outputs and evidence upload with
+Missing files/statuses are not success.
+The entry point refuses stale generated browser outputs and nonempty artifact
+directories; each run needs a fresh checkout/output. Playground packaging checks
+all required loader/assets/notices. The engine snapshot is rebuilt independently
+before its source archive is produced; build intermediates are excluded. Source
+example and extension bundles use the committed Git tree, not a filesystem walk.
+Failing acceptance suites remain failing; available outputs and evidence upload with
 `always()` even when build/test steps fail. No binaries enter Git history.
 
 | Group | Contents and consumers |
@@ -114,7 +125,8 @@ binary. On the matching architecture:
 xz -dc closure.nar.xz | nix-store --import
 package=$(cat package-path.txt)
 "$package/bin/exfol-next" probe source.exfol '5'
-"$package/bin/exfol" --help
+printf 'x = 5\n' > original.exfol
+"$package/bin/exfol" eval original.exfol x
 ```
 
 Flatpak distribution is deferred: the existing builder installs/uses a GNOME
@@ -150,3 +162,25 @@ ZIP download, transfer into its execution sandbox, checksum verification and
 actual evaluator execution. CLI/local verification does not satisfy that check.
 Do not enable push builds until the trusted manual workflow and package checks
 have completed and that remaining transfer boundary is explicitly reviewed.
+
+## Local validation and remaining gates
+
+The bootstrap package pipeline was exercised from clean commit `2a6c1cd` in a
+rootless container with no host mounts. Both native CLIs ran after importing its
+18 MiB runtime archive into a fresh, network-disabled container; the standard I/O
+library also passed the existing echo smoke. The copied WASM passed primitive,
+product, application, stopped-result and Original-mode checks with the runner's
+bundled Node 24, including native result comparison. Inventory/manifest/log-bound
+tests and the existing agent-tool tests pass, as do actionlint and shellcheck.
+Registration reached `online`, with only the requested custom label, then was
+stopped and removed (including its GitHub registration).
+
+That language baseline is not green: 32 native suites passed and 13 failed,
+including one test resource timeout. The browser engine ran 457 tests: 414 passed
+and 43 failed, with none skipped. These are recorded failures, not accepted
+unsupported results. The pipeline still produced packages, checksums and logs and
+returned failure. This infrastructure change does not repair evaluator semantics.
+
+Actual GitHub dispatch/upload and independent research-agent artifact transfer
+remain rollout gates requiring the manual-only workflow to reach `master` first.
+There is no successful GitHub run ID claimed here and no push trigger enabled.

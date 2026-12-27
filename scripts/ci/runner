@@ -9,10 +9,18 @@ repository=barendventer/exfol
 podman=(podman)
 if [[ -n ${CONTAINER_HOST:-} ]]; then podman+=(--remote --url "$CONTAINER_HOST"); fi
 case "${1:-help}" in
+  build|smoke|start|stop|remove|purge-caches)
+    runtime="$("${podman[@]}" info --format '{{.Host.Arch}} {{.Host.Security.Rootless}}')"
+    [[ "$runtime" == 'amd64 true' ]] || {
+      echo 'This runner requires a rootless Linux/amd64 Podman service.' >&2; exit 1;
+    }
+    ;;
+esac
+case "${1:-help}" in
   doctor) "${podman[@]}" info ;;
   build) "${podman[@]}" build -t "$image" -f ci/runner/Containerfile . ;;
   smoke)
-    "${podman[@]}" run --rm --network=none --memory=1g --memory-swap=1g \
+    "${podman[@]}" run --rm --init --network=none --memory=1g --memory-swap=1g \
       --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges "$image" smoke ;;
   start)
     # Refuse to replace a possibly active runner or its credentials.
@@ -21,15 +29,17 @@ case "${1:-help}" in
     fi
     label="${2:-exfol-artifacts}"
     [[ "$label" =~ ^exfol-artifacts(-[a-z0-9]+)?$ ]] || exit 2
-    "${podman[@]}" run -d --name "$name" --hostname "$name" \
+    image_id="$("${podman[@]}" image inspect "$image" --format '{{.Id}}')"
+    "${podman[@]}" run -d --init --name "$name" --hostname "$name" \
       --memory="${EXFOL_RUNNER_MEMORY:-12g}" --memory-swap="${EXFOL_RUNNER_MEMORY:-12g}" \
       --pids-limit=2048 --cap-drop=ALL --security-opt=no-new-privileges \
       --log-opt=max-size=10mb \
+      --env "EXFOL_RUNNER_IMAGE_ID=$image_id" \
       -v exfol-actions-nix:/nix \
       -v exfol-actions-cabal:/home/runner/.cabal \
       -v exfol-actions-cache:/home/runner/.cache "$image" >/dev/null
     # Do not print the JSON/token, enable shell tracing, or save it in a file.
-    if ! gh api --method POST "repos/$repository/actions/runners/registration-token" \
+    if ! GH_DEBUG='' gh api --method POST "repos/$repository/actions/runners/registration-token" \
       --jq .token | "${podman[@]}" exec -i "$name" /usr/local/bin/register \
       "https://github.com/$repository" "$name" "$label"; then
       "${podman[@]}" rm -f "$name" >/dev/null
@@ -40,7 +50,19 @@ case "${1:-help}" in
   logs) "${podman[@]}" logs "$name" ;;
   status) "${podman[@]}" ps -a --filter "name=^${name}$" ;;
   stop) "${podman[@]}" stop --time 30 "$name" ;;
-  remove) "${podman[@]}" rm "$name" ;;
+  remove)
+    "${podman[@]}" rm "$name"
+    # Ephemeral jobs normally remove their registration automatically. Also
+    # clean an abandoned/offline registration after its container is removed.
+    registrations="$(GH_DEBUG='' gh api --paginate "repos/$repository/actions/runners?per_page=100" \
+      --jq '.runners[] | select(.name == "exfol-artifact-runner") | .id')"
+    if [[ -n "$registrations" ]]; then
+      while IFS= read -r identifier; do
+        [[ "$identifier" =~ ^[0-9]+$ ]] || exit 1
+        GH_DEBUG='' gh api --method DELETE "repos/$repository/actions/runners/$identifier"
+      done <<< "$registrations"
+    fi
+    ;;
   purge-caches)
     echo 'This removes only the three Exfol Actions cache volumes.'
     "${podman[@]}" volume rm exfol-actions-nix exfol-actions-cabal exfol-actions-cache ;;
