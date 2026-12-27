@@ -88,7 +88,11 @@ block starting #5. See
 
 ## Active exposure, collection and non-strict application
 
-Proposed consolidated direction for review: retain ordinary `=>`, noncallable sets and non-strict application. Use variance-dual `any` and `all`, with `from` supplying a locally refined source set and arbitrary expression heads. Contravariant any collects including empty results; contravariant all matches exact coverage. Preserve sharing, externally refinable constraints and representable intensions distinct from suspensions. No second association constructor or implicit freshening. Remove partial tuple syntax; retain complete indexed-relation sugar with multivalued fields and explicit parameter-driven distribution. Non-strict application preserves monotonic refinement and exact matching; impossible LHS constraints refute. See [the application contract](spec/application-and-construction.md#selected-extension-redesign-2026-12-27) and [acceptance matrix](spec/extension-acceptance.md). Issue #5 remains unchanged pending review.
+Accepted direction (PR #10; implementation pending): retain ordinary `=>`, noncallable sets and non-strict application. Use variance-dual `any` and `all`, with `from` supplying a locally refined source set and arbitrary expression heads. Preserve the candidate equations `any S = any ?x from S` (fresh local x) and `all e from S = all (any e from S)` in both variances. Contravariant any collects successful matches including none, without a special exact-input-coverage rule; contravariant all requires exact coverage. Explicit extension equality uses ordinary equality with all. Retire `...`; no second association constructor or implicit freshening. Preserve sharing, externally refinable constraints and representable intensions distinct from suspensions.
+
+Remove parenthesized partial tuple syntax; retain complete noncallable indexed-set sugar with joint field existence, multivalued fields and explicit parameter-driven distribution. Its primary use is covariant construction and constraints. Derive contravariant behavior from hygienic elaboration, ordinary matching and guards; do not change underlying semantics to accommodate tuples. Non-strict application preserves monotonic refinement; impossible required LHS constraints refute.
+
+Formalize binder/domain scope, nested variance, known-source collection, exact coverage, symbolic reconstruction and explicit nested collection independently of tuple sugar before dependent implementation. See the [accepted application contract](spec/application-and-construction.md#selected-extension-redesign-2026-12-27), [acceptance matrix](spec/extension-acceptance.md) and [updated implementation handoff #5](https://github.com/barendventer/exfol/issues/5). Migrate Next coherently with #6 and #8; do not implement the redesign in Original.
 
 ## Immediate reconstruction requirement: correlated individual bindings
 
@@ -302,12 +306,12 @@ target; removing a cap without a termination argument is not a solution.
 
 The feedback's printer rules are candidates, not adopted serialization rules.
 Inspection should expose useful structure, group outputs sharing a key, and
-simplify constraints while preserving meaning. Partial tuple rendering must respect
-the distinction between ordinary indexed relations and complete `[]` products;
+simplify constraints while preserving meaning. In the migrated syntax, sparse indexed relations must reconstruct as ordinary
+association sets, not removed partial tuple syntax or complete `[]` products;
 missing fields cannot be reprinted with sugar that eliminates the whole value.
 Context-sensitive interactive views must remain separate from canonical round-trip
-stability. Workflow/comprehension sugar is deferred pending tractable,
-unambiguous reconstruction in both directions. No new sugar is committed here.
+stability. Additional workflow sugar is deferred pending tractable, unambiguous reconstruction
+in both directions. The selected extension/comprehension syntax is governed by #5.
 
 
 The [capability acceptance](parity-sprint.md) prioritizes explicit modules, inverse solving,
@@ -774,7 +778,9 @@ The [cloud-comprehension draft](proposals/cloud-comprehensions.md) unifies
 scoped collection of multiple returns with relation generation. Its proposed
 historical `collect head from { condition; ... }` proposal used constraint-context
 requirements and comprehension-local introductions; there is no `for` form.
-`from` is reserved; `any` and `all` are selected for the extension redesign, not yet implemented. The initial Next parser, finite solver and
+The historical constraint-context spelling is superseded by `any e from S` and
+`all e from S` in #5, where S is a set. The selected redesign is not yet implemented.
+The initial prototype Next parser, finite solver and
 reusable quantified suspensions are implemented; see the
 [capability record](agents/work/cloud-comprehensions.md) for tests and remaining
 computed-key grouping, inverse and allocation support gaps. The user brought
@@ -788,15 +794,15 @@ correlations, reverse-solving obligations and usable source reconstruction.
   Overlapping inputs retain all distinct outputs, so union need not preserve
   functionality. Deduplicate associations according to the supported equality
   rules. Choose concrete syntax and precedence before extending the parser.
-- Design relational comprehension syntax for matching associations from source
-  relations, imposing constraints, and constructing output associations. SQL-like
-  `from`/`where`/`select` is a starting proposal, not an implemented grammar.
+- Formalize and implement the selected variance-sensitive comprehension syntax
+  under #5 for matching source inhabitants, imposing constraints and constructing
+  output associations. Do not introduce an additional SQL-like grammar.
 - Specify lexical scope for introduced variables, outer captures, and repeated
   variable occurrences. Preserve correlated assignments across source matches;
   avoid independent per-variable candidate sets.
 - Demonstrate `then`, intersection, projection/rearrangement, and parallel
-  composition as comprehensions. The historical SQL-style sketch below is an
-  alternative to the linked proposal, not selected syntax. This schematic query
+  composition as comprehensions. The historical SQL-style sketch below illustrates the relational operation only;
+  it is superseded as a syntax proposal by #5. This schematic query
   denotes `f then g`:
 
   ```text
