@@ -6,14 +6,31 @@
 
 ## Selected redesign and current implementation
 
-Decision (2026-12-22): the upcoming redesign uses non-strict application and
-noncallable clouds, with declarative `any`/`all` forms for exposing and collecting
-alternatives. An unused absent argument will no longer by itself eliminate a
-call's result. Preserve the argument's shared computation and constraints when
-it is used; non-strictness does not prescribe a lazy evaluation schedule.
-Detailed grammar, demand/matching and reverse-solving rules remain to be designed.
-`match`, `collect`, `anything` and `infallible` remain reserved; the latter two
-have no selected semantics.
+## Selected extension redesign (2026-12-27)
+
+Supersedes the December 22 unary any/all proposal. Non-strict application and noncallable clouds remain selected. Use `->` for ordinary associations and `=>` for the proposed binary extension relationship (cloud on the left, constrained expression on the right). Use unary `match` and `collect` as ergonomic forward/reverse forms of that one relationship, not independent primitives with separately imposed duality laws. Use `expression as name` for aliasing existing identity without replay or copying. Reserve `anything` and `infallible` without selected semantics.
+
+Idiomatic definitions expose extensions at definition sites:
+```exfol
+f = match {1 -> 2; 2 -> 3};
+f 1
+collect f
+```
+The call returns 2; collection exposes the association cloud. A bare cloud is not callable; explicit `(match cloud) 1` remains legal but is not the normal API convention. `collect` of a bare cloud is a singleton containing that cloud, not flattening. Higher-order consumers use ordinary application.
+
+The intended relationship `xs => x` supports exposure (`xs => ?x`), exact collection (`?xs => x`), constraint use and symbolic unknowns on both sides. A known noncloud left operand is incompatible. Unary forms should elaborate hygienically without introducing programmer-visible spurious names. Input-position matching must inherit reversal: match gathers supplied alternatives including absence; collect matches exact coverage, not subset membership.
+
+Collection includes satisfying assignments of constrained logical variables, not just computational alternatives. Preserve dependencies on externally refinable identities, including across joint module exports, freshening, import and reconstruction. An unknown extension can be a valid intensional cloud-valued atom/constraint, not necessarily a suspension; genuine unfinished obligations remain resumable. Do not mistake incomplete enumeration for emptiness. No semantic branching into separate worlds is required: constraints restrict one symbolic solution space. Ordinary selection alone must not narrow a collected extension, but constraints established by selection can.
+
+Acceptance target (schematic new syntax):
+```exfol
+dupCollect = ?x -> [x, collect x];
+dupCollect (match {1: c; 2: not c; 3})
+```
+Result extension: `{[1,{1;3}]: c; [2,{2;3}]: not c; [3,{1:c;2:not c;3}]}`.
+Also test independent guards c and d on members 1:c, 2:not c, 3:d, 4:not d: selecting 1 eliminates 2 but retains both d-guarded members. Test unconditional shared selection, independent match occurrences, repeated alias/argument demands, reusable definition instantiation (proposed Boolean example: two independent uses yield four pairs, one shared binding yields two), later refinement of a collected variable and imported collection, duplicate/permutation invariance, exact inverse coverage, empty and unknown extensions, ignored absent arguments and explicit strict products. Preserve nominal identity, guard locality, negative resumption, reconstruction and termination.
+
+Open design gates before dependent implementation: compositional matching rule distinguishing exact collection from ordinary membership (including singleton against larger cloud); empty extension relationship versus demand for a witness; binder/alias/definition instantiation and quantification scopes; expression result and precedence of the binary form; precise hygienic unary elaboration and input reversal. Do not infer these from operand groundness or silently settle them in the evaluator. Coordinate #3 scope-preserving reduction, #6 guard correctness and #8 retirement. These are selected directions and proposed acceptance observations, not claims of implemented syntax. Independent migration work may proceed.
 
 The laws and examples below describe the **currently implemented strict
 prototype**, not the selected redesign. Update their acceptance expectations in
@@ -120,7 +137,7 @@ a general tractability problem, rather than assuming one in advance.
 ## Pipeline decision and alternatives
 
 Settled decision (2026-12-22): non-strict application by default is selected for
-the coordinated `any`/`all` redesign. The infallible parameter expression and two
+the coordinated extension redesign (updated 2026-12-27). The infallible parameter expression and two
 pipeline forms are retained alternatives, not competing active proposals.
 Workflow builders and symbolic programs remain planned independently. VOS remains
 the default library convention; no new pipeline or capture syntax is selected.
