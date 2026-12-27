@@ -104,16 +104,18 @@ Preserve lexical identities and independently supported constraints; no successf
 
 | Expression | Expected observation |
 | --- | --- |
-| [any {1;2},3] | {0 => 1; 0 => 2; 1 => 3} |
+| [any {1;2},3] | any {0 => 1; 0 => 2; 1 => 3} |
 | [5,any {}] | No results |
-| [5,{}] | {0 => 5; 1 => {}} |
-| [5,?x] | Symbolic indexed relation; no domain enumeration |
-| [5,all (any {})] | {0 => 5; 1 => {}} |
+| [5,{}] | any {0 => 5; 1 => {}} |
+| [5,?x] | any {0 => 5; 1 => ?x}; known index domain, underspecified output |
+| [5,all (any {})] | any {0 => 5; 1 => {}} |
 | {0 => 5; 1 => any {}} | {0 => 5} |
-| ([?x,?y] => x) {0 => 5} | Refutation; missing index |
+| ([?x,?y] => x) (any {0 => 5}) | Refutation target; missing index (requires variance formalization) |
 | ([?x,?y] => x) [5,6] | 5 |
 | (?x => [x,3]) (any {1;2}) | [1,3] or [2,3] |
 | (?x => [x,x]) (any {1;2}) | Diagonal alternatives only |
 | (?x => ?y => [x,y]) (any {1;2}) (any {3;4}) | Four independent tuple alternatives |
 
 Reject old partial tuple syntax in the migrated parser; preserve grouping. Test jointly incompatible field guards, unresolved and intensional fields, exact matching, shared identities and hygienic elaboration without replay. No primitive arrays or special indexing syntax. Explicit distribution cases are application acceptance targets, not an enumeration algorithm.
+
+Check tuple lookup: [5,6] 0 returns 5, whereas {0 => 5; 1 => 6} 0 refutes (bare set). all [5,6] collects the association set {0 => 5; 1 => 6}. Recheck exact tuple-pattern coverage under contravariant any; the covariant elaboration alone does not establish exact contravariant matching.
