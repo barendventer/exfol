@@ -2,12 +2,11 @@
 
 Read `docs/principles.md` for the cross-cutting policies and review invariants.
 
-Read `docs/requirements.md`, `docs/roadmap.md`, and `docs/implementation-approach.md`
-before changing semantics. `docs/syntax-and-examples.md` documents the implemented parser slice
-and intended semantic examples. The general Core is a representation skeleton;
-the separate Evaluator implements finite/cofinite tables, first-order symbolic
-rules, and checked definitions. Exfol.Pattern has implicit local rule binders and
-an occurs-checked unifier; this does not validate raw Core.Association values. Read docs/evaluation.md for its exact support boundary.
+Read `docs/requirements.md`, `docs/roadmap.md`, `docs/implementation-approach.md` and the current specification before changing semantics.
+
+## Standing implementation policy
+
+Next is the sole active implementation (decision 2026-12-27). Original is retired as a supported development target; physical removal is tracked in [#8](https://github.com/barendventer/exfol/issues/8). Current semantic contracts, not Original behavior, govern acceptance. Preserve useful algorithms, shared utilities, research examples and outstanding capability requirements before removing obsolete code, tests and documentation. Adapt inherited algorithms to current semantics; do not reintroduce obsolete tuple, combinator, equality or control-flow assumptions. Record immutable Git references and relevant capability issues; Git history is the archive, not a second maintained engine. Retirement does not wait for feature equivalence. Required gaps remain visible. Coordinate removal with #5/#6, including CLI, browser, editor, packaging and CI; preserve user drafts without silent reinterpretation.
 
 ## Delegation and responsibility boundaries
 
@@ -43,13 +42,11 @@ independent review.
   associations, may appear on either side of an association. Restrict eager
   expression features rather than exclude value families when preserving
   terminating mandatory analysis.
-- `higher-order-tests` contains deliberate failing acceptance cases for required
-  functionality. Do not mark them pending or assert that unsupported errors are
-  the desired behavior. Report these failures separately from regressions.
+- Required higher-order acceptance gaps remain failures; translate useful Original cases to current semantics.
 
 - Reusable inspection is an invariant: reconstruction preserves meaning and a
-  second round trip preserves canonical representation. Extend `round-trip-tests`
-  for new value forms and transformations. The first-order suite must pass; new
+  second round trip preserves canonical representation. Extend current round-trip coverage
+  for new value forms and transformations; new
   required acceptance cases must never be marked pending or expected errors. See
   docs/inspection-round-trip.md.
 - Keep documentation current; delete superseded descriptions and leave historical
@@ -58,9 +55,7 @@ independent review.
   added complexity. Prefer derived information and enforced invariants over
   independently maintained redundant fields; do not assume a traversal is too
   expensive without evidence.
-- The current Association constructor is unchecked: producers and transformations
-  must preserve local/captured variable scope across input, output, and constraints,
-  including nested binders. See the binder-safety milestone in docs/roadmap.md.
+- Preserve binder scope across input, output, constraints and nested associations.
 - Prefer GADT declarations, explicit signatures, qualified imports, and clear names.
   Import standard class operators such as `(<|>)` unqualified where that improves
   readability, from their defining abstraction (for example Control.Applicative).
@@ -85,41 +80,14 @@ independent review.
   lexical environment when combining branches; strict value-only APIs reject them.
   Retained disequalities are part of those contexts. A satisfiability witness is
   proof machinery and must never replace the symbolic solution space.
-- Ordinary relation-key matching uses canonical literal equality of closed values,
-  not diagnostic semantic comparison. Caller logical variables still unify.
-  Preserve unordered association sets, association-local alpha-renaming, tuple
-  order, sharing and nested scope. See docs/relation-value-equality.md.
-- Do not derive structural equality and present it as extensional or alpha equality.
-  Bare assertions compare representations, not semantic interpretations.
-  Diagnostic partial equalities use explicit true/false/unprovable results;
-  differing rule representations do not alone establish semantic inequality.
-  Preserve complete alternative-set comparison and the distinction between failed
-  lookup and returned empty values. Strict/permissive diagnostic assertion forms
-  are separate from bare assert; permissive acceptance never turns unprovable true.
+- Follow the current extensional comparison contract; representation differences alone do not establish inequality. Preserve scoped binders, correlations and unresolved comparison obligations.
 - Keep CLI integration tests at the process boundary, using `.exfol` fixtures and
   expected output. Cover failure exit codes and diagnostics as well as success.
 - Keep diagnostic provenance outside semantic relation/constraint data.
 - Analyzer termination is mandatory; document a termination argument for solver
   extensions. Symbolic recursion is returned data, not recursive definition execution.
-- Evaluate `then` and `else` eagerly at compile time in this first pass.
 
-- Nested evaluator patterns distinguish local binders, nested scoped constructors,
-  and explicit `^(expression)` enclosing references. Inner input parameters shadow
-  outer names. Traverse captures without rebinding child locals. Follow session
-  variables inside captured relations for occurs checks; ignore formal binders.
-  Source reconstruction uses nonrecursive `let` bindings to preserve shared hidden
-  variables across alternatives and later calls. See docs/captures.md.
-
-- Stopped work must expose reusable ordinary expressions, retaining scope,
-  constraints and resolved effects. Keep stopped status distinct from success.
-  `renderResidualSource` and `renderSourceBranches` cover individual alternatives;
-  a combined mixed-outcome expression is not implemented. See docs/residual-source.md.
-
-- Parameterized `then`/`else` operands use finite `Pattern.Combine` templates.
-  Traverse both operands in every scope transformation. Incomplete construction
-  retains a specialized lookup with the already allocated output-only IDs, never
-  the original uninstantiated rule. Keep invalid operands distinct from incomplete
-  work and from an empty relation value. See docs/parameterized-combinations.md.
+- Stopped work retains semantic obligations, scope, constraints and resolved effects; programs cannot observe its residual representation. Reconstruct faithfully where supported.
 
 ## Development commands
 
@@ -141,12 +109,6 @@ existing bounded test runner and original exit statuses. See docs/agent-workflow
 - `./scripts/dev check` (Nix package checks)
 - `./scripts/dev docs`
 - `./scripts/dev repl`
-- `./scripts/dev parse examples/booleans.exfol`
-- `./scripts/dev eval examples/evaluation.exfol`
-- `./scripts/dev verify examples/assertions.exfol`
-- `./scripts/dev inspect examples/residuals.exfol 'accept(x)'`
-- `./scripts/dev source examples/explicit-constraints.exfol 'apart'`
-- `./scripts/dev sources examples/residuals.exfol 'x(1)'`
 - `./scripts/dev editor`
 
 Do not fall back silently to a globally installed toolchain. If Nix or another
