@@ -8,7 +8,7 @@ import platform
 import subprocess
 import sys
 
-root = pathlib.Path(__file__).resolve().parents[2]
+root = pathlib.Path(os.getenv('EXFOL_SOURCE_ROOT', pathlib.Path(__file__).resolve().parents[2])).resolve()
 output = pathlib.Path(sys.argv[1]).resolve()
 def git(*args):
     return subprocess.check_output(['git','-C',str(root),*args],text=True).strip()
@@ -25,15 +25,16 @@ for path in sorted(output.rglob('*')):
             'bytes':path.stat().st_size}
 source_commit = git('rev-parse','HEAD')
 run_id = os.getenv('GITHUB_RUN_ID')
+attempt = os.getenv('GITHUB_RUN_ATTEMPT', '1')
 groups = {}
 for directory in sorted(output.iterdir()):
     if directory.is_dir():
         members = [name for name in files if name.startswith(directory.name+'/')]
         groups[directory.name] = {
-            'name':f'{directory.name}-{source_commit}-{run_id}' if run_id else None,
+            'name':f'{directory.name}-{source_commit}-{run_id}-{attempt}' if run_id else None,
             'available':bool(members) or directory.name == 'evidence', 'files':members}
 groups.setdefault('evidence', {
-    'name':f'evidence-{source_commit}-{run_id}' if run_id else None,
+    'name':f'evidence-{source_commit}-{run_id}-{attempt}' if run_id else None,
     'available':True, 'files':[]})
 groups['evidence']['metadata'] = 'manifest.json'
 manifest = {

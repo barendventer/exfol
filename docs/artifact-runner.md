@@ -87,11 +87,14 @@ preferred future route for public PR validation.
 ## Packages and provenance
 
 Every output group is a separately downloadable Actions artifact named
-`GROUP-SOURCE_SHA-RUN_ID`, retained for **14 days**. `evidence` contains the shared
+`GROUP-SOURCE_SHA-RUN_ID-ATTEMPT`, retained for **14 days**. `evidence` contains the shared
 machine-readable manifest with exact checked-out commit/tree, workflow SHA/ref,
 run/attempt identity, lock hash, platform, individual exit statuses and SHA256 for
 each available file. Source SHA and workflow SHA may differ when requesting an
-older reviewed commit. Each build/test command has a 100-minute outer deadline;
+older reviewed commit. The workflow-version manifest formatter describes that
+source checkout, so historical builds use the current artifact naming protocol.
+Attempt-qualified names preserve earlier evidence when rerunning failed jobs.
+Each build/test command has a 100-minute outer deadline;
 its log retains at most 16 MiB plus a truncation marker (bounded head and tail),
 while fully draining output and preserving the command's original exit status.
 The existing agent-check wrapper records original versus retained byte counts.
@@ -140,8 +143,8 @@ portable or install-tested.
 ```sh
 gh run list --workflow artifacts.yml --json databaseId,displayTitle,headSha,conclusion
 gh api repos/barendventer/exfol/actions/runs/RUN_ID/artifacts
-gh run download RUN_ID --name wasm-SOURCE_SHA-RUN_ID --dir downloaded/wasm
-gh run download RUN_ID --name evidence-SOURCE_SHA-RUN_ID --dir downloaded/evidence
+gh run download RUN_ID --name wasm-SOURCE_SHA-RUN_ID-ATTEMPT --dir downloaded/wasm
+gh run download RUN_ID --name evidence-SOURCE_SHA-RUN_ID-ATTEMPT --dir downloaded/evidence
 node downloaded/wasm/wasi-probe.mjs downloaded/wasm/exfol.wasm source.exfol '(3=>9) 3'
 # Original mode:
 node downloaded/wasm/wasi-probe.mjs downloaded/wasm/exfol.wasm source.exfol '5' inspect

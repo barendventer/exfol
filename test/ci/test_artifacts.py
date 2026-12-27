@@ -71,15 +71,30 @@ class ArtifactTests(unittest.TestCase):
 
     def test_partial_manifest_identifies_evidence_when_bootstrap_never_started(self):
         self.out.mkdir()
-        with mock.patch.dict(os.environ,{'GITHUB_RUN_ID':'123'}):
+        with mock.patch.dict(os.environ,{'GITHUB_RUN_ID':'123','GITHUB_RUN_ATTEMPT':'2'}):
             result=self.script('manifest.py')
         self.assertEqual(result.returncode,0,result.stderr)
         manifest=json.loads((self.out/'manifest.json').read_text())
         evidence=manifest['artifact_groups']['evidence']
-        self.assertEqual(evidence['name'],f'evidence-{self.git("rev-parse","HEAD")}-123')
+        self.assertEqual(evidence['name'],f'evidence-{self.git("rev-parse","HEAD")}-123-2')
         self.assertEqual(evidence['metadata'],'manifest.json')
         self.assertTrue(evidence['available'])
         self.assertEqual(manifest['steps'],{})
+
+    def test_workflow_manifest_driver_can_describe_a_different_source_checkout(self):
+        driver=pathlib.Path(self.temporary.name)/'workflow-manifest.py'
+        shutil.copy(SOURCE/'scripts/ci/manifest.py',driver)
+        (self.root/'scripts/ci/manifest.py').write_text('raise SystemExit("old driver must not run")\n')
+        self.git('add','.')
+        self.git('-c','user.name=CI test','-c','user.email=ci@example.invalid','commit','-qm','older driver')
+        self.out.mkdir()
+        result=subprocess.run([sys.executable,str(driver),str(self.out)],capture_output=True,text=True,
+            env={**os.environ,'EXFOL_SOURCE_ROOT':str(self.root),'GITHUB_RUN_ID':'123','GITHUB_RUN_ATTEMPT':'3'})
+        self.assertEqual(result.returncode,0,result.stderr)
+        manifest=json.loads((self.out/'manifest.json').read_text())
+        commit=self.git('rev-parse','HEAD')
+        self.assertEqual(manifest['source_commit'],commit)
+        self.assertEqual(manifest['artifact_groups']['evidence']['name'],f'evidence-{commit}-123-3')
 
     def test_bounded_logs_keep_head_tail_and_drain_entire_stream(self):
         spec=importlib.util.spec_from_file_location('agent_check',SOURCE/'scripts/agent-check.py')
