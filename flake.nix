@@ -84,6 +84,10 @@
         let env = environment system;
         in {
           default = env.package;
+          # Artifact packaging is separate from the test job. Required failing
+          # acceptance suites still run and fail visibly in CI.
+          native-cli = env.pkgs.haskell.lib.justStaticExecutables
+            (env.pkgs.haskell.lib.dontCheck env.package);
           editor = env.editor;
           highlighting = env.highlightingCheck;
           syntax-extension = env.exfolSyntax;
@@ -127,6 +131,15 @@
       devShells = forAllSystems (system:
         let env = environment system;
         in {
+          ci = env.haskell.shellFor {
+            packages = _: [ env.package ];
+            EXFOL_DEV_SHELL = "1";
+            nativeBuildInputs = [ env.haskell.cabal-install env.haskell.doctest
+              env.pkgs.coreutils env.pkgs.python3 env.pkgs.pkg-config
+              env.pkgs.git env.pkgs.xz env.pkgs.nodejs
+              env.pkgs.actionlint env.pkgs.shellcheck ];
+            withHoogle = false;
+          };
           default = env.haskell.shellFor {
             # Include optional test dependencies in the shell without enabling
             # randomized sampling in ordinary package checks.

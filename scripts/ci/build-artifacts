@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Run in the pinned shell. Output stays outside the checkout (Nix source input).
+set -euo pipefail
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$root"
+output="$(realpath -m "${1:?Supply an artifact directory outside the checkout}")"
+case "$output/" in "$root/"*) echo 'Artifacts must be outside the checkout.' >&2; exit 2;; esac
+[[ -z $(git status --porcelain) ]] || { echo 'Refusing artifacts from an uncommitted tree.' >&2; exit 2; }
+for generated in sites/exfol-playground/dist sites/exfol-playground/engine; do
+  [[ ! -e "$generated" ]] || {
+    echo "Refusing stale generated output: $generated; use a fresh checkout." >&2; exit 2;
+  }
+done
+if [[ -d "$output" && -n $(find "$output" -mindepth 1 -maxdepth 1 -print -quit) ]]; then
+  echo 'Refusing to mix artifacts with an earlier run; use a fresh output directory.' >&2
+  exit 2
+fi
+mkdir -p "$output"/{wasm,playground,engine-source,native,editor-syntax,sources,inventories,evidence}
+failed=0
+step() {
+  local label="$1"; shift
+  set +e
+  EXFOL_CHECK_LOG_DIR="$output/evidence/checks" EXFOL_CHECK_MAX_LOG_BYTES=16777216 \
+    python3 scripts/agent-check.py run "$label" -- timeout --signal=TERM --kill-after=30s 100m "$@" \
+    >"$output/evidence/$label.log" 2>&1
+  local status=$?
+  set -e
+  printf '%s\n' "$status" >"$output/evidence/$label.status"
+  printf '%s: exit %s\n' "$label" "$status"
+  if (( status != 0 )); then failed=1; fi
+}
+# This trap also describes interrupted builds; missing statuses stay missing.
+trap 'python3 scripts/ci/manifest.py "$output"' EXIT
+step inventories python3 scripts/ci/inventory.py "$output/inventories"
+step toolchain bash -c 'nix --version; ghc --version; cabal --version; git --version'
+step infrastructure bash -c 'python3 -m unittest discover -s test/ci && actionlint .github/workflows/artifacts.yml'
+step native-build nix build .#native-cli --out-link "$output/native/result"
+if [[ -L "$output/native/result" ]]; then
+  package="$(readlink -f "$output/native/result")"
+  printf '%s\n' "$package" >"$output/native/package-path.txt"
+  # shellcheck disable=SC2016 # Positional parameters expand in the child bash.
+  step native-closure bash -c 'set -euo pipefail; mapfile -t paths < <(nix-store -qR "$1"); nix-store --export "${paths[@]}" | xz -T2 > "$2"' \
+    bash "$package" "$output/native/closure.nar.xz"
+  step native-smoke "$package/bin/exfol-next" probe examples/next/relation-synthesis.exfol '5'
+  step original-smoke "$package/bin/exfol" parse examples/booleans.exfol
+  # shellcheck disable=SC2016 # The child receives the executable as $1.
+  step native-standard-io bash -c 'printf "native bundle I/O smoke\n" | "$1" run --standard-io desktop/flatpak/smoke-io.exfol' \
+    bash "$package/bin/exfol-next"
+fi
+# Keep known required gaps visible; upload available outputs even on exit != 0.
+step tests ./scripts/dev test --keep-going
+step playground ./scripts/dev playground-build
+if [[ -f sites/exfol-playground/dist/exfol.wasm ]]; then
+  cp sites/exfol-playground/dist/exfol.wasm scripts/ci/{wasi-probe,verify-wasi}.mjs "$output/wasm/"
+  if [[ -L "$output/native/result" ]]; then
+    step wasi-verify nix shell .#browser-toolchain --command node scripts/ci/verify-wasi.mjs \
+      "$output/wasm/exfol.wasm" "$package/bin/exfol-next"
+  else
+    step wasi-verify nix shell .#browser-toolchain --command node scripts/ci/verify-wasi.mjs "$output/wasm/exfol.wasm"
+  fi
+  # shellcheck disable=SC2016 # The child owns this loop variable.
+  step playground-layout bash -c 'for file in exfol.wasm app.js worker.js index.html style.css examples.json next-examples.json licenses.txt; do test -f "sites/exfol-playground/dist/$file" || { echo "Missing required playground file: $file" >&2; exit 1; }; done'
+  if [[ $(cat "$output/evidence/playground-layout.status") == 0 ]]; then
+    step playground-package tar -cJf "$output/playground/playground.tar.xz" -C sites/exfol-playground dist
+  fi
+  step engine-rebuild nix shell .#browser-toolchain --command bash -c \
+    'cd sites/exfol-playground/engine/browser && wasm32-wasi-cabal build exe:exfol-browser --offline'
+  if [[ $(cat "$output/evidence/engine-rebuild.status") == 0 ]]; then
+    step engine-source-package tar --exclude=engine/browser/dist-newstyle \
+      -cJf "$output/engine-source/engine-source.tar.xz" -C sites/exfol-playground engine
+  fi
+fi
+# Export tracked source only: failed tests may leave ignored generated files.
+# shellcheck disable=SC2016 # The child receives its destination as $1.
+step editor-source-package bash -c 'set -o pipefail; git archive --format=tar HEAD:editor exfol | xz -T2 > "$1"' \
+  bash "$output/editor-syntax/editor-syntax.tar.xz"
+# shellcheck disable=SC2016
+step example-source-package bash -c 'set -o pipefail; git archive --format=tar HEAD library examples LICENSE | xz -T2 > "$1"' \
+  bash "$output/sources/library-and-examples.tar.xz"
+rm -f "$output/native/result"
+exit "$failed"

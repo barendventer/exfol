@@ -1,0 +1,33 @@
+FROM docker.io/library/debian@sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b
+
+ARG RUNNER_VERSION=2.339.1
+ARG RUNNER_SHA256=54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f
+ARG NIX_VERSION=2.35.6
+ARG NIX_SHA256=b12ab64a291e41846b9da37b7f56eafa7683deaa267bafb2ed43440ab2f45f13
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash ca-certificates curl git gzip libicu72 libkrb5-3 libssl3 \
+    liblttng-ust1 libstdc++6 libunwind8 procps python3 tar unzip xz-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 1000 --shell /bin/bash runner \
+    && mkdir -p /nix /etc/nix /home/runner/actions \
+    && chown -R runner:runner /nix /home/runner
+RUN curl -fLsS "https://releases.nixos.org/nix/nix-${NIX_VERSION}/nix-${NIX_VERSION}-x86_64-linux.tar.xz" -o /tmp/nix.tar.xz \
+    && echo "${NIX_SHA256}  /tmp/nix.tar.xz" | sha256sum -c - \
+    && tar -xJf /tmp/nix.tar.xz -C /tmp \
+    && su runner -c "/tmp/nix-${NIX_VERSION}-x86_64-linux/install --no-daemon --yes" \
+    && rm -rf /tmp/nix* \
+    && printf 'experimental-features = nix-command flakes\nsandbox = false\nmax-jobs = 1\ncores = 2\n' > /etc/nix/nix.conf
+RUN curl -fLsS "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" -o /tmp/runner.tar.gz \
+    && echo "${RUNNER_SHA256}  /tmp/runner.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/runner.tar.gz -C /home/runner/actions \
+    && rm /tmp/runner.tar.gz \
+    && chown -R runner:runner /home/runner/actions
+COPY ci/runner/entrypoint ci/runner/register /usr/local/bin/
+COPY ci/runner/smoke.nix /home/runner/smoke.nix
+RUN chmod 755 /usr/local/bin/entrypoint /usr/local/bin/register
+USER runner
+ENV PATH=/home/runner/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin \
+    CABAL_DIR=/home/runner/.cabal XDG_CACHE_HOME=/home/runner/.cache \
+    EXFOL_TEST_LIMIT_MODE=heap
+WORKDIR /home/runner/actions
+ENTRYPOINT ["/usr/local/bin/entrypoint"]

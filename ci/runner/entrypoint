@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ ${1:-} == smoke ]]; then
+  nix --version
+  result="$(nix build --no-link --print-out-paths --file /home/runner/smoke.nix)"
+  cat "$result"
+  exit 0
+fi
+while [[ ! -f /home/runner/actions/.configured ]]; do sleep 1; done
+exec ./run.sh
