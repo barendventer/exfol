@@ -199,3 +199,10 @@ extraction, the local pending-context readback, and complex negative-lookup sour
 stability. Broader correlation/module/checkpoint failures remain explicitly red.
 The interrupted producer-metadata refactor has not acquired independent review;
 its earlier review approved only the supporting cached-producer changes.
+
+The draft is [PR #7](https://github.com/barendventer/exfol/pull/7), not merged.
+Comparison with committed-master CI also identifies inherited prototype
+regressions in local pending-context readback, complex negative-lookup stability,
+already-ground condition support, and three singleton/shared-correlation cases.
+They predate this resumption but still block integration; the new complete-tuple
+conditional-field case is a required unimplemented acceptance as well.
