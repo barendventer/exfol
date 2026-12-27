@@ -35,6 +35,28 @@ Non-reducible any/all expressions can be valid representable intensions, not nec
 
 Types are ordinary inhabitant relations. A prospective definition is `typeFrom = ?inhabitants => (?candidate : (any candidate from inhabitants)) => candidate;`. Constraint-position exposure tests membership; exact extension equality uses ordinary equality with all. No special host type machinery or second association constructor is required by the examples so far.
 
+### Logical introductions survive enclosing-expression failure
+
+Non-strict application must preserve in-scope logical introductions even when an enclosing LHS expression has no successful result. Introduction, identity, independently justified matching information, constraints on a variable, and definedness of the enclosing expression are distinct. Do not require a successful whole-pattern witness merely to discover its binders or retain independently justified bindings.
+
+Prospective acceptance examples (ordinary association scope):
+
+```exfol
+(?x : any {}) => x
+[?x, any {}] => x
+```
+
+Applied to 5 and [5,6] respectively, these return 5: the input correspondence for x is independently available, despite failure of the enclosing expression. A demanded restriction on x, e.g. `(?x : eq x 3) => x` applied to 5, still refutes. Non-strictness is not permission to discard constraints on demanded values, to extract arbitrary witnesses from inconsistent contexts, or to ignore an explicitly demanded exact match. A complete product evaluated as a value still requires all its fields.
+
+Implementation instructions:
+
+- Discover lexical introductions independently of successful evaluation; retain their identity and scope through matching, substitution, reduction, suspension and reconstruction. Do not allocate fresh replacements on failure or replay.
+- Separate local definedness obligations from independently justified bindings and demanded constraints. Retain partial structural correspondences even if an unrelated component refutes; do not make successful whole-pattern evaluation a prerequisite for accessing them.
+- Preserve provenance and correlations: a binding supported only by a refuted alternative is not independently justified. Do not leak its conditional constraints, or turn contradiction into an unconstrained successful witness.
+- Preserve empty extensions as empty: a reference to a variable bound to an absent argument does not invent a value, while collection of that reference can return {}. Unused absence must not refute an independent result.
+- Respect lexical boundaries, including comprehension-local source refinement. This rule does not export local binders or imply per-reference freshening.
+- Formalize demand and constraint ownership compositionally, including the distinction between a guard on enclosing definedness and a restriction on the demanded binding. The examples are required observations, not an algorithm or a general rule to erase guards. If the evaluator cannot justify the distinction, retain unresolved work rather than guess.
+
 See [acceptance matrix](extension-acceptance.md) for concrete observations, including sharing, guards, exact matching, empty arguments and relational comprehensions. Formalization obligations (not competing design choices): precise binder/domain elaboration for arbitrary expressions, captured identity scope, nested variance, precedence, exact coverage and symbolic reconstruction. Do not silently settle these through implementation heuristics. Coordinate #3, #6 and #8; issue #5 will be reconciled after review.
 
 The laws and examples below describe the **currently implemented strict
