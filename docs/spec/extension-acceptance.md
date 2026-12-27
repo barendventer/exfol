@@ -11,7 +11,7 @@ b = any {"true"; "false"};
 [b,b]
 ```
 
-Only the two diagonal pairs are permitted. Separate introductions, not repeated references, permit independent choices. Defer commitment to both fresh and sealed until after module implementation; fresh remains reserved. Investigate association-local scope and module instantiation then. Types no longer motivate new freshness syntax.
+Direct tuple construction accumulates alternatives at each index while preserving shared provenance. Explicit parameter selection yields only the two diagonal pairs. Separate introductions, not repeated references, permit independent choices. Defer commitment to both fresh and sealed until after module implementation; fresh remains reserved. Investigate association-local scope and module instantiation then. Types no longer motivate new freshness syntax.
 
 ```exfol
 typeFrom = ?inhabitants =>
@@ -29,10 +29,10 @@ Types are ordinary inhabitant relations. Constraint-position any tests membershi
 | Boolean 5 | Refutation |
 | Boolean ?x | Either Boolean string |
 | [Boolean,Boolean] | Pair of the same type relation, not pairs of inhabitants |
-| [Boolean ?x, Boolean ?y] | Four independent inhabitant pairs |
-| [Boolean ?x, Boolean x] | Two diagonal inhabitant pairs |
-| [b,b] | Two diagonal pairs |
-| [any {1;2}, any {1;2}] | Four pairs from distinct introductions |
+| [Boolean ?x, Boolean ?y] | Independent logical introductions; preserve joint constraints, no implicit tuple distribution |
+| [Boolean ?x, Boolean x] | Shared logical introduction; preserve correlation, no implicit tuple distribution |
+| [b,b] | One indexed relation with both alternatives at both indices, preserving shared provenance; explicit parameter selection gives diagonal tuple alternatives |
+| [any {1;2}, any {1;2}] | One indexed relation with both alternatives at each index; no implicit distribution |
 
 ## Original matrix translated
 
@@ -83,21 +83,37 @@ f = (any (?x : odd x) from ?S) => S;
 
 Independent odd/even comprehensions over S={1;2;3;4} return {1;3} and {2;4} without changing S outside either comprehension. Test arbitrary expression heads: all (square ?x) from {1;2;3} gives {1;4;9}; with f = any {1=>10;1=>11;2=>20;2=>21}, all (f ?x) from {1;2} gives {10;11;20;21}. These examples assume the intended domain binding of the introduced x; formalize that rule rather than inventing an evaluator heuristic.
 
-Test exact successful coverage as well as rejection, known collection targets, nested variance and candidate duality equations in both positions. Retain non-reducible any/all expressions as valid intensions where justified, distinguish them from suspensions, and test later refinement and reconstruction without premature enumeration or false emptiness.
+Test exact successful coverage as well as rejection for contravariant all and explicit extension equality. Test known collection targets, nested variance and candidate duality equations in both positions. Do not impose exact input coverage on plain any as a special case. Compare `any S` with `any ?x from S` for fresh x, including known sources, empty input and unmatched inhabitants. Test `(?x : eq (all x) {1;2;3}) => 5` for exact extension equality, rejecting proper subsets, supersets and empty input. Nested collection inside sets and indexed associations remains an independent formalization obligation. Retain non-reducible any/all expressions as valid intensions where justified, distinguish them from suspensions, and test later refinement and reconstruction without premature enumeration or false emptiness.
 
-## Non-strict logical introductions and partial matching
-
-Required observations for the redesign, not current evaluator behavior. Assume eq is the ordinary equality constraint.
+## Non-strict application and monotonic refinement
 
 | Expression | Expected observation |
 | --- | --- |
-| ((?x : any {}) => x) 5 | 5; independently justified binding survives enclosing failure |
-| ([?x, any {}] => x) [5,6] | 5; unrelated failed field does not erase x |
-| ((?x : eq x 3) => x) 5 | Refutation; demanded restriction contradicts input |
+| ((?x : any {}) => x) 5 | Refutation; explicit impossible constraint |
+| ([?x, any {}] => x) [5,6] | Refutation; impossible completeness guard and missing index |
+| ((?x : eq x 3) => x) 5 | Refutation |
 | ((?x : eq x 3) => x) 3 | 3 |
-| (?x => x) (any {}) | No results; no invented inhabitant |
+| (?x => x) (any {}) | No results |
 | (?x => all x) (any {}) | {} |
 | (?x => 5) (any {}) | 5 |
-| [5, any {}] | No results; explicit complete-product construction remains strict |
+| (?x => ?ignored => x) 5 (any {}) | 5 |
 
-Also exercise repeated references to surviving binders, nested partial patterns, order of discovery and refinement, capture-safe beta reduction, reconstruction and resumption. Verify that bindings supported only by failed alternatives do not leak, that independently required contradictory constraints still refute, and that comprehension-local binders do not escape their scope. Preserve identity and allocation counts. Formalize the distinction between enclosing definedness and demanded restrictions before implementing dependent rules; do not implement this as unconditional guard removal.
+Preserve lexical identities and independently supported constraints; no successful bindings from refuted contexts. Test reconstruction, resumption, scope and allocation counts. A distinguishing positive case for a binder introduced inside a failing expression remains open.
+
+## Complete tuples and explicit distribution
+
+| Expression | Expected observation |
+| --- | --- |
+| [any {1;2},3] | {0 => 1; 0 => 2; 1 => 3} |
+| [5,any {}] | No results |
+| [5,{}] | {0 => 5; 1 => {}} |
+| [5,?x] | {0 => 5; 1 => ?x}; known index domain, underspecified output |
+| [5,all (any {})] | {0 => 5; 1 => {}} |
+| {0 => 5; 1 => any {}} | {0 => 5} |
+| (?x => [x,3]) (any {1;2}) | [1,3] or [2,3] |
+| (?x => [x,x]) (any {1;2}) | Diagonal alternatives only |
+| (?x => ?y => [x,y]) (any {1;2}) (any {3;4}) | Four independent tuple alternatives |
+
+Reject old partial tuple syntax in the migrated parser; preserve grouping. Test jointly incompatible field guards, unresolved and intensional fields, exact matching, shared identities and hygienic elaboration without replay. No primitive arrays or special indexing syntax. Explicit distribution cases are application acceptance targets, not an enumeration algorithm.
+
+Check tuple lookup: (any [5,6]) 0 returns 5; [5,6] 0 and {0 => 5; 1 => 6} 0 refute. all [5,6] returns {{0 => 5; 1 => 6}}. With at = ?i => ?a => (any a) i, at 0 [5,6] returns 5. Derive contravariant tuple observations by comparing each pattern with its hygienic elaboration, including missing and extra indices, incompatible literals and successful complete inputs. Probe `([?x,?y] => x) {0 => 5}`, `([?x,?y] => x) [5,6]`, `([?x,?y] => x) [5,6,7]`, `([1,?x] => x) [2,5]` and `([1,?x] => x) {1 => 5}`. These are derivation probes, not independent tuple-specific acceptance requirements. Preserve explicit impossible-guard refutation. Do not change any/all or ordinary matching to enforce tuple ergonomics; tuples have no implicit exposure. Strengthened library indexing constraints remain a future investigation.
