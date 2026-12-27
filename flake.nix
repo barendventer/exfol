@@ -131,6 +131,10 @@
       devShells = forAllSystems (system:
         let env = environment system;
         in {
+          runner = env.pkgs.mkShell {
+            packages = [ env.pkgs.python3 env.pkgs.gh env.pkgs.podman
+              env.pkgs.coreutils ];
+          };
           ci = env.haskell.shellFor {
             packages = _: [ env.package ];
             EXFOL_DEV_SHELL = "1";

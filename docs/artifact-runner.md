@@ -217,3 +217,91 @@ native executable. Runner registration was ephemeral and removed after the job.
 Push builds use the exact pushed SHA, retain the same owner/master trust guard,
 and publish failure evidence without disguising language-test failures. Each
 push needs an available one-job runner; the lifecycle command above starts one.
+
+## Automatic local provisioning
+
+`scripts/ci/runner-auto` polls only `artifacts.yml` push runs from this repository's
+`master`, created and retriggered by `barendventer`. It requires the source SHA to
+remain in master history, a queued `artifacts` job, and the exact run/attempt label
+`exfol-artifacts-RUN_ID-ATTEMPT`. This prevents the newly registered runner from
+accepting a different queued build. Manual dispatch still uses its explicit label
+and the manual lifecycle commands; automatic provisioning does not claim it.
+The repository remains the trust boundary: maintainers must not add untrusted
+workflows targeting these labels. No public-PR autoscaling is provided.
+
+The controller calls the existing `runner start/stop/remove` commands. It preserves
+the image, three named caches, resource limits, one-job registration and host-only
+GitHub credential. Only ownership/job labels are added to the container. No extra
+host mounts, tokens, sockets or services are exposed to builds. It does not build
+or update the runner image automatically; use `runner build` when updating pins.
+
+A private state directory (`$XDG_STATE_HOME/exfol-ci`, normally
+`~/.local/state/exfol-ci`) records intent before provisioning. A host file lock and
+fixed Podman container name prevent duplicate launches. It handles stopped owned
+containers and stale registrations, including partial startup after a controller
+restart. Unmarked/manual containers are left alone. Registration retries have a
+10-minute cooldown and at most three launches per job/attempt; rerunning the
+GitHub job starts a new attempt. Recent retry history is bounded to 100 entries.
+
+After each job the runner normally exits and deregisters itself. The next tick
+saves up to 1 MiB of recent listener logs in `last-runner.log`, removes the container
+and removes any leftover registration. An unclaimed runner is stopped after ten
+minutes; completed jobs get three minutes to finish listener shutdown. A known
+owned container has a hard 210-minute lifetime, including during API outages.
+Network errors otherwise defer provisioning instead of guessing that work is safe.
+The controller does not stop an active build just because local launching is paused.
+
+For a temporary foreground session (no service installation):
+
+```sh
+export CONTAINER_HOST=unix:///run/user/$(id -u)/podman/podman.sock
+nix develop .#runner --command python3 scripts/ci/runner-auto watch
+# Or reconcile once:
+nix develop .#runner --command python3 scripts/ci/runner-auto once
+```
+
+A minute-scale **user timer is prepared but installation requires approval**:
+
+```sh
+# Preview the exact units; makes no host changes:
+nix develop .#runner --command python3 scripts/ci/install-runner-service.py
+# Only after approval; installs two files under ~/.config/systemd/user:
+nix develop .#runner --command python3 scripts/ci/install-runner-service.py --install
+systemctl --user status exfol-artifact-provision.timer
+journalctl --user -u exfol-artifact-provision.service
+```
+
+The unit runs `nix develop .#runner` from this checkout, uses the existing user
+`podman.socket`, and reconciles once every minute. The small pinned runner shell
+contains Python, GitHub CLI and Podman; it does not build the language evaluator.
+Existing host `gh` authentication must permit repository runner administration.
+Credentials stay in the host user's existing credential store. No configuration of
+NixOS, system services, user lingering or credentials is performed by the installer.
+The checkout must stay at a stable path and contain the launcher. Keep its trusted
+CI scripts current without overwriting unrelated uncommitted development work.
+
+Pause and resume launches without interrupting active builds or their cleanup:
+
+```sh
+nix develop .#runner --command python3 scripts/ci/runner-auto pause
+nix develop .#runner --command python3 scripts/ci/runner-auto status
+nix develop .#runner --command python3 scripts/ci/runner-auto resume
+```
+
+A launch already committed when pause is requested may finish provisioning. To
+stop polling entirely, `systemctl --user disable --now exfol-artifact-provision.timer`;
+leave polling enabled while paused if an active build still needs cleanup.
+For removal, disable the timer, wait for any service invocation/build to finish,
+remove the two `exfol-artifact-provision` units, then reload the user manager.
+Persistent caches are retained unless separately purged through the lifecycle tool.
+
+Limitations: polling adds about a minute of latency and requires this host to be
+awake, its user manager/socket available, GitHub reachable and host authentication
+valid. Surviving logout/reboot requires user-manager lingering to be configured
+separately (not changed by these tools). One host/runner processes jobs serially;
+GitHub's existing concurrency policy can replace pending runs. Each queue query
+examines at most 100 queued and 100 in-progress runs; workflow jobs are limited to
+100 per attempt. This workflow has one job. Listener logs keep only the last
+cleaned runner; Actions logs/artifacts retain build evidence for 14 days. The
+existing evaluator acceptance failures continue to make build conclusions red
+while packages and failure evidence are uploaded normally.

@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Host-only, single-capacity provisioning for trusted master artifact jobs."""
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+REPO = 'barendventer/exfol'
+OWNER = 'barendventer'
+NAME = 'exfol-artifact-runner'
+MANAGER = 'exfol-runner-auto-v1'
+WORKFLOW = '.github/workflows/artifacts.yml'
+
+
+class CommandError(RuntimeError):
+    pass
+
+
+def eligible(run):
+    return (run.get('event') == 'push' and run.get('head_branch') == 'master'
+            and run.get('path') == WORKFLOW
+            and run.get('repository', {}).get('full_name') == REPO
+            and run.get('head_repository', {}).get('full_name') == REPO
+            and run.get('actor', {}).get('login') == OWNER
+            and run.get('triggering_actor', {}).get('login') == OWNER
+            and re.fullmatch(r'[0-9a-f]{40}', run.get('head_sha', '')) is not None)
+
+
+def job_label(run):
+    return f'exfol-artifacts-{int(run["id"])}-{int(run["run_attempt"])}'
+
+
+class Controller:
+    def __init__(self, directory, clock=time.time):
+        self.directory = directory
+        self.clock = clock
+        self.file = directory / 'state.json'
+        self.state = json.loads(self.file.read_text()) if self.file.exists() else {'attempts': {}}
+        self.podman = ['podman']
+        if os.environ.get('CONTAINER_HOST'):
+            self.podman += ['--remote', '--url', os.environ['CONTAINER_HOST']]
+
+    def save(self):
+        temporary = self.file.with_suffix('.tmp')
+        temporary.write_text(json.dumps(self.state, sort_keys=True) + '\n')
+        temporary.replace(self.file)
+
+    def command(self, args, *, json_output=False):
+        # Authentication stays on the host. Never include output or secrets in errors.
+        try:
+            result = subprocess.run(args, capture_output=True, text=True, timeout=90,
+                                    env={**os.environ, 'GH_DEBUG': '', 'GH_PROMPT_DISABLED': '1'})
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise CommandError(f'{Path(args[0]).name}: {type(exc).__name__}') from None
+        if result.returncode:
+            raise CommandError(f'{Path(args[0]).name}: exit {result.returncode}')
+        return json.loads(result.stdout) if json_output else result.stdout
+
+    def api(self, path):
+        return self.command(['gh', 'api', f'repos/{REPO}/{path}'], json_output=True)
+
+    def container(self):
+        items = self.command(self.podman + ['ps', '-a', '--filter', f'name=^{NAME}$',
+                                          '--format', 'json'], json_output=True)
+        if not items:
+            return None
+        return self.command(self.podman + ['inspect', NAME], json_output=True)[0]
+
+    def lifecycle(self, action, *args, target=None):
+        # Only the non-secret ownership marker is forwarded to the container.
+        previous = {key: os.environ.get(key) for key in ['EXFOL_RUNNER_OWNER', 'EXFOL_RUNNER_JOB']}
+        try:
+            if target:
+                os.environ['EXFOL_RUNNER_OWNER'] = MANAGER
+                os.environ['EXFOL_RUNNER_JOB'] = target['key']
+            self.command([str(ROOT / 'scripts/ci/runner'), action, *args])
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def registrations(self):
+        return [r for r in self.api('actions/runners?per_page=100')['runners'] if r['name'] == NAME]
+
+    def cleanup(self, container, target):
+        if container:
+            self.directory.joinpath('last-runner.log').write_text(
+                self.command(self.podman + ['logs', '--tail', '1000', NAME])[-1024 * 1024:])
+            if container['State']['Running']:
+                self.lifecycle('stop')
+        self.lifecycle('remove')
+        self.state.pop('active', None)
+        # Failed starts or cancelled queues cannot cause a tight relaunch loop.
+        target['retry_after'] = self.clock() + 600
+        self.state['attempts'][target['key']] = target
+        self.save()
+        print(f'Cleaned runner for {target["key"]}', flush=True)
+
+    def reconcile(self):
+        active = self.state.get('active')
+        container = self.container()
+        if container:
+            labels = container.get('Config', {}).get('Labels') or {}
+            if labels.get('io.exfol.ci.owner') != MANAGER:
+                print('Existing runner is not owned by automatic provisioning; leaving it alone.', flush=True)
+                return
+            key = labels.get('io.exfol.ci.job', '')
+            if not active or active['key'] != key:
+                # State loss is recoverable only for a precisely marked owned container.
+                if not re.fullmatch(r'\d+\.\d+\.\d+', key):
+                    raise CommandError('Owned container has invalid job identity')
+                run_id, attempt, job_id = map(int, key.split('.'))
+                active = {'key': key, 'run_id': run_id, 'attempt': attempt, 'job_id': job_id,
+                          'created': self.clock(), 'launches': 1}
+                self.state['active'] = active
+                self.state['attempts'][key] = active
+                self.save()
+        if active:
+            # Bound a broken/lost job even when GitHub is temporarily unreachable.
+            expired = self.clock() - active['created'] > 210 * 60
+            if container and expired:
+                self.cleanup(container, active)
+                return
+            if not container or not container['State']['Running']:
+                self.cleanup(container, active)
+                return
+            job = self.api(f'actions/jobs/{active["job_id"]}')
+            if job['status'] == 'completed':
+                first = active.setdefault('completed_seen', self.clock())
+                self.save()
+                # Give the runner time to report its final status and deregister itself.
+                if self.clock() - first > 180 and not any(r['busy'] for r in self.registrations()):
+                    self.cleanup(container, active)
+            elif job['status'] == 'queued' and self.clock() - active['created'] > 600:
+                if not any(r['busy'] for r in self.registrations()):
+                    self.cleanup(container, active)
+            return
+        if self.directory.joinpath('paused').exists():
+            return
+        # A stale/offline registration must be resolved before a new --replace registration.
+        registrations = self.registrations()
+        if registrations:
+            if any(r['busy'] or r['status'] != 'offline' for r in registrations):
+                return
+            self.lifecycle('remove')
+        candidates = {}
+        for status in ['queued', 'in_progress']:
+            data = self.api(f'actions/workflows/artifacts.yml/runs?event=push&branch=master&status={status}&per_page=100')
+            for run in data['workflow_runs']:
+                if eligible(run):
+                    candidates[(int(run['id']), int(run['run_attempt']))] = run
+        for _, run in sorted(candidates.items()):
+            label = job_label(run)
+            jobs = self.api(f'actions/runs/{run["id"]}/attempts/{run["run_attempt"]}/jobs?per_page=100')['jobs']
+            for job in jobs:
+                if job.get('status') != 'queued' or job.get('name') != 'artifacts' or job.get('labels') != [label]:
+                    continue
+                key = f'{run["id"]}.{run["run_attempt"]}.{job["id"]}'
+                prior = self.state['attempts'].get(key, {})
+                if prior.get('launches', 0) >= 3 or prior.get('retry_after', 0) > self.clock():
+                    continue
+                # A pushed commit must still belong to trusted master history.
+                if self.api(f'compare/{run["head_sha"]}...master')['status'] not in ['ahead', 'identical']:
+                    continue
+                # Refresh immediately before launching to avoid cancelled/already claimed work.
+                if self.api(f'actions/jobs/{job["id"]}')['status'] != 'queued':
+                    continue
+                if self.directory.joinpath('paused').exists():
+                    return
+                target = {'key': key, 'run_id': run['id'], 'attempt': run['run_attempt'],
+                          'job_id': job['id'], 'created': self.clock(),
+                          'launches': prior.get('launches', 0) + 1}
+                self.state['active'] = target
+                self.state['attempts'][key] = target
+                # Keep bounded history. Active/recent entries survive restarts.
+                self.state['attempts'] = dict(sorted(self.state['attempts'].items(),
+                    key=lambda item: item[1]['created'])[-100:])
+                self.save()  # Crash-safe intent is persisted before any resources are created.
+                try:
+                    self.lifecycle('start', label, target=target)
+                except CommandError:
+                    # Reconcile partial registration/container cleanup on the next tick.
+                    raise
+                print(f'Provisioned one-job runner for {key}', flush=True)
+                return
+
+
+@contextlib.contextmanager
+def locked(directory):
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (directory / 'controller.lock').open('a') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['once', 'watch', 'pause', 'resume', 'status'])
+    parser.add_argument('--state-dir', type=Path, default=Path(os.environ.get('XDG_STATE_HOME',
+                        str(Path.home() / '.local/state'))) / 'exfol-ci')
+    parser.add_argument('--interval', type=int, default=60)
+    args = parser.parse_args()
+    if args.interval < 30:
+        parser.error('Polling interval must be at least 30 seconds')
+    os.umask(0o077)
+    if args.action in ['pause', 'resume']:
+        args.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        flag = args.state_dir / 'paused'
+        flag.touch() if args.action == 'pause' else flag.unlink(missing_ok=True)
+        print('Automatic launches paused; active builds still drain.' if args.action == 'pause'
+              else 'Automatic launches resumed.', flush=True)
+        return 0
+    while True:
+        with locked(args.state_dir) as acquired:
+            if not acquired:
+                print('Another provisioning check holds the lock; skipping.', flush=True)
+            elif args.action == 'status':
+                print(json.dumps({'paused': (args.state_dir / 'paused').exists(),
+                      'state': Controller(args.state_dir).state}, indent=2))
+            else:
+                try:
+                    Controller(args.state_dir).reconcile()
+                except (CommandError, ValueError, KeyError) as exc:
+                    print(f'Provisioning deferred: {type(exc).__name__}: {exc}', flush=True)
+                    if args.action == 'once':
+                        return 1
+        if args.action != 'watch':
+            return 0
+        time.sleep(args.interval)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

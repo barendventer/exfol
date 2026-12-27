@@ -20,7 +20,7 @@ concurrency:
 jobs:
   artifacts:
     if: github.repository == 'barendventer/exfol' && github.actor == 'barendventer' && github.ref == 'refs/heads/master'
-    runs-on: ${{ inputs.runner_label || 'exfol-artifacts' }}
+    runs-on: ${{ inputs.runner_label || format('exfol-artifacts-{0}-{1}', github.run_id, github.run_attempt) }}
     timeout-minutes: 180
     env:
       EXFOL_TEST_LIMIT_MODE: heap

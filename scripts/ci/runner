@@ -28,13 +28,15 @@ case "${1:-help}" in
       echo 'Runner container already exists; inspect it before using remove.' >&2; exit 1
     fi
     label="${2:-exfol-artifacts}"
-    [[ "$label" =~ ^exfol-artifacts(-[a-z0-9]+)?$ ]] || exit 2
+    [[ "$label" =~ ^exfol-artifacts(-[a-z0-9]+)*$ ]] || exit 2
     image_id="$("${podman[@]}" image inspect "$image" --format '{{.Id}}')"
     "${podman[@]}" run -d --init --name "$name" --hostname "$name" \
       --memory="${EXFOL_RUNNER_MEMORY:-12g}" --memory-swap="${EXFOL_RUNNER_MEMORY:-12g}" \
       --pids-limit=2048 --cap-drop=ALL --security-opt=no-new-privileges \
       --log-opt=max-size=10mb \
       --env "EXFOL_RUNNER_IMAGE_ID=$image_id" \
+      --label "io.exfol.ci.owner=${EXFOL_RUNNER_OWNER:-manual}" \
+      --label "io.exfol.ci.job=${EXFOL_RUNNER_JOB:-manual}" \
       -v exfol-actions-nix:/nix \
       -v exfol-actions-cabal:/home/runner/.cabal \
       -v exfol-actions-cache:/home/runner/.cache "$image" >/dev/null
@@ -51,7 +53,9 @@ case "${1:-help}" in
   status) "${podman[@]}" ps -a --filter "name=^${name}$" ;;
   stop) "${podman[@]}" stop --time 30 "$name" ;;
   remove)
-    "${podman[@]}" rm "$name"
+    if "${podman[@]}" container exists "$name"; then
+      "${podman[@]}" rm "$name"
+    fi
     # Ephemeral jobs normally remove their registration automatically. Also
     # clean an abandoned/offline registration after its container is removed.
     registrations="$(GH_DEBUG='' gh api --paginate "repos/$repository/actions/runners?per_page=100" \
