@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Current work advances non-strict application and any/all (#5) with guard correctness (#6), alongside prototype retirement (#8). Remaining work targets current capability contracts, not behavioral parity.
+Current work advances non-strict application and extension relationships (#5) with guard correctness (#6), alongside prototype retirement (#8). Remaining work targets current capability contracts, not behavioral parity.
 
 Next is the sole active implementation (decision 2026-12-27). Original is retired as a supported development target; physical removal is tracked in [#8](https://github.com/barendventer/exfol/issues/8). Current semantic contracts, not Original behavior, govern acceptance. Preserve useful algorithms, shared utilities, research examples and outstanding capability requirements before removing obsolete code, tests and documentation. Adapt inherited algorithms to current semantics; do not reintroduce obsolete tuple, combinator, equality or control-flow assumptions. Record immutable Git references and relevant capability issues; Git history is the archive, not a second maintained engine. Retirement does not wait for feature equivalence. Required gaps remain visible. Coordinate removal with #5/#6, including CLI, browser, editor, packaging and CI; preserve user drafts without silent reinterpretation.
 
@@ -86,52 +86,33 @@ surviving alternatives and refuted identities. This remains ahead of broader inv
 block starting #5. See
 [the examples and support boundary](next-constraints.md#free-variables-used-as-constraints).
 
-## Active any/all duality and non-strict application
+## Active extension relationship and non-strict application
 
-Include as-patterns in this syntax iteration: an alias names the already matched
-value and its existing context, introducing no fresh logical variable, equality
-obligation or additional correlation. Alias elimination must preserve sharing,
-captures and nominal identity; it must not duplicate `free`/`new` introductions.
-Choose concrete syntax using whole-input aliases alongside inverse collection.
+Supersedes the December 22 unary any/all proposal. Non-strict application and noncallable clouds remain selected. Use `->` for ordinary associations and `=>` for the proposed binary extension relationship (cloud on the left, constrained expression on the right). Use unary `match` and `collect` as ergonomic forward/reverse forms of that one relationship, not independent primitives with separately imposed duality laws. Use `expression as name` for aliasing existing identity without replay or copying. Reserve `anything` and `infallible` without selected semantics.
 
-Decision (2026-12-22): use declarative `any`/`all` terminology, adopt non-strict
-application and remove implicit cloud callability in the upcoming redesign.
-`any` exposes individual cloud members as alternatives; `all` collects alternatives
-as a cloud, including the empty cloud. Neither implies enumeration order or selecting
-only one candidate. Clouds must be explicitly exposed before their callable members
-are applied. Keep `match` and `collect` reserved; also reserve `anything` and
-`infallible` without assigning either additional semantics.
+Idiomatic definitions expose extensions at definition sites:
+```exfol
+f = match {1 -> 2; 2 -> 3};
+f 1
+collect f
+```
+The call returns 2; collection exposes the association cloud. A bare cloud is not callable; explicit `(match cloud) 1` remains legal but is not the normal API convention. `collect` of a bare cloud is a singleton containing that cloud, not flattening. Higher-order consumers use ordinary application.
 
-These are selected design directions, not implemented parser/evaluator behavior.
-Design the coordinated grammar and non-strict matching/refinement contract before
-migration; preserve inspectable residuals, sharing and correlations throughout.
+The intended relationship `xs => x` supports exposure (`xs => ?x`), exact collection (`?xs => x`), constraint use and symbolic unknowns on both sides. A known noncloud left operand is incompatible. Unary forms should elaborate hygienically without introducing programmer-visible spurious names. Input-position matching must inherit reversal: match gathers supplied alternatives including absence; collect matches exact coverage, not subset membership.
 
-Requirement for the selected unary `any`/`all` design (not implemented
-syntax): their input-position behavior must respect reversal of their
-expression-position meaning. `(any ?x) => g x` gathers the supplied alternatives
-into a cloud for `x`, including `{}` when there are no alternatives. This is an
-irrefutable input form and requires explicit integration with application
-strictness; it is not merely a spelling change for existing precipitation.
+Collection includes satisfying assignments of constrained logical variables, not just computational alternatives. Preserve dependencies on externally refinable identities, including across joint module exports, freshening, import and reconstruction. An unknown extension can be a valid intensional cloud-valued atom/constraint, not necessarily a suspension; genuine unfinished obligations remain resumable. Do not mistake incomplete enumeration for emptiness. No semantic branching into separate worlds is required: constraints restrict one symbolic solution space. Ordinary selection alone must not narrow a collected extension, but constraints established by selection can.
 
-`(all ?x) => g x` expresses an exact cloud match: solve for alternatives whose
-collection is exactly the supplied cloud under set semantics. Do not implement
-this as independent member selection or subset matching. Retain joint correlations
-and all restrictions on the alternatives; no ordering or multiplicity is implied.
-A known atom cannot match a collected cloud. Unknown inputs or inverse collection
-that cannot yet be solved must retain constrained symbolic work, not prove failure.
-A call to `all` alone is not grounds for suspension: an undetermined cloud may
-be represented by a cloud-valued logical variable with exact collection constraints.
-Keep a successful constrained solution space distinct from unfinished evaluation;
-suspend only actual remaining computation or solving obligations, preserving those
-alongside any established result information. Lack of a concrete enumeration alone
-does not establish unfinished work. Specify empty-cloud behavior and
-introduced-variable scope before implementation.
+Acceptance target (schematic new syntax):
+```exfol
+dupCollect = ?x -> [x, collect x];
+dupCollect (match {1: c; 2: not c; 3})
+```
+Result extension: `{[1,{1;3}]: c; [2,{2;3}]: not c; [3,{1:c;2:not c;3}]}`.
+Also test independent guards c and d on members 1:c, 2:not c, 3:d, 4:not d: selecting 1 eliminates 2 but retains both d-guarded members. Test unconditional shared selection, independent match occurrences, repeated alias/argument demands, reusable definition instantiation (proposed Boolean example: two independent uses yield four pairs, one shared binding yields two), later refinement of a collected variable and imported collection, duplicate/permutation invariance, exact inverse coverage, empty and unknown extensions, ignored absent arguments and explicit strict products. Preserve nominal identity, guard locality, negative resumption, reconstruction and termination.
 
-Acceptance must cover empty, singleton and multiple-member clouds; reject known
-atoms; preserve exact coverage and correlations under later refinement; and
-reconstruct unresolved inverse collection as usable source. The `any`/`all` syntax,
-non-strict application and removal of implicit cloud callability remain a
-coordinated syntax/semantics change, not a claim about the current parser.
+Open design gates before dependent implementation: compositional matching rule distinguishing exact collection from ordinary membership (including singleton against larger cloud); empty extension relationship versus demand for a witness; binder/alias/definition instantiation and quantification scopes; expression result and precedence of the binary form; precise hygienic unary elaboration and input reversal. Do not infer these from operand groundness or silently settle them in the evaluator. Coordinate #3 scope-preserving reduction, #6 guard correctness and #8 retirement. These are selected directions and proposed acceptance observations, not claims of implemented syntax. Independent migration work may proceed.
+
+See [the application contract](spec/application-and-construction.md#selected-extension-redesign-2026-12-27).
 
 ## Immediate reconstruction requirement: correlated individual bindings
 
@@ -817,7 +798,7 @@ The [cloud-comprehension draft](proposals/cloud-comprehensions.md) unifies
 scoped collection of multiple returns with relation generation. Its proposed
 `collect head from { condition; ... }` form uses existing constraint-context
 requirements and comprehension-local introductions; there is no `for` form.
-`collect` and `from` are reserved. The initial Next parser, finite solver and
+`from` is reserved; `collect` is selected for the extension redesign, not yet implemented. The initial Next parser, finite solver and
 reusable quantified suspensions are implemented; see the
 [capability record](agents/work/cloud-comprehensions.md) for tests and remaining
 computed-key grouping, inverse and allocation support gaps. The user brought
@@ -1495,7 +1476,7 @@ strategy. They do not add implicit execution or expose private evaluator state.
 ## Application semantics checkpoint before workflow builders
 
 The user selected non-strict default application on 2026-12-22, alongside the
-`any`/`all` redesign and removal of callable clouds. The decision is settled;
+extension redesign (updated 2026-12-27) and removal of callable clouds. The direction is selected;
 its implementation and detailed matching/reversal rules remain pending. Exercise
 recovery, correlated alternatives, symbolic programs and time/space to reusable
 extensions when implementing it. Keep the current strict prototype behavior until
