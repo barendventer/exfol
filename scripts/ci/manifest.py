@@ -32,6 +32,10 @@ for directory in sorted(output.iterdir()):
         groups[directory.name] = {
             'name':f'{directory.name}-{source_commit}-{run_id}' if run_id else None,
             'available':bool(members) or directory.name == 'evidence', 'files':members}
+groups.setdefault('evidence', {
+    'name':f'evidence-{source_commit}-{run_id}' if run_id else None,
+    'available':True, 'files':[]})
+groups['evidence']['metadata'] = 'manifest.json'
 manifest = {
     'schema':1, 'source_commit':source_commit,
     'source_tree':git('rev-parse','HEAD^{tree}'),

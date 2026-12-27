@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import sys
 import unittest
+from unittest import mock
 
 SOURCE = pathlib.Path(__file__).resolve().parents[2]
 
@@ -54,6 +55,7 @@ class ArtifactTests(unittest.TestCase):
 
     def test_manifest_retains_failure_status_and_checksums(self):
         (self.out/'evidence').mkdir(parents=True)
+        (self.out/'wasm').mkdir()
         (self.out/'evidence/tests.status').write_text('1\n')
         payload=self.out/'evidence/tests.log'
         payload.write_bytes(b'known required gap\n')
@@ -65,6 +67,19 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(manifest['files']['evidence/tests.log']['sha256'],
                          hashlib.sha256(payload.read_bytes()).hexdigest())
         self.assertNotIn('manifest.json',manifest['files'])
+        self.assertFalse(manifest['artifact_groups']['wasm']['available'])
+
+    def test_partial_manifest_identifies_evidence_when_bootstrap_never_started(self):
+        self.out.mkdir()
+        with mock.patch.dict(os.environ,{'GITHUB_RUN_ID':'123'}):
+            result=self.script('manifest.py')
+        self.assertEqual(result.returncode,0,result.stderr)
+        manifest=json.loads((self.out/'manifest.json').read_text())
+        evidence=manifest['artifact_groups']['evidence']
+        self.assertEqual(evidence['name'],f'evidence-{self.git("rev-parse","HEAD")}-123')
+        self.assertEqual(evidence['metadata'],'manifest.json')
+        self.assertTrue(evidence['available'])
+        self.assertEqual(manifest['steps'],{})
 
     def test_bounded_logs_keep_head_tail_and_drain_entire_stream(self):
         spec=importlib.util.spec_from_file_location('agent_check',SOURCE/'scripts/agent-check.py')
