@@ -1,6 +1,8 @@
-name: Trusted manual artifacts
-run-name: Artifacts for ${{ inputs.revision }}
+name: Trusted artifacts
+run-name: Artifacts for ${{ inputs.revision || github.sha }}
 on:
+  push:
+    branches: [master]
   workflow_dispatch:
     inputs:
       revision:
@@ -18,20 +20,20 @@ concurrency:
 jobs:
   artifacts:
     if: github.repository == 'barendventer/exfol' && github.actor == 'barendventer' && github.ref == 'refs/heads/master'
-    runs-on: ${{ inputs.runner_label }}
+    runs-on: ${{ inputs.runner_label || 'exfol-artifacts' }}
     timeout-minutes: 180
     env:
       EXFOL_TEST_LIMIT_MODE: heap
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, Node 24
         with:
-          ref: ${{ inputs.revision }}
+          ref: ${{ inputs.revision || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Require a clean reviewed master revision
         id: source
         env:
-          REVISION: ${{ inputs.revision }}
+          REVISION: ${{ inputs.revision || github.sha }}
         run: |
           test "$REVISION" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor HEAD origin/master

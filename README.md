@@ -124,9 +124,9 @@ alone does not make next-iteration programs executable.
 
 ## Contributing and design
 
-The [manual artifact runner](docs/artifact-runner.md) documents repository-managed
+The [artifact runner](docs/artifact-runner.md) documents repository-managed
 rootless Podman builds, commit-addressed packages, evidence and retrieval.
-Push-triggered builds remain disabled pending manual validation.
+Trusted pushes to `master` and manual dispatches build artifacts on the repository-managed runner; language test failures remain visible.
 
 Follow [agent responsibilities and capability handoffs](docs/agent-workflow.md).
 Application algorithms belong in Exfol; missing language facilities are separate

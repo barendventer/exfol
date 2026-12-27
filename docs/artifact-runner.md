@@ -1,7 +1,7 @@
-# Manual artifact runner
+# Artifact runner
 
-This implements the manual phase of [issue #1](https://github.com/barendventer/exfol/issues/1).
-**Push and pull-request triggers are deliberately absent.** No releases, Sites
+This implements the validated artifact workflow from [issue #1](https://github.com/barendventer/exfol/issues/1).
+**Trusted pushes to `master` and manual dispatches are enabled; pull-request triggers are absent.** No releases, Sites
 deployments, host services or global NixOS configuration are changed.
 
 ## Trust boundary and lifecycle
@@ -22,8 +22,9 @@ Requested revisions must contain the CI tooling; retroactive builds of older
 pre-CI commits are not implemented by this bootstrap workflow.
 A personal repository runner is not cryptographically restricted to one workflow;
 the operator must not authorize other workflows or untrusted jobs targeting its
-labels. Start the one-job runner only for the trusted manual dispatch and remove
-it afterwards. An ephemeral runner is not a security boundary for untrusted code.
+labels. Start the one-job runner for a trusted master push or manual dispatch and remove
+it afterwards. Each job needs a fresh registration/container; when no runner is
+online, Actions queues the job. No persistent host service is installed. An ephemeral runner is not a security boundary for untrusted code.
 
 The container runs as an unprivileged internal user inside rootless Podman, with
 all capabilities dropped, no-new-privileges, 12 GiB memory/no additional swap and
@@ -160,11 +161,12 @@ Verify each downloaded file against its path's entry in `manifest.json` (for the
 WASM group, `files["wasm/exfol.wasm"].sha256`). GitHub's uploaded ZIP digest is
 separate from these payload hashes.
 
-An independent research-agent check must still demonstrate connector enumeration,
-ZIP download, transfer into its execution sandbox, checksum verification and
-actual evaluator execution. CLI/local verification does not satisfy that check.
-Do not enable push builds until the trusted manual workflow and package checks
-have completed and that remaining transfer boundary is explicitly reviewed.
+Connector enumeration, ZIP download, transfer and checksum verification were
+validated on the real manual run below. The embedded Node tool forbids WASM
+compilation; Python Wasmtime successfully executes that same downloaded artifact
+through the agent terminal. This does not claim that every agent environment
+supports execution. Push builds were enabled after the user accepted Python
+validation and the remaining package checks completed.
 
 ## Local validation and remaining gates
 
@@ -184,6 +186,34 @@ and 43 failed, with none skipped. These are recorded failures, not accepted
 unsupported results. The pipeline still produced packages, checksums and logs and
 returned failure. This infrastructure change does not repair evaluator semantics.
 
-Actual GitHub dispatch/upload and independent research-agent artifact transfer
-remain rollout gates requiring the manual-only workflow to reach `master` first.
-There is no successful GitHub run ID claimed here and no push trigger enabled.
+## GitHub distribution validation
+
+PR #2 was merged as `53268d6186f152a11eb34e5ecff500f3ce552801`.
+[Manual run 52050002510, attempt 1](https://github.com/barendventer/exfol/actions/runs/52050002510)
+completed checkout, builds, finalization and all eight uploads. All 115 payload
+hashes verified, inventories matched the merged Git tree, and archive paths and
+source-only engine packaging were checked. All packaging/smoke stages passed;
+the overall run correctly failed on the existing native/browser language tests.
+This is validation of artifact delivery, not a green language baseline.
+
+The GitHub connector independently discovered the run and enumerated artifacts.
+Its WASM and evidence ZIPs were downloaded and matched GitHub ZIP digests. The
+embedded Node execution tool refused WASM compilation. Python Wasmtime 51.0.0
+then executed the connector-downloaded WASM successfully: `5`, `(3,5)`, `(3=>9) 3`,
+`free 5` (stopped), and Original-mode `5`. Python execution had a 256 MiB linear
+memory cap, finite instruction fuel, and only a temporary source directory exposed
+to WASI. Python/package downloads used approved network access; execution ran
+with the package cache offline. Reproduce with:
+
+```sh
+uv run --with wasmtime==51.0.0 python scripts/ci/verify-wasmtime.py downloaded/wasm/exfol.wasm
+```
+
+The downloaded native Nix closure also ran Original and standard-I/O smoke checks
+in a network-disabled rootless container with no host mounts. The downloaded WASM
+passed all five Node WASI checks there, including comparison with the downloaded
+native executable. Runner registration was ephemeral and removed after the job.
+
+Push builds use the exact pushed SHA, retain the same owner/master trust guard,
+and publish failure evidence without disguising language-test failures. Each
+push needs an available one-job runner; the lifecycle command above starts one.
