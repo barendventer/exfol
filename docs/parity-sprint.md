@@ -1,9 +1,8 @@
-# Next-version parity sprint
+# Current capability acceptance
 
-The sprint adapts demos through general language capabilities and connects the
-next implementation to the CodeMirror playground. The original implementation
-remains a separate mode until the remaining migration gates pass. No application
-algorithm may be replaced with host code to make a demo work.
+Next is the sole active implementation (decision 2026-12-27). Original is retired as a supported development target; physical removal is tracked in [#8](https://github.com/barendventer/exfol/issues/8). Current semantic contracts, not Original behavior, govern acceptance. Preserve useful algorithms, shared utilities, research examples and outstanding capability requirements before removing obsolete code, tests and documentation. Adapt inherited algorithms to current semantics; do not reintroduce obsolete tuple, combinator, equality or control-flow assumptions. Record immutable Git references and relevant capability issues; Git history is the archive, not a second maintained engine. Retirement does not wait for feature equivalence. Required gaps remain visible. Coordinate removal with #5/#6, including CLI, browser, editor, packaging and CI; preserve user drafts without silent reinterpretation.
+
+The filename is retained temporarily to preserve existing links; #8 owns coordinated renaming and link cleanup. No application algorithm may be replaced with host code to make a demo work.
 
 ## Assignments
 
@@ -11,10 +10,10 @@ algorithm may be replaced with host code to make a demo work.
 | --- | --- | --- |
 | Closed modules, inverse matching, closure reconstruction | Runtime | All next-prelude-tests; module/capture tests; shared evaluator regression slice |
 | Nominal runtime I/O protocol | Runtime + ordinary Exfol library source | Fresh tag allocation injected; explicit registry; no name-based dispatch; pure construction; native pipe/file tests |
-| Next browser mode and examples | Tooling | Same Probe API in actual Wasm; separate grammar assistance/drafts; no JavaScript semantics; legacy mode preserved |
+| Next browser mode and examples | Tooling | Same Probe API in actual Wasm; separate grammar assistance/drafts; no JavaScript semantics; Original mode removal tracked in #8 |
 | Scope and protocol review | Independent conformance | Review actual changes, extend invariants, report required unsupported gaps |
 
-These are working assignments, not claims of full parity. Record completed
+These are working assignments, not claims of complete capability support. Record completed
 capabilities and current gaps in the transition guide after verification.
 
 ## Agreed runtime-symbol contract
@@ -45,7 +44,7 @@ Registry annotations with fixed external names may be added later without
 changing existing fresh-tag libraries. They would describe explicit registration
 or wire protocols, not make all same-spelled symbols equal. Stable cross-version
 serialization/versioning remains deferred. No registry annotation syntax is
-introduced by this sprint.
+introduced by this work.
 
 Pure evaluation/inspection hooks and external execution requests may both use
 symbol protocols but have separate execution policies. The old bootstrap
