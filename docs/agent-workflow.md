@@ -1,12 +1,16 @@
 # Agent responsibilities and handoffs
 
-One repository contains the specification, two implementation slices, tooling and
+One repository contains the specification, one active implementation and historical prototype material, tooling and
 Exfol programs. Separate responsibilities prevent an application goal from being
 silently implemented by extending the host with that application's algorithm.
 This is a contributor process; it does not change language semantics.
 The shared [core principles](principles.md) are the invariant checklist for
 authors and independent reviewers. Explain material representation assumptions
 in the handoff, including their enforcement and counterexample coverage.
+
+## Implementation target
+
+Next is the sole active implementation (decision 2026-12-27). Original is retired as a supported development target; physical removal is tracked in [#8](https://github.com/barendventer/exfol/issues/8). Current semantic contracts, not Original behavior, govern acceptance. Preserve useful algorithms, shared utilities, research examples and outstanding capability requirements before removing obsolete code, tests and documentation. Adapt inherited algorithms to current semantics; do not reintroduce obsolete tuple, combinator, equality or control-flow assumptions. Record immutable Git references and relevant capability issues; Git history is the archive, not a second maintained engine. Retirement does not wait for feature equivalence. Required gaps remain visible. Coordinate removal with #5/#6, including CLI, browser, editor, packaging and CI; preserve user drafts without silent reinterpretation.
 
 ## Ownership
 
