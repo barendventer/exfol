@@ -8,33 +8,34 @@
 
 ## Selected extension redesign (2026-12-27)
 
-Supersedes the December 22 unary any/all proposal. Non-strict application and noncallable clouds remain selected. Use `->` for ordinary associations and `=>` for the proposed binary extension relationship (cloud on the left, constrained expression on the right). Use unary `match` and `collect` as ergonomic forward/reverse forms of that one relationship, not independent primitives with separately imposed duality laws. Use `expression as name` for aliasing existing identity without replay or copying. Reserve `anything` and `infallible` without selected semantics.
+Proposed consolidated contract for review; not implemented behavior. Retain ordinary `=>` associations, non-strict application and noncallable sets (formerly called clouds). Withdraw the second association constructor and the proposed `->` migration. Use `any` and `all` for variance-sensitive exposure and collection, with optional `from` supplying a set. Use `expression as name` for identity-preserving aliasing. Reserve `anything` and `infallible` without selected semantics.
 
-Idiomatic definitions expose extensions at definition sites:
+| Form | Covariant | Contravariant |
+| --- | --- | --- |
+| any S | Expose inhabitants | Collect supplied alternatives into S |
+| all e | Collect exact extension | Exact, refutable set matching |
+| any e from S | Expose comprehension results | Collect through the comprehension |
+| all e from S | Collect comprehension results | Exact, refutable comprehension matching |
+
+These are dual operations, potentially realizable with one underlying operation and variance reversal. Reversal is not arbitrary mathematical preimage inference. Retain both spellings for this proposal; formalize nested variance and hygienic composition, including the candidate equations `all e from S = all (any e from S)` and `any S = any ?x from S` (fresh local x).
+
+The left operand of from is an ordinary Exfol expression, not a restricted pattern. It may filter, transform, refute or return multiple values per source inhabitant. The resulting set can be larger than the source. The right operand is a set, not a constraint context. Refinement of that source is confined to the comprehension; it does not narrow the source in its outlying scope. This is not wholesale freshening of captured identities. Specify local binder ownership and interactions with captured constraints explicitly.
+
 ```exfol
-f = match {1 -> 2; 2 -> 3};
-f 1
-collect f
+f = (any (?x : odd x) from ?S) => S;
+f 2
 ```
-The call returns 2; collection exposes the association cloud. A bare cloud is not callable; explicit `(match cloud) 1` remains legal but is not the normal API convention. `collect` of a bare cloud is a singleton containing that cloud, not flattening. Higher-order consumers use ordinary application.
+Returns the empty set, not refutation. Applied to any {1;2;3;4}, f returns {1;3}; applied to any {}, it returns {}. Contravariant any collects successful matches even when none exist. Contravariant all requires exact coverage, not membership or subset matching. Ordinary singleton set patterns remain exact. Collection does not promise termination of enumeration; incomplete evidence is not emptiness.
 
-The intended relationship `xs => x` supports exposure (`xs => ?x`), exact collection (`?xs => x`), constraint use and symbolic unknowns on both sides. A known noncloud left operand is incompatible. Unary forms should elaborate hygienically without introducing programmer-visible spurious names. Input-position matching must inherit reversal: match gathers supplied alternatives including absence; collect matches exact coverage, not subset membership.
+Idiomatic definitions expose association sets at definition sites: `f = any {1 => 2; 2 => 3};` then `f 1` returns 2 and `all f` returns the association set. A bare set is not callable. `all {1;2}` returns {{1;2}}, not {1;2}.
 
-Collection includes satisfying assignments of constrained logical variables, not just computational alternatives. Preserve dependencies on externally refinable identities, including across joint module exports, freshening, import and reconstruction. An unknown extension can be a valid intensional cloud-valued atom/constraint, not necessarily a suspension; genuine unfinished obligations remain resumable. Do not mistake incomplete enumeration for emptiness. No semantic branching into separate worlds is required: constraints restrict one symbolic solution space. Ordinary selection alone must not narrow a collected extension, but constraints established by selection can.
+Collection includes satisfying assignments of logical variables and computational alternatives in one shared symbolic solution space. Ordinary selection alone does not narrow the collected extension; constraints established by selection can. Preserve externally refinable dependencies, including joint module exports, imports and reconstruction. Named expressions preserve sharing; no implicit per-reference instantiation. Defer fresh/sealed until modules are implemented; fresh remains reserved.
 
-Acceptance target (schematic new syntax):
-```exfol
-dupCollect = ?x -> [x, collect x];
-dupCollect (match {1: c; 2: not c; 3})
-```
-Result extension: `{[1,{1;3}]: c; [2,{2;3}]: not c; [3,{1:c;2:not c;3}]}`.
-Also test independent guards c and d on members 1:c, 2:not c, 3:d, 4:not d: selecting 1 eliminates 2 but retains both d-guarded members. Test unconditional shared selection, independent match occurrences, repeated alias/argument demands, named expression sharing (no implicit per-reference instantiation), later refinement of a collected variable and imported collection, duplicate/permutation invariance, exact inverse coverage, empty and unknown extensions, ignored absent arguments and explicit strict products. Preserve nominal identity, guard locality, negative resumption, reconstruction and termination.
+Non-reducible any/all expressions can be valid representable intensions, not necessarily suspensions. They may become extensional under further refinement. Distinguish symbolic characterization from unfinished evaluator work; preserve resumable obligations when work really is unfinished.
 
+Types are ordinary inhabitant relations. A prospective definition is `typeFrom = ?inhabitants => (?candidate : (any candidate from inhabitants)) => candidate;`. Constraint-position exposure tests membership; exact extension equality uses ordinary equality with all. No special host type machinery or second association constructor is required by the examples so far.
 
-
-Named constrained expressions preserve sharing; no implicit per-reference instantiation. Use `b = match {"true"; "false"}; [b,b]` for the two diagonal pairs. Types are ordinary inhabitant relations: `typeFrom = ?inhabitants -> (?candidate : (inhabitants => candidate)) -> candidate; Boolean = typeFrom {"true"; "false"};`. `[Boolean,Boolean]` contains the same type twice; `[Boolean ?x, Boolean ?y]` permits four independent inhabitant pairs. The binary `=>` returns the extension relationship itself, whose satisfiability can constrain the input; the body projects the candidate. Defer commitment to `fresh` and `sealed` until modules are implemented; `fresh` remains reserved. See the [full acceptance matrix](https://github.com/barendventer/exfol/blob/master/docs/spec/extension-acceptance.md).
-
-Open design gates before dependent implementation: compositional matching rule distinguishing exact collection from ordinary membership (including singleton against larger cloud); empty extension relationship versus demand for a witness; binder/alias and quantification scopes; precedence of the binary form; precise hygienic unary elaboration and input reversal. Do not infer these from operand groundness or silently settle them in the evaluator. Coordinate #3 scope-preserving reduction, #6 guard correctness and #8 retirement. These are selected directions and proposed acceptance observations, not claims of implemented syntax. Independent migration work may proceed.
+See [acceptance matrix](extension-acceptance.md) for concrete observations, including sharing, guards, exact matching, empty arguments and relational comprehensions. Formalization obligations (not competing design choices): precise binder/domain elaboration for arbitrary expressions, captured identity scope, nested variance, precedence, exact coverage and symbolic reconstruction. Do not silently settle these through implementation heuristics. Coordinate #3, #6 and #8; issue #5 will be reconciled after review.
 
 The laws and examples below describe the **currently implemented strict
 prototype**, not the selected redesign. Update their acceptance expectations in
@@ -141,8 +142,7 @@ a general tractability problem, rather than assuming one in advance.
 ## Pipeline decision and alternatives
 
 Settled decision (2026-12-22): non-strict application by default is selected for
-the coordinated extension redesign (updated 2026-12-27). The infallible parameter expression and two
-pipeline forms are retained alternatives, not competing active proposals.
+the coordinated extension redesign (updated 2026-12-27). Contravariant any now supplies the selected collection boundary; the two pipeline forms remain retained alternatives.
 Workflow builders and symbolic programs remain planned independently. VOS remains
 the default library convention; no new pipeline or capture syntax is selected.
 The recovery example below still describes current strict prototype behavior.
@@ -168,35 +168,7 @@ Retain these alternatives for reconsideration:
 | Non-strict application by default | Unused failing arguments do not eliminate results; supports ordinary curried recovery | Selected for redesign; revises absence propagation, preserving shared choices and joint constraints |
 | Workflow builders or symbolic programs instead of pipelines | Explicit composition, demand and recovery policies | Planned independently; not a substitute for deciding application semantics |
 
-`collect` contains successful assignments as a cloud (or retains unresolved
-collection work), but a collection pattern does not intercept an absent argument
-before ordinary application. It is not an infallible parameter binder.
-
-### Infallible parameter expression: design obligations
-
-Prefer an explicit expression interpreted within ordinary associations over a
-second association constructor. It captures all results of an argument computation
-as a cloud before ordinary application distributes its results: zero results become
-an empty cloud, multiple results become members, and unresolved completeness stays
-symbolic. “Infallible” does not promise that collection finishes or that budget
-exhaustion establishes emptiness. It must preserve correlations with caller variables
-and the scope of captured alternatives, not merge unrelated caller worlds.
-
-This is more than an ordinary cloud pattern or `collect` pattern. The evaluator
-must recognize capture before argument absence eliminates the call. If recognition
-requires reduction, follows a binding, or remains unresolved, reduce or retain
-resumable dispatch work rather than silently choosing strict behavior. Expression
-placement and permitted nesting remain design questions; no spelling is selected.
-Inspection and callable transformations must preserve the capture contract.
-Reverse solving must retain obligations about the complete result cloud, including
-proof of absence for an empty cloud, when those obligations cannot yet be solved.
-
-A distinct association constructor, provisionally illustrated as `?=>`, is a fallback
-if concrete semantic or implementation obstacles justify it. Advantages include
-immediate dispatch, explicit transformation domains, and separately enforceable
-matching/converse restrictions. Its cost is another callable category that matching,
-inspection and transformations must handle. Do not introduce it merely in anticipation
-of implementation difficulty.
+Contravariant `any` supplies the collection boundary described above, including empty arguments. The previous separate infallible parameter and association-constructor proposals are superseded. The evaluator must recognize collection before absence eliminates a call, preserve caller correlations and retain unresolved completeness obligations rather than inventing witnesses or replaying allocations.
 
 ### Implementation policy before migration
 
