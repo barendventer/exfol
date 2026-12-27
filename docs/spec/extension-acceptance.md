@@ -11,7 +11,7 @@ b = any {"true"; "false"};
 [b,b]
 ```
 
-Only the two diagonal pairs are permitted. Separate introductions, not repeated references, permit independent choices. Defer commitment to both fresh and sealed until after module implementation; fresh remains reserved. Investigate association-local scope and module instantiation then. Types no longer motivate new freshness syntax.
+Direct tuple construction accumulates alternatives at each index while preserving shared provenance. Explicit parameter selection yields only the two diagonal pairs. Separate introductions, not repeated references, permit independent choices. Defer commitment to both fresh and sealed until after module implementation; fresh remains reserved. Investigate association-local scope and module instantiation then. Types no longer motivate new freshness syntax.
 
 ```exfol
 typeFrom = ?inhabitants =>
@@ -83,7 +83,7 @@ f = (any (?x : odd x) from ?S) => S;
 
 Independent odd/even comprehensions over S={1;2;3;4} return {1;3} and {2;4} without changing S outside either comprehension. Test arbitrary expression heads: all (square ?x) from {1;2;3} gives {1;4;9}; with f = any {1=>10;1=>11;2=>20;2=>21}, all (f ?x) from {1;2} gives {10;11;20;21}. These examples assume the intended domain binding of the introduced x; formalize that rule rather than inventing an evaluator heuristic.
 
-Test exact successful coverage as well as rejection, known collection targets, nested variance and candidate duality equations in both positions. Retain non-reducible any/all expressions as valid intensions where justified, distinguish them from suspensions, and test later refinement and reconstruction without premature enumeration or false emptiness.
+Test exact successful coverage as well as rejection for contravariant all and explicit extension equality. Test known collection targets, nested variance and candidate duality equations in both positions. Do not impose exact input coverage on plain any as a special case. Compare `any S` with `any ?x from S` for fresh x, including known sources, empty input and unmatched inhabitants. Test `(?x : eq (all x) {1;2;3}) => 5` for exact extension equality, rejecting proper subsets, supersets and empty input. Nested collection inside sets and indexed associations remains an independent formalization obligation. Retain non-reducible any/all expressions as valid intensions where justified, distinguish them from suspensions, and test later refinement and reconstruction without premature enumeration or false emptiness.
 
 ## Non-strict application and monotonic refinement
 
@@ -110,12 +110,10 @@ Preserve lexical identities and independently supported constraints; no successf
 | [5,?x] | {0 => 5; 1 => ?x}; known index domain, underspecified output |
 | [5,all (any {})] | {0 => 5; 1 => {}} |
 | {0 => 5; 1 => any {}} | {0 => 5} |
-| ([?x,?y] => x) {0 => 5} | Refutation; missing index |
-| ([?x,?y] => x) [5,6] | 5 |
 | (?x => [x,3]) (any {1;2}) | [1,3] or [2,3] |
 | (?x => [x,x]) (any {1;2}) | Diagonal alternatives only |
 | (?x => ?y => [x,y]) (any {1;2}) (any {3;4}) | Four independent tuple alternatives |
 
 Reject old partial tuple syntax in the migrated parser; preserve grouping. Test jointly incompatible field guards, unresolved and intensional fields, exact matching, shared identities and hygienic elaboration without replay. No primitive arrays or special indexing syntax. Explicit distribution cases are application acceptance targets, not an enumeration algorithm.
 
-Check tuple lookup: (any [5,6]) 0 returns 5; [5,6] 0 and {0 => 5; 1 => 6} 0 refute. all [5,6] returns {{0 => 5; 1 => 6}}. With at = ?i => ?a => (any a) i, at 0 [5,6] returns 5. Exact tuple patterns reject extra indices and incompatible literal fields: ([?x,?y] => x) [5,6,7], ([1,?x] => x) [2,5], and ([1,?x] => x) {1 => 5} all refute. Do not change contravariant any to enforce these cases; tuples have no implicit exposure. Strengthened library indexing constraints remain a future investigation.
+Check tuple lookup: (any [5,6]) 0 returns 5; [5,6] 0 and {0 => 5; 1 => 6} 0 refute. all [5,6] returns {{0 => 5; 1 => 6}}. With at = ?i => ?a => (any a) i, at 0 [5,6] returns 5. Derive contravariant tuple observations by comparing each pattern with its hygienic elaboration, including missing and extra indices, incompatible literals and successful complete inputs. Probe `([?x,?y] => x) {0 => 5}`, `([?x,?y] => x) [5,6]`, `([?x,?y] => x) [5,6,7]`, `([1,?x] => x) [2,5]` and `([1,?x] => x) {1 => 5}`. These are derivation probes, not independent tuple-specific acceptance requirements. Preserve explicit impossible-guard refutation. Do not change any/all or ordinary matching to enforce tuple ergonomics; tuples have no implicit exposure. Strengthened library indexing constraints remain a future investigation.
