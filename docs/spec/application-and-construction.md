@@ -35,27 +35,25 @@ Non-reducible any/all expressions can be valid representable intensions, not nec
 
 Types are ordinary inhabitant relations. A prospective definition is `typeFrom = ?inhabitants => (?candidate : (any candidate from inhabitants)) => candidate;`. Constraint-position exposure tests membership; exact extension equality uses ordinary equality with all. No special host type machinery or second association constructor is required by the examples so far.
 
-### Logical introductions survive enclosing-expression failure
+### Non-strict application, logical identity and monotonic refinement
 
-Non-strict application must preserve in-scope logical introductions even when an enclosing LHS expression has no successful result. Introduction, identity, independently justified matching information, constraints on a variable, and definedness of the enclosing expression are distinct. Do not require a successful whole-pattern witness merely to discover its binders or retain independently justified bindings.
+Discover lexical introductions independently of evaluation success; preserve identity, scope and independently supported constraints through substitution, suspension and reconstruction. This does not establish a successful binding in a refuted context. Refinement is monotonic: if the presence of a binding implies an impossible constraint, that binding cannot contribute a successful result. Never discard explicit LHS constraints or weaken exact structural matching because a field or variable is unused by the RHS.
 
-Prospective acceptance examples (ordinary association scope):
+Both `((?x : any {}) => x) 5` and `([?x, any {}] => x) [5,6]` refute. The latter has an impossible completeness guard and its unguarded sparse relation also lacks the second index. Non-strict application permits unused absent arguments, not impossible required matches. Preserve independently supported results outside refuted contexts, without leaking conditional bindings, inventing inhabitants, replaying allocations or exporting local binders. Unknown obligations are not proven failures. A distinguishing example of a logical introduction inside a failed expression supporting an independent successful result remains to be established; do not infer a general partial-match rule from this objective.
+
+### Selected tuple syntax
+
+Remove comma-separated parenthesized partial tuples (including empty and singleton tuple forms); parentheses remain grouping. Retain bracket tuples as hygienic sugar over ordinary indexed association sets and a joint existence constraint:
 
 ```exfol
-(?x : any {}) => x
-[?x, any {}] => x
+[a,b] = {0 => a; 1 => b} : not (any {not a; not b})
 ```
 
-Applied to 5 and [5,6] respectively, these return 5: the input correspondence for x is independently available, despite failure of the enclosing expression. A demanded restriction on x, e.g. `(?x : eq x 3) => x` applied to 5, still refutes. Non-strictness is not permission to discard constraints on demanded values, to extract arbitrary witnesses from inconsistent contexts, or to ignore an explicitly demanded exact match. A complete product evaluated as a value still requires all its fields.
+Here the equation describes elaboration, not source equality syntax. Repeated field expressions share the original computations and context, without replay. Completeness requires at least one successful result at each index in a jointly satisfying context, not uniqueness. Multivalued fields accumulate associations locally; no implicit Cartesian distribution, primitive array category, or special indexing syntax. Unknown fields retain their obligations; no enumeration is required merely to represent symbolic fields. Exact matching applies to the entire resulting relation and its constraints.
 
-Implementation instructions:
+Sparse indexed relations remain expressible explicitly, e.g. `{0 => f x; 1 => g x}`; consumers can expose the relation and apply it to an index. Partial tuple sugar was useful covariantly but misleading contravariantly, where apparent arity did not guarantee index coverage. Do not introduce variance-specific syntax restrictions instead.
 
-- Discover lexical introductions independently of successful evaluation; retain their identity and scope through matching, substitution, reduction, suspension and reconstruction. Do not allocate fresh replacements on failure or replay.
-- Separate local definedness obligations from independently justified bindings and demanded constraints. Retain partial structural correspondences even if an unrelated component refutes; do not make successful whole-pattern evaluation a prerequisite for accessing them.
-- Preserve provenance and correlations: a binding supported only by a refuted alternative is not independently justified. Do not leak its conditional constraints, or turn contradiction into an unconstrained successful witness.
-- Preserve empty extensions as empty: a reference to a variable bound to an absent argument does not invent a value, while collection of that reference can return {}. Unused absence must not refute an independent result.
-- Respect lexical boundaries, including comprehension-local source refinement. This rule does not export local binders or imply per-reference freshening.
-- Formalize demand and constraint ownership compositionally, including the distinction between a guard on enclosing definedness and a restriction on the demanded binding. The examples are required observations, not an algorithm or a general rule to erase guards. If the evaluator cannot justify the distinction, retain unresolved work rather than guess.
+Explicit parameter selection, e.g. `(?x => [x,3]) (any {1;2})`, is the intended way to obtain separate tuple alternatives. Preserve shared selections and correlations; formalize this with the non-strict application rules, rather than silently distributing tuple fields.
 
 See [acceptance matrix](extension-acceptance.md) for concrete observations, including sharing, guards, exact matching, empty arguments and relational comprehensions. Formalization obligations (not competing design choices): precise binder/domain elaboration for arbitrary expressions, captured identity scope, nested variance, precedence, exact coverage and symbolic reconstruction. Do not silently settle these through implementation heuristics. Coordinate #3, #6 and #8; issue #5 will be reconciled after review.
 
@@ -218,7 +216,7 @@ sequential rewrite systems. Those hypotheses do not establish optimality for
 Exfol's overlapping, higher-order, constraint-carrying relations. See
 [Antoy, Echahed and Hanus, A Needed Narrowing Strategy](https://www.informatik.uni-kiel.de/~mh/papers/JACM00.pdf).
 
-## Array relation sugar
+## Array relation sugar (historical prototype; partial tuple syntax removed in redesign)
 
 Tuple/array syntax has the semantics of a sum of indexed associations. Using
 mathematical index names pending the numeric/array prelude:
@@ -247,7 +245,7 @@ empty value. Unresolved fields retain construction work and its restrictions;
 they are not proved absent. Concrete literal representation and inspection obey
 the chosen array/choice protocol, rather than retaining source arity as hidden data.
 
-## Complete-product sugar
+## Complete-product sugar (prototype spelling; selected redesign above)
 
 Brackets require every field computation to have a successful result. They are
 sugar over the same indexed array relations, not a new value category:
