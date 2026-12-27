@@ -1,13 +1,10 @@
 # Implementation roadmap
 
-Current work advances the selected any/all syntax and non-strict application
-redesign before completing strict-application parity. Remaining Next parity is
-assessed against the revised semantics. The sections below distinguish active priorities,
-remaining capabilities and original-prototype milestones. Syntax and eager construction policies from the original
-prototype are not a specification of Next. Original milestone records below
-are candidates for retirement after extracting any outstanding requirements.
+Current work advances non-strict application and any/all (#5) with guard correctness (#6), alongside prototype retirement (#8). Remaining work targets current capability contracts, not behavioral parity.
 
-Use [Next transition status](next-transition.md) and [parity acceptance](parity-sprint.md)
+Next is the sole active implementation (decision 2026-12-27). Original is retired as a supported development target; physical removal is tracked in [#8](https://github.com/barendventer/exfol/issues/8). Current semantic contracts, not Original behavior, govern acceptance. Preserve useful algorithms, shared utilities, research examples and outstanding capability requirements before removing obsolete code, tests and documentation. Adapt inherited algorithms to current semantics; do not reintroduce obsolete tuple, combinator, equality or control-flow assumptions. Record immutable Git references and relevant capability issues; Git history is the archive, not a second maintained engine. Retirement does not wait for feature equivalence. Required gaps remain visible. Coordinate removal with #5/#6, including CLI, browser, editor, packaging and CI; preserve user drafts without silent reinterpretation.
+
+Use [Next transition status](next-transition.md) and [capability acceptance](parity-sprint.md)
 for implemented support and unresolved tests. Contributor setup and implementation
 policies live in [development](development.md), [principles](principles.md) and
 [implementation approach](implementation-approach.md).
@@ -33,7 +30,7 @@ strict products and actually demanded operands retain availability obligations.
 Core reduction/comparison (#3) and resumable scheduling (#4) remain required,
 but neither is a blanket prerequisite to starting #5. Address necessary shared
 correctness work during migration. Establish a coherent tested checkpoint under
-the new semantics before broader parity work and eventual legacy retirement.
+the new semantics before broader capability work. Original retirement is independent of feature equivalence.
 This sequencing supersedes older priority statements below, not their invariant
 acceptance requirements.
 
@@ -225,7 +222,7 @@ are implemented; see [stopped work](next-stopped-lookups.md) and
 [module contexts](next-module-contexts.md). Budget checkpoints, generative imports,
 separate Next compilation and full symbolic relational solving remain parity work.
 
-## Remaining next-version parity work
+## Remaining capability work
 
 Tests now run serially with hard per-suite memory/time containment and identifiable
 resource failures; see [development](development.md). A native `next-constraint`
@@ -296,7 +293,7 @@ UI scaffolding does not complete semantic replacement validation. Large indexed
 extension storage is a later implementation investigation, not required eager
 RAM materialization.
 
-1. Recover solver/evaluator parity with the original demo, including materializing
+1. Implement current solver/evaluator capability requirements demonstrated by the original demo, including materializing
    concrete relations from the prelude composition and overlay examples. Passing
    lookup tests alone does not establish materialization parity.
    Guarded whole-input field refinement through finite cloud inclusion is
@@ -304,7 +301,7 @@ RAM materialization.
    [parity acceptance case](parity-sprint.md#guarded-whole-input-patterns-and-cloud-inclusion).
 2. Improve playground inspection alongside each recovered capability, preserving
    variables, joint constraints and reusable representations.
-3. After capability parity under the revised semantics, remove superseded implementation, documentation, tests and
+3. Under #8, remove superseded implementation, documentation, tests and
    other legacy artifacts. Correct misleading foundation claims as encountered:
    primitive atoms remain distinct from relations in the accepted design.
 4. Add explicitly requested bounded exploration of potentially unbounded work,
@@ -356,10 +353,10 @@ stability. Workflow/comprehension sugar is deferred pending tractable,
 unambiguous reconstruction in both directions. No new sugar is committed here.
 
 
-The [parity sprint](parity-sprint.md) prioritizes explicit modules, inverse solving,
+The [capability acceptance](parity-sprint.md) prioritizes explicit modules, inverse solving,
 reusable relations, nominal I/O protocols and a shared-Wasm next-version browser
 mode so existing demos can be adapted. The [transition gates](next-transition.md)
-remain the criteria for retiring the original prototype.
+remain capability requirements, not gates on retiring the original prototype.
 
 ## Exfol-written parser and general evaluation
 
