@@ -104,13 +104,13 @@ Preserve lexical identities and independently supported constraints; no successf
 
 | Expression | Expected observation |
 | --- | --- |
-| [any {1;2},3] | any {0 => 1; 0 => 2; 1 => 3} |
+| [any {1;2},3] | {0 => 1; 0 => 2; 1 => 3} |
 | [5,any {}] | No results |
-| [5,{}] | any {0 => 5; 1 => {}} |
-| [5,?x] | any {0 => 5; 1 => ?x}; known index domain, underspecified output |
-| [5,all (any {})] | any {0 => 5; 1 => {}} |
+| [5,{}] | {0 => 5; 1 => {}} |
+| [5,?x] | {0 => 5; 1 => ?x}; known index domain, underspecified output |
+| [5,all (any {})] | {0 => 5; 1 => {}} |
 | {0 => 5; 1 => any {}} | {0 => 5} |
-| ([?x,?y] => x) (any {0 => 5}) | Refutation target; missing index (requires variance formalization) |
+| ([?x,?y] => x) {0 => 5} | Refutation; missing index |
 | ([?x,?y] => x) [5,6] | 5 |
 | (?x => [x,3]) (any {1;2}) | [1,3] or [2,3] |
 | (?x => [x,x]) (any {1;2}) | Diagonal alternatives only |
@@ -118,4 +118,4 @@ Preserve lexical identities and independently supported constraints; no successf
 
 Reject old partial tuple syntax in the migrated parser; preserve grouping. Test jointly incompatible field guards, unresolved and intensional fields, exact matching, shared identities and hygienic elaboration without replay. No primitive arrays or special indexing syntax. Explicit distribution cases are application acceptance targets, not an enumeration algorithm.
 
-Check tuple lookup: [5,6] 0 returns 5, whereas {0 => 5; 1 => 6} 0 refutes (bare set). all [5,6] collects the association set {0 => 5; 1 => 6}. Recheck exact tuple-pattern coverage under contravariant any; the covariant elaboration alone does not establish exact contravariant matching.
+Check tuple lookup: (any [5,6]) 0 returns 5; [5,6] 0 and {0 => 5; 1 => 6} 0 refute. all [5,6] returns {{0 => 5; 1 => 6}}. With at = ?i => ?a => (any a) i, at 0 [5,6] returns 5. Exact tuple patterns reject extra indices and incompatible literal fields: ([?x,?y] => x) [5,6,7], ([1,?x] => x) [2,5], and ([1,?x] => x) {1 => 5} all refute. Do not change contravariant any to enforce these cases; tuples have no implicit exposure. Strengthened library indexing constraints remain a future investigation.
