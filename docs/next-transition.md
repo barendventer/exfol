@@ -1,4 +1,4 @@
-# Next-iteration parity and desktop review
+# Current implementation capabilities and desktop review
 
 ## Status
 
@@ -10,18 +10,9 @@ importers can refine and resume their own instances. Generative imports and
 separate compilation remain Next module parity gaps. See
 [logical module contexts](next-module-contexts.md).
 
-The next implementation is an executable bootstrap slice, not a feature-equivalent
-replacement for the original prototype. Development can focus on it without
-removing the prototype, changing existing CLI meanings, or claiming that old
-examples have been translated. The CodeMirror/Wasm entry point now has explicit Next and Original modes over
-their respective shared Haskell modules.
+Next is the sole active implementation (decision 2026-12-27). Original is retired as a supported development target; physical removal is tracked in [#8](https://github.com/barendventer/exfol/issues/8). Current semantic contracts, not Original behavior, govern acceptance. Preserve useful algorithms, shared utilities, research examples and outstanding capability requirements before removing obsolete code, tests and documentation. Adapt inherited algorithms to current semantics; do not reintroduce obsolete tuple, combinator, equality or control-flow assumptions. Record immutable Git references and relevant capability issues; Git history is the archive, not a second maintained engine. Retirement does not wait for feature equivalence. Required gaps remain visible. Coordinate removal with #5/#6, including CLI, browser, editor, packaging and CI; preserve user drafts without silent reinterpretation.
 
-Parity means preserving required capabilities under the new semantics, not
-reintroducing old surface forms. For example, cloud construction and precipitation
-intentionally differ from the original relation syntax and implicit alternatives.
-`then`/`else` need demonstrated prelude counterparts where required, rather than
-necessarily new reserved operators. Both implementations have known limits;
-comparison does not certify complete support in the original prototype.
+The comparison below records historical inheritance and current gaps, not a requirement to reproduce Original behavior. Both modes remain physically present pending #8.
 
 | Capability | Original prototype | Next bootstrap |
 | --- | --- | --- |
@@ -128,10 +119,7 @@ tests, not those annotations.
    Browser tests exercise the actual shared Wasm engine. Engine tests do not
    establish visual interaction or accessibility quality; report those checks
    separately for the revision being reviewed.
-5. Once those capabilities are reviewed, promote the new commands/examples in
-   place and retire the old implementation in a separately reviewable change.
-   Decide the legacy compatibility/archive policy then. No retirement or command
-   reassignment has happened yet.
+5. Retire Original under #8 independently of the remaining capability gaps. Promote current commands and examples in a reviewable change; preserve historical source and user drafts without silent reinterpretation.
 
 A browser preview need not wait for every parity gate, but it is a distinct tool
 integration task, not evidence that the full transition is ready.
