@@ -1,0 +1,113 @@
+name: Trusted manual artifacts
+run-name: Artifacts for ${{ inputs.revision }}
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full reviewed commit SHA already merged into master
+        required: true
+      runner_label:
+        description: Label of the repository-managed one-job runner
+        required: true
+        default: exfol-artifacts
+permissions:
+  contents: read
+concurrency:
+  group: trusted-artifacts
+  cancel-in-progress: false
+jobs:
+  artifacts:
+    if: github.repository == 'barendventer/exfol' && github.actor == 'barendventer' && github.ref == 'refs/heads/master'
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: 180
+    env:
+      EXFOL_TEST_LIMIT_MODE: heap
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a clean reviewed master revision
+        id: source
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          test "$REVISION" = "$(git rev-parse HEAD)"
+          git merge-base --is-ancestor HEAD origin/master
+          test -z "$(git status --porcelain)"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "ARTIFACT_ROOT=$RUNNER_TEMP/exfol-artifacts" >> "$GITHUB_ENV"
+      - name: Build and test with pinned tools
+        run: nix develop .#ci --command bash scripts/ci/build-artifacts "$ARTIFACT_ROOT"
+      - name: Finalize available evidence after failures
+        if: always() && steps.source.outcome == 'success'
+        run: |
+          mkdir -p "$ARTIFACT_ROOT"
+          python3 scripts/ci/manifest.py "$ARTIFACT_ROOT"
+      - name: Publish separately downloadable outputs and failure evidence
+        if: always() && steps.source.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-${{ steps.source.outputs.commit }}-${{ github.run_id }}
+          path: |
+            ${{ env.ARTIFACT_ROOT }}/manifest.json
+            ${{ env.ARTIFACT_ROOT }}/evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload wasm
+        if: always() && steps.source.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wasm-${{ steps.source.outputs.commit }}-${{ github.run_id }}
+          path: ${{ env.ARTIFACT_ROOT }}/wasm/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload playground
+        if: always() && steps.source.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playground-${{ steps.source.outputs.commit }}-${{ github.run_id }}
+          path: ${{ env.ARTIFACT_ROOT }}/playground/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload engine-source
+        if: always() && steps.source.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: engine-source-${{ steps.source.outputs.commit }}-${{ github.run_id }}
+          path: ${{ env.ARTIFACT_ROOT }}/engine-source/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload native
+        if: always() && steps.source.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-${{ steps.source.outputs.commit }}-${{ github.run_id }}
+          path: ${{ env.ARTIFACT_ROOT }}/native/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload editor-syntax
+        if: always() && steps.source.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: editor-syntax-${{ steps.source.outputs.commit }}-${{ github.run_id }}
+          path: ${{ env.ARTIFACT_ROOT }}/editor-syntax/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload sources
+        if: always() && steps.source.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sources-${{ steps.source.outputs.commit }}-${{ github.run_id }}
+          path: ${{ env.ARTIFACT_ROOT }}/sources/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload inventories
+        if: always() && steps.source.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: inventories-${{ steps.source.outputs.commit }}-${{ github.run_id }}
+          path: ${{ env.ARTIFACT_ROOT }}/inventories/
+          retention-days: 14
+          if-no-files-found: warn

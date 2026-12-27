@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The short-lived token arrives through stdin, never argv/environment/logs.
+set -euo pipefail
+umask 077
+IFS= read -r token
+[[ -n "$token" && $# == 3 ]] || exit 2
+./config.sh --unattended --ephemeral --disableupdate --replace \
+  --url "$1" --name "$2" --labels "$3" --work _work --token "$token" >/dev/null
+unset token
+touch .configured

@@ -89,6 +89,26 @@ class Interrupted(Exception):
         self.signum = signum
 
 
+def bounded_copy(source, output, limit):
+    """Drain a child fully while retaining a bounded head/tail, not killing it."""
+    head = limit // 2
+    tail_limit = limit - head
+    tail = bytearray()
+    total = 0
+    while chunk := source.read(65536):
+        total += len(chunk)
+        prefix = chunk[:head]
+        output.write(prefix)
+        head -= len(prefix)
+        tail.extend(chunk[len(prefix):])
+        if len(tail) > tail_limit:
+            del tail[:-tail_limit]
+    if total > limit:
+        output.write(b'\n[log truncated: retaining bounded head and tail]\n')
+    output.write(tail)
+    return total
+
+
 def run(args):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", args.label):
         raise ValueError("label must be 1-80 letters/digits/dots/underscores/hyphens")
@@ -97,6 +117,9 @@ def run(args):
         command = command[1:]
     if not command:
         raise ValueError("a command is required after LABEL --")
+    limit = int(os.environ.get("EXFOL_CHECK_MAX_LOG_BYTES", "0"))
+    if limit and limit < 1024:
+        raise ValueError("EXFOL_CHECK_MAX_LOG_BYTES must be 0 or at least 1024")
     store = Path(os.environ.get("EXFOL_CHECK_LOG_DIR", ROOT / ".agent-logs")).resolve()
     store.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix=args.label + "-", dir=store))
@@ -122,8 +145,12 @@ def run(args):
     try:
         with log.open("wb") as output:
             try:
-                process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT,
+                process = subprocess.Popen(command, stdout=subprocess.PIPE if limit else output,
+                                           stderr=subprocess.STDOUT,
                                            start_new_session=True)
+                if limit:
+                    metadata["original_log_bytes"] = bounded_copy(process.stdout, output, limit)
+                    process.stdout.close()
                 status = process.wait()
                 status = status if status >= 0 else 128 - status
             except OSError as problem:

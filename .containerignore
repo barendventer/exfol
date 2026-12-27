@@ -1,0 +1,9 @@
+.git
+.agent-logs
+dist-newstyle
+browser/dist-newstyle
+sites/exfol-playground/node_modules
+sites/exfol-playground/dist
+sites/exfol-playground/engine
+.flatpak
+artifacts

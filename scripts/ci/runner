@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Host-side lifecycle. No host daemon/socket is exposed to the job container.
+set -euo pipefail
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$root"
+name=exfol-artifact-runner
+image=localhost/exfol-artifact-runner:2.339.1-nix2.35.6
+repository=barendventer/exfol
+podman=(podman)
+if [[ -n ${CONTAINER_HOST:-} ]]; then podman+=(--remote --url "$CONTAINER_HOST"); fi
+case "${1:-help}" in
+  doctor) "${podman[@]}" info ;;
+  build) "${podman[@]}" build -t "$image" -f ci/runner/Containerfile . ;;
+  smoke)
+    "${podman[@]}" run --rm --network=none --memory=1g --memory-swap=1g \
+      --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges "$image" smoke ;;
+  start)
+    # Refuse to replace a possibly active runner or its credentials.
+    if "${podman[@]}" container exists "$name"; then
+      echo 'Runner container already exists; inspect it before using remove.' >&2; exit 1
+    fi
+    label="${2:-exfol-artifacts}"
+    [[ "$label" =~ ^exfol-artifacts(-[a-z0-9]+)?$ ]] || exit 2
+    "${podman[@]}" run -d --name "$name" --hostname "$name" \
+      --memory="${EXFOL_RUNNER_MEMORY:-12g}" --memory-swap="${EXFOL_RUNNER_MEMORY:-12g}" \
+      --pids-limit=2048 --cap-drop=ALL --security-opt=no-new-privileges \
+      --log-opt=max-size=10mb \
+      -v exfol-actions-nix:/nix \
+      -v exfol-actions-cabal:/home/runner/.cabal \
+      -v exfol-actions-cache:/home/runner/.cache "$image" >/dev/null
+    # Do not print the JSON/token, enable shell tracing, or save it in a file.
+    if ! gh api --method POST "repos/$repository/actions/runners/registration-token" \
+      --jq .token | "${podman[@]}" exec -i "$name" /usr/local/bin/register \
+      "https://github.com/$repository" "$name" "$label"; then
+      "${podman[@]}" rm -f "$name" >/dev/null
+      exit 1
+    fi
+    echo "Registered one-job runner: $name ($label). Remove it after completion."
+    ;;
+  logs) "${podman[@]}" logs "$name" ;;
+  status) "${podman[@]}" ps -a --filter "name=^${name}$" ;;
+  stop) "${podman[@]}" stop --time 30 "$name" ;;
+  remove) "${podman[@]}" rm "$name" ;;
+  purge-caches)
+    echo 'This removes only the three Exfol Actions cache volumes.'
+    "${podman[@]}" volume rm exfol-actions-nix exfol-actions-cabal exfol-actions-cache ;;
+  *) echo 'Usage: scripts/ci/runner doctor|build|smoke|start [label]|status|logs|stop|remove|purge-caches' ;;
+esac
