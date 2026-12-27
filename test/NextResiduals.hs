@@ -5,6 +5,8 @@
 -- extraction-name hygiene checks keep ordinary scoped reconstruction.
 module Main (main) where
 
+import System.IO.Error (catchIOError, ioeGetErrorString)
+
 import qualified Data.List as List
 import qualified Exfol.Next.IO as Effects
 import qualified Exfol.Next.Parser as Parser
@@ -391,10 +393,10 @@ instantiateUnknown source replacement = case (Parser.parseExpression "saved" sou
 -- while the original context is unchanged. Check both orders of later discovery.
 retainsComplementSupport :: String -> String -> IO ()
 retainsComplementSupport source query = do
-  first <- stoppedSource (Probe.probe "complement-support" source query)
-  second <- stoppedSource (Probe.probe "complement-support" source first)
+  first <- stoppedAt "initial complement" (Probe.probe "complement-support" source query)
+  second <- stoppedAt "second readback" (Probe.probe "complement-support" source first)
   second `shouldBe` first
-  third <- stoppedSource (Probe.probe "complement-support" source second)
+  third <- stoppedAt "third readback" (Probe.probe "complement-support" source second)
   third `shouldBe` second
   let require = "a=eq x 3;b=eq x 5;"
   Probe.probe "direct-complement-refutation" (source ++ require) query `shouldBe` Probe.NoOutputs
@@ -404,6 +406,11 @@ retainsComplementSupport source query = do
       `shouldBe` Probe.Success [Probe.Reusable "99"])
     [source ++ "saved=" ++ first ++ ";" ++ require,
      source ++ require ++ "saved=" ++ first ++ ";"]
-  _ <- stoppedSource (Probe.probe "compatible-complement-refinement"
+  _ <- stoppedAt "compatible caller refinement" (Probe.probe "compatible-complement-refinement"
     (source ++ "saved=" ++ first ++ ";a=eq x 3;") "saved")
   pure ()
+
+-- Identify the failing phase without logging complete evaluator internals.
+stoppedAt :: String -> Probe.Result -> IO String
+stoppedAt stage result = catchIOError (stoppedSource result)
+  (\err -> fail (stage ++ ": " ++ ioeGetErrorString err))

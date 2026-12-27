@@ -5,7 +5,8 @@ current snapshots, not journals; older validation applies only to its tested
 source snapshot. Required acceptance failures are not expected errors.
 
 Language decisions awaiting review live in the [review queue](review-queue.md).
-The [roadmap](../roadmap.md) owns priority order, [transition guide](../next-transition.md)
+The [issue tracker](https://github.com/barendventer/exfol/issues) owns active task
+order; the [roadmap](../roadmap.md) records design context. The [transition guide](../next-transition.md)
 owns implementation status, and [parity acceptance](../parity-sprint.md) owns
 migration criteria. Completed authoring features live in the
 [desktop guide](../../desktop/README.md) and [tooling guide](../agent-tooling.md).
@@ -13,7 +14,7 @@ Build/test commands live in [development](../development.md).
 
 | Capability | Remaining work | Record |
 | --- | --- | --- |
-| Guard existence dependencies | Positive existence retention validated; complete negative-support/refuted-condition resumption and standalone source fidelity | [Existence work](work/guard-existence-dependencies.md) |
+| Guard existence dependencies | [Issue #6](https://github.com/barendventer/exfol/issues/6): draft negative-checkpoint repair; remaining compound/source-fidelity acceptance gaps | [Existence work](work/guard-existence-dependencies.md) |
 | Unknown-callable narrowing | Reusable budget/comparison residuals, negative guard propagation and broader inverse matching | [Callable narrowing](work/unknown-callable-narrowing.md) |
 | Selected negative callee guards | Bounded transport is implemented; broader negative equality/exclusion cases remain | [Negative callee work](work/selected-negative-callee-guards.md) |
 | Literal construction beta reduction | Nested-binder and guard-ownership gaps beyond bounded literal input normalization | [Construction beta](work/construction-beta.md) |

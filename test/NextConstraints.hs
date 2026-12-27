@@ -258,11 +258,58 @@ main = hspec $ do
       let source = prefix ++ contradiction
       expect source "[(not guarded),gate]" []
       expect source "(not guarded):eq gate 3" []
+    it "complements local zero-result arguments without inventing a caller contradiction" $ do
+      expect "" "not ((?unused=>7) ...{})" ["{}"]
+      expect "" "not ((?unused=>7) (({}=>9) 3))" ["{}"]
     it "retains strict argument availability alongside an existence-guarded result" $ do
       let source = prefix ++ "argument=free;saved=not ((?ignored=>guarded) argument);" ++
             contradiction ++ "a=eq argument 3;b=eq argument 5;"
       expect source "saved" []
       expect source "not ((?ignored=>guarded) argument)" []
+    it "keeps strict and conditional uses of the same logical identity distinct" $ do
+      mapM_ (\body -> do
+        let source = prefix ++ body
+        expect source "saved" []
+        expect source "not ((?ignored=>guarded) gate)" [])
+        ["saved=not ((?ignored=>guarded) gate);" ++ contradiction,
+         contradiction ++ "saved=not ((?ignored=>guarded) gate);"]
+    it "retains the same strict prerequisite after ordinary negation reconstruction" $ do
+      let result = Probe.probe "shared-support-complement" prefix
+            "not ((?ignored=>guarded) gate)"
+      rendered <- case result of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        _ -> oneSource result
+      expect (prefix ++ "saved=" ++ rendered ++ ";" ++ contradiction) "saved" []
+    it "requires a conditionally produced argument before entering its application" $ do
+      mapM_ (\body -> expect (prefix ++ body) "saved" [])
+        ["saved=not ((?ignored=>9) guarded);" ++ contradiction,
+         contradiction ++ "saved=not ((?ignored=>9) guarded);"]
+    it "does not require a closure's conditional capture merely for the closure to exist" $ do
+      let source = prefix ++ "closure=?unused=>guarded;saved=not (closure 0);" ++ contradiction
+      expect source "saved" ["{}"]
+      expect source "not (closure 0)" ["{}"]
+    it "retains strict prerequisites inside an invoked callable body" $ do
+      let source = prefix ++ "f=?unused=>((?ignored=>guarded) gate);saved=not (f 0);" ++ contradiction
+      expect source "saved" []
+      expect source "not (f 0)" []
+    it "retains strict invocation prerequisites through complete tuple sharing" $ do
+      let source = prefix ++ "saved=not [((?ignored=>guarded) gate)];" ++ contradiction
+      expect source "saved" []
+    it "does not make a complete tuple's conditional field an independent prerequisite" $ do
+      let source = prefix ++ "saved=not [guarded];" ++ contradiction
+      expect source "saved" ["{}"]
+    it "preserves refuted conditional support through aliases and returned captures" $ do
+      let source = prefix ++ "alias=guarded;closure=?unused=>not alias;" ++ contradiction
+      expect source "not alias" ["{}"]
+      expect source "closure 0" ["{}"]
+      expect source "independent" ["99"]
+    it "distinguishes an empty precipitated cloud from its surviving cloud value" $ do
+      let source = prefix ++ "saved=not ...{7:gate};" ++ contradiction
+      expect source "saved" ["{}"]
+      expect source "not ...{7:gate}" ["{}"]
+      expect source "not {7:gate}" []
+    it "does not roll back strict caller requirements through nested complements" $ do
+      expect (prefix ++ contradiction) "not ((not guarded):eq gate 3)" []
     it "does not confuse a refuted alternative with absence of every alternative" $ do
       let source = prefix ++ contradiction
       expect source "not ...{7:gate;8}" []
