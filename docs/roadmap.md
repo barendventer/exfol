@@ -1,7 +1,8 @@
 # Implementation roadmap
 
-Current work targets Next parity, followed by the selected any/all syntax and
-non-strict application redesign. The sections below distinguish active priorities,
+Current work advances the selected any/all syntax and non-strict application
+redesign before completing strict-application parity. Remaining Next parity is
+assessed against the revised semantics. The sections below distinguish active priorities,
 remaining capabilities and original-prototype milestones. Syntax and eager construction policies from the original
 prototype are not a specification of Next. Original milestone records below
 are candidates for retirement after extracting any outstanding requirements.
@@ -17,6 +18,24 @@ remains pending for refinement or an explicitly selected evaluator.
 Every analysis and normalization algorithm must have a termination argument, and
 unsupported cases must produce a terminating diagnostic rather than unbounded
 evaluation. Separately selected program evaluators may diverge.
+
+## Active sequencing decision (2026-12-27)
+
+Advance [#5](https://github.com/barendventer/exfol/issues/5) now, in coordination
+with [#6](https://github.com/barendventer/exfol/issues/6). Preserve the reusable
+negative checkpoints and regression evidence from draft PR #7, without merging
+its failing draft as-is. Do not finish strict-only producer metadata or ignored-
+argument wrappers merely to achieve old parity. Classify tests as invariant,
+deliberately changed, or unresolved; retain guard locality, correlations, negative
+resumption, nominal identity, faithful reconstruction and termination. Explicit
+strict products and actually demanded operands retain availability obligations.
+
+Core reduction/comparison (#3) and resumable scheduling (#4) remain required,
+but neither is a blanket prerequisite to starting #5. Address necessary shared
+correctness work during migration. Establish a coherent tested checkpoint under
+the new semantics before broader parity work and eventual legacy retirement.
+This sequencing supersedes older priority statements below, not their invariant
+acceptance requirements.
 
 ## Resumable build scheduling and module allowances
 
@@ -62,15 +81,15 @@ including after joint reconstruction. `7 : {gate}` survives because the cloud
 itself remains a successful value even if its member disappears. Aliases, captures,
 independent imports and ordinary extraction have acceptance coverage.
 
-Next, complete saved negation of such a conditional value after its condition is
+During the non-strict migration, complete saved negation of such a conditional value after its condition is
 refuted. Distinguish conditional-result dependencies from independently required
 strict argument support; neither flat support refutation nor an empty intermediate
 world is sufficient to prove the whole operand absent. Preserve caller constraints,
-surviving alternatives and refuted identities. This remains ahead of broader
-inverse exclusions or scheduling. See
+surviving alternatives and refuted identities. This remains ahead of broader inverse exclusions or scheduling, but does not
+block starting #5. See
 [the examples and support boundary](next-constraints.md#free-variables-used-as-constraints).
 
-## Planned any/all duality and non-strict application
+## Active any/all duality and non-strict application
 
 Include as-patterns in this syntax iteration: an alias names the already matched
 value and its existing context, introducing no fresh logical variable, equality
@@ -206,7 +225,7 @@ are implemented; see [stopped work](next-stopped-lookups.md) and
 [module contexts](next-module-contexts.md). Budget checkpoints, generative imports,
 separate Next compilation and full symbolic relational solving remain parity work.
 
-## Current priority: next-version parity sprint
+## Remaining next-version parity work
 
 Tests now run serially with hard per-suite memory/time containment and identifiable
 resource failures; see [development](development.md). A native `next-constraint`
@@ -249,9 +268,9 @@ and ordinary logical module sealing/freshening are implemented. Further work mus
 preserve independent-branch survival and the distinction
 between direct existence dependencies and ambient proof facts.
 
-The current priority order follows [the project feedback](../user_inputs/dec4_3pm.txt):
+The earlier parity priority order (subject to the active sequencing decision above) follows [the project feedback](../user_inputs/dec4_3pm.txt):
 
-The immediate development-enabling task is [bounded evaluator profiling](agents/work/evaluator-profiling.md),
+A development-enabling task is [bounded evaluator profiling](agents/work/evaluator-profiling.md),
 ahead of further speculative parser/solver optimizations. Start with shared
 phase/reduction measurements and a machine-readable CLI report, then reproduce
 the self-parser budget gap on controlled inputs. Add native GHC allocation/time
@@ -268,7 +287,7 @@ for completion of those semantic capabilities. The milestone now also includes
 [sequential fair scheduling, module allowances and durable intermediate artifacts](build-scheduling.md).
 Do not wait for import/export fuel syntax or editor parallelism to begin it.
 
-The next focused solver objective is [core reduction and interactive refinement](core-reduction-and-replacement.md):
+A remaining focused solver objective is [core reduction and interactive refinement](core-reduction-and-replacement.md):
 capture-safe beta reduction, retained matching obligations, comparison consistent
 with core reductions, and a set-matching audit. Specialist descriptions remain
 literal data. Revisit the island equality example after these improvements.
@@ -285,7 +304,7 @@ RAM materialization.
    [parity acceptance case](parity-sprint.md#guarded-whole-input-patterns-and-cloud-inclusion).
 2. Improve playground inspection alongside each recovered capability, preserving
    variables, joint constraints and reusable representations.
-3. After full parity, remove superseded implementation, documentation, tests and
+3. After capability parity under the revised semantics, remove superseded implementation, documentation, tests and
    other legacy artifacts. Correct misleading foundation claims as encountered:
    primitive atoms remain distinct from relations in the accepted design.
 4. Add explicitly requested bounded exploration of potentially unbounded work,
@@ -1287,7 +1306,7 @@ accelerators. No effects implementation is added to the immediate induction work
 
 ## Arithmetic and string operations backlog
 
-Current prototype parity remains the immediate priority; symbolic algebra does
+Remaining capability parity under the revised semantics remains required; symbolic algebra does
 not expand its acceptance requirements. When arithmetic work begins, follow the
 [numeric implementation direction](spec/numeric-symbolic-layer.md#direction-for-future-arithmetic-implementation):
 start with supported forward reductions and faithful constrained symbolic
