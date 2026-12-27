@@ -2,11 +2,13 @@
 """Host-only, single-capacity provisioning for trusted master artifact jobs."""
 import argparse
 import contextlib
+from datetime import datetime
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import time
 
@@ -51,16 +53,25 @@ class Controller:
         temporary.write_text(json.dumps(self.state, sort_keys=True) + '\n')
         temporary.replace(self.file)
 
-    def command(self, args, *, json_output=False):
+    def command(self, args, *, json_output=False, timeout=90):
         # Authentication stays on the host. Never include output or secrets in errors.
         try:
-            result = subprocess.run(args, capture_output=True, text=True, timeout=90,
-                                    env={**os.environ, 'GH_DEBUG': '', 'GH_PROMPT_DISABLED': '1'})
+            with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, start_new_session=True,
+                    env={**os.environ, 'GH_DEBUG': '', 'GH_PROMPT_DISABLED': '1'}) as process:
+                try:
+                    output, _ = process.communicate(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    # Registration uses pipelines: terminate descendants as well as the shell.
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.communicate()
+                    raise
+                status = process.returncode
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise CommandError(f'{Path(args[0]).name}: {type(exc).__name__}') from None
-        if result.returncode:
-            raise CommandError(f'{Path(args[0]).name}: exit {result.returncode}')
-        return json.loads(result.stdout) if json_output else result.stdout
+        if status:
+            raise CommandError(f'{Path(args[0]).name}: exit {status}')
+        return json.loads(output) if json_output else output
 
     def api(self, path):
         return self.command(['gh', 'api', f'repos/{REPO}/{path}'], json_output=True)
@@ -119,7 +130,8 @@ class Controller:
                     raise CommandError('Owned container has invalid job identity')
                 run_id, attempt, job_id = map(int, key.split('.'))
                 active = {'key': key, 'run_id': run_id, 'attempt': attempt, 'job_id': job_id,
-                          'created': self.clock(), 'launches': 1}
+                          'created': datetime.fromisoformat(container['Created'].replace('Z', '+00:00')).timestamp(),
+                          'launches': 1}
                 self.state['active'] = active
                 self.state['attempts'][key] = active
                 self.save()

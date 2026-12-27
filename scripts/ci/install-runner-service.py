@@ -25,7 +25,10 @@ def main():
     service = root.joinpath('ci/runner/exfol-artifact-provision.service.in').read_text()
     for key, value in {'ROOT': str(root), 'NIX': nix, 'FLAKE': f'{root}#runner',
                        'SCRIPT': str(root / 'scripts/ci/runner-auto')}.items():
-        service = service.replace(f'@{key}@', quote(value))
+        rendered = quote(value)  # Validate control characters for every path.
+        if key == 'ROOT':
+            rendered = value.replace('%', '%%')
+        service = service.replace(f'@{key}@', rendered)
     files = {'exfol-artifact-provision.service': service,
              'exfol-artifact-provision.timer': root.joinpath('ci/runner/exfol-artifact-provision.timer').read_text()}
     if args.install and args.output_dir:

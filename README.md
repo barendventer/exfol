@@ -126,7 +126,9 @@ alone does not make next-iteration programs executable.
 
 The [artifact runner](docs/artifact-runner.md) documents repository-managed
 rootless Podman builds, commit-addressed packages, evidence and retrieval.
-Trusted pushes to `master` and manual dispatches build artifacts on the repository-managed runner; language test failures remain visible.
+Trusted pushes to `master` and manual dispatches build artifacts; language test
+failures remain visible. The queue controller provisions disposable runners for
+trusted pushes. Its optional user timer requires separate installation.
 
 Follow [agent responsibilities and capability handoffs](docs/agent-workflow.md).
 Application algorithms belong in Exfol; missing language facilities are separate

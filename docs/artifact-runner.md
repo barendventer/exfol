@@ -2,7 +2,8 @@
 
 This implements the validated artifact workflow from [issue #1](https://github.com/barendventer/exfol/issues/1).
 **Trusted pushes to `master` and manual dispatches are enabled; pull-request triggers are absent.** No releases, Sites
-deployments, host services or global NixOS configuration are changed.
+deployments or global NixOS configuration are changed. A user timer can be
+installed separately after explicit approval.
 
 ## Trust boundary and lifecycle
 
@@ -22,9 +23,10 @@ Requested revisions must contain the CI tooling; retroactive builds of older
 pre-CI commits are not implemented by this bootstrap workflow.
 A personal repository runner is not cryptographically restricted to one workflow;
 the operator must not authorize other workflows or untrusted jobs targeting its
-labels. Start the one-job runner for a trusted master push or manual dispatch and remove
-it afterwards. Each job needs a fresh registration/container; when no runner is
-online, Actions queues the job. No persistent host service is installed. An ephemeral runner is not a security boundary for untrusted code.
+labels. The queue controller below handles runner provisioning and cleanup for
+trusted pushes. Manual dispatches use the explicit lifecycle commands. Each job
+needs a fresh registration/container; when no runner is online, Actions queues
+the job. An ephemeral runner is not a security boundary for untrusted code.
 
 The container runs as an unprivileged internal user inside rootless Podman, with
 all capabilities dropped, no-new-privileges, 12 GiB memory/no additional swap and
@@ -216,7 +218,8 @@ native executable. Runner registration was ephemeral and removed after the job.
 
 Push builds use the exact pushed SHA, retain the same owner/master trust guard,
 and publish failure evidence without disguising language-test failures. Each
-push needs an available one-job runner; the lifecycle command above starts one.
+push needs an available one-job runner; automatic local provisioning is described
+below. Manual lifecycle commands remain available.
 
 ## Automatic local provisioning
 
@@ -305,3 +308,28 @@ examines at most 100 queued and 100 in-progress runs; workflow jobs are limited 
 cleaned runner; Actions logs/artifacts retain build evidence for 14 days. The
 existing evaluator acceptance failures continue to make build conclusions red
 while packages and failure evidence are uploaded normally.
+
+### Automatic provisioning acceptance run
+
+[Push run 52064157965, attempt 1](https://github.com/barendventer/exfol/actions/runs/52064157965)
+validated the complete lifecycle on source
+`68db3323bbe67d88e69b4c494cd127f660386068`. A temporary foreground watcher detected
+the queued job and registered the run-specific runner without a manual start.
+The container retained exactly the original three cache volumes and isolation
+settings. A second reconciliation kept the launch count at one. Pausing new
+launches during the build did not interrupt it or prevent cleanup.
+
+All eight artifact groups were published. The downloaded manifest identified the
+exact source SHA and all packaging/smoke/verification stages passed. The existing
+native/browser language-test stages failed and kept the overall conclusion red.
+The watcher subsequently removed the stopped container and confirmed there was
+no remaining GitHub runner registration, even while launch pausing remained on.
+No persistent host service was installed for this acceptance run.
+
+The final infrastructure suite has 22 passing tests, including trust rejection,
+run/attempt targeting, single-launch recovery, pause/drain, retry limits,
+completed/idle/hard-limit cleanup, host-command descendant timeouts and unit
+rendering. Actionlint, shellcheck and systemd unit verification passed. A temporary
+one-shot user-service preflight also accessed the existing host GitHub login and
+rootless Podman API under the prepared service restrictions (about 207 MiB peak
+memory). Persistent timer installation remains a separate approval step.

@@ -6,6 +6,7 @@ import tempfile
 import subprocess
 import sys
 import unittest
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader('runner_auto', str(ROOT / 'scripts/ci/runner-auto'))
@@ -69,7 +70,7 @@ class Fake(auto.Controller):
 
     def owned(self, running=True):
         active = self.state['active']
-        self.box = {'State': {'Running': running}, 'Config': {'Labels': {
+        self.box = {'Created': '1970-01-01T00:16:40Z', 'State': {'Running': running}, 'Config': {'Labels': {
             'io.exfol.ci.owner': auto.MANAGER, 'io.exfol.ci.job': active['key']}}}
 
 
@@ -168,6 +169,25 @@ class ProvisioningTests(unittest.TestCase):
         self.c.reconcile()
         self.assertIn(('stop',), self.c.calls)
 
+    def test_command_timeout_terminates_pipe_holding_descendants(self):
+        controller = auto.Controller(self.directory)
+        started = time.monotonic()
+        code = 'import subprocess,time; subprocess.Popen(["sleep","30"]); time.sleep(30)'
+        with self.assertRaises(auto.CommandError):
+            controller.command([sys.executable, '-c', code], timeout=0.1)
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_service_preview_is_not_installed_and_has_an_absolute_working_directory(self):
+        output = self.directory / 'units'
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/ci/install-runner-service.py'),
+            '--output-dir', str(output)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        service = output.joinpath('exfol-artifact-provision.service').read_text()
+        self.assertIn(f'WorkingDirectory={ROOT}\n', service)
+        self.assertIn('NoNewPrivileges=true', service)
+        self.assertNotIn('@ROOT@', service)
+        self.assertTrue(output.joinpath('exfol-artifact-provision.timer').exists())
+
     def test_pause_succeeds_while_a_reconcile_holds_the_lock(self):
         with auto.locked(self.directory):
             result = subprocess.run([sys.executable, str(ROOT / 'scripts/ci/runner-auto'),
@@ -201,6 +221,7 @@ class ProvisioningTests(unittest.TestCase):
         self.c.state = {'attempts': {}}
         self.c.reconcile()
         self.assertEqual(self.c.state['active']['key'], '10.1.20')
+        self.assertEqual(self.c.state['active']['created'], 1000)
 
 
 if __name__ == '__main__':
