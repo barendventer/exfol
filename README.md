@@ -47,8 +47,8 @@ including negative results, is itself a worthwhile outcome.
 ## Current development: the next iteration
 
 The next iteration has a separate frontend and a small executable bootstrap core.
-It is the focus of new development, but **does not yet replace the original
-prototype**. See [feature gaps and the review guide](docs/next-transition.md).
+It is the sole active implementation. Original is retired as a supported target;
+removal of its remaining integration is tracked in [#8](https://github.com/barendventer/exfol/issues/8). See [feature gaps and the review guide](docs/next-transition.md).
 
 Implemented in the executable slice:
 
@@ -98,29 +98,14 @@ acceptance cases, including explicit imports, reconstructed relations and
 exhaustive finite reference comparisons. Required acceptance gaps remain;
 see the transition guide rather than assuming the whole suite passes.
 
-## Original prototype and browser
+## Prototype retirement and browser
 
-The original prototype remains the implementation with richer constraint solving,
-source reconstruction and sealed modules. Its commands retain their existing
-names: `eval`, `verify`, `inspect`, `source`, `sources`, `explain` and `compile`.
-They accept the original syntax, not next-iteration syntax. For example:
+Next is the sole active implementation (decision 2026-12-27). Original is retired as a supported development target; physical removal is tracked in [#8](https://github.com/barendventer/exfol/issues/8). Current semantic contracts, not Original behavior, govern acceptance. Preserve useful algorithms, shared utilities, research examples and outstanding capability requirements before removing obsolete code, tests and documentation. Adapt inherited algorithms to current semantics; do not reintroduce obsolete tuple, combinator, equality or control-flow assumptions. Record immutable Git references and relevant capability issues; Git history is the archive, not a second maintained engine. Retirement does not wait for feature equivalence. Required gaps remain visible. Coordinate removal with #5/#6, including CLI, browser, editor, packaging and CI; preserve user drafts without silent reinterpretation.
 
-```sh
-./scripts/dev eval examples/binding-inference.exfol
-./scripts/dev source examples/explicit-constraints.exfol 'apart'
-```
-
-See [prototype evaluation](docs/evaluation.md), [module boundaries](docs/module-boundaries.md)
-and [validation limits](docs/development.md#validation-status).
-The original representation skeleton in `Exfol.Core` is distinct from the
-next iteration's `Exfol.Next.Core`.
-
-The [CodeMirror playground](sites/exfol-playground/README.md) offers explicit next-version and original modes, both running shared Haskell
-through WebAssembly. Next mode includes the new syntax and eighteen examples; the
-original mode and its saved drafts remain available. Build with `./scripts/dev playground-build` and preview with
-`./scripts/dev playground-serve`. Migration must change the shared backend,
-editor assistance, example catalog and tests together; changing highlighting
-alone does not make next-iteration programs executable.
+The [CodeMirror playground](sites/exfol-playground/README.md) currently retains
+both modes over shared Haskell/Wasm. Original mode and legacy CLI/build paths
+remain pending removal; their presence is not a support commitment. Build with
+`./scripts/dev playground-build` and preview with `./scripts/dev playground-serve`.
 
 ## Contributing and design
 
