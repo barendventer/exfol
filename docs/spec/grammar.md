@@ -7,7 +7,7 @@
 This is the language-family grammar for expressions, namespaces, module bodies,
 imports and binders. It is a specification, not the implemented prototype parser.
 Parameter introduction and lexical captures follow [the binding rules](bindings-and-captures.md). Project-manifest spelling remains open.
-Quotation and interpolation are specified in [symbolic expressions](symbolic-expressions.md). Partial array products use parentheses; complete products use brackets.
+Quotation and interpolation are specified in [symbolic expressions](symbolic-expressions.md). The selected redesign removes parenthesized products and retains complete bracket products. The legacy productions below are retained only as migration reference.
 See [declarations and imports](declaration-syntax.md) for their interpretation.
 
 ## Tokenization
@@ -21,6 +21,12 @@ by ASCII letters, digits or underscores. This preserves a simple lexical startin
 point without deciding whether a later revision admits Unicode identifiers.
 Keywords are recognized only as complete identifiers: `notable` is an identifier.
 Adjacent tokens use maximal matching: `...` and `=>` are single tokens.
+
+## Selected grammar migration (authoritative direction)
+
+Retain `=>`; use `any` and `all` with optional `from` supplying an ordinary cloud, and `expression as name` for identity-preserving aliasing. Parentheses group expressions; `()`, `(x,)` and comma-separated parenthesized products are removed. Brackets elaborate as specified in [application and construction](application-and-construction.md#selected-tuple-syntax). Retire expression precipitation `...` and constraint-block `collect`; declaration spread migration and precise precedence/binder productions remain to be formalized. Do not infer target grammar from the legacy BNF.
+
+## Legacy grammar reference (not target acceptance)
 
 The upcoming redesign selects `any`/`all`, non-strict application and noncallable
 clouds. Its coordinated grammar migration is pending; the productions below
