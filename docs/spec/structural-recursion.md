@@ -57,8 +57,12 @@ foldList(z)(step)(Cons(head, tail)) =
 These are mathematical equations specifying the relation, not self-recursive
 source declarations. An implementation constructs symbolic requests for recursive
 calls and interprets them through the scheme. They must retain target, arguments,
-scopes and constraints. Curried application avoids assuming that a product of
-computations requires every computation to return.
+scopes and constraints. These equations describe the algebraic composition, not an eager evaluation
+schedule. Under the selected non-strict application contract, currying alone
+does not require every argument computation to succeed. Where the scheme or
+algebra explicitly requires an observation or child answer, retain its existence
+obligation through application, refinement and reconstruction. An unused
+algebra argument is not by itself such a requirement.
 
 `step` is an ordinary relation. It may return multiple results, constrain shared
 variables or produce a symbolic expression. A recursive fold answer is not
@@ -70,9 +74,12 @@ correlation. The equations do not introduce unrestricted external effects.
 A finite-tree fold observes a constructor, retains its nonrecursive fields and
 folds each declared recursive child before applying that constructor's algebra.
 Each child must be established as a proper structural descendant. Fixed-arity
-branch constructors can supply child results through curried application; they
-need not build a product whose partial fields would be mistaken for complete
-child results. A constructor requiring two child answers must not accept only one.
+branch constructors can supply child results through curried application, but
+currying alone does not enforce child-answer availability under non-strict
+application. A constructor requiring two child answers must not accept only one:
+retain the explicit joint existence requirement, using guards or complete tuple
+construction where appropriate. Do not infer additional strictness merely from
+arity.
 A list fold is the special case with zero or one recursive child.
 
 This provides a general scheme, not a requirement for a separate primitive per
@@ -103,6 +110,16 @@ claim completion, reset saved policy limits on reconstruction, or truncate a lis
 silently. This contract does not require every finite fold to complete within one
 bounded evaluation request.
 
+## Application and extension migration boundary
+
+The [selected application contract](application-and-construction.md#selected-extension-redesign-2026-12-27)
+and [issue #5](https://github.com/barendventer/exfol/issues/5) govern the migrated
+Next implementation. The fold equations above remain mathematical notation;
+prototype examples and implementation records are not claims of migrated syntax.
+Required observations, descent evidence and explicit constraints must survive
+non-strict application. Unknown obligations are not proven absence. No special
+recursion-specific interpretation of any/all or tuple matching is introduced.
+
 ## allOf as an inductively defined higher-order relation
 
 `allOf` takes an inductive list of relations and returns a selector. Given input
@@ -114,7 +131,8 @@ The defining equations are:
 
 ```text
 allOf(Nil)(x) = x
-allOf(Cons(p, ps))(x) = allOf(ps)(guard(p)(x))
+allOf(Cons(p, ps))(x) = allOf(ps)(x) subject to successful p(x)
+                         in the same satisfying context
 ```
 
 `guard(p)(x)` retains `x` subject to successful lookup of `p(x)`, including its
@@ -128,9 +146,16 @@ The list fold then uses:
 
 ```text
 identity = ?x => x;
-step = ?p => ?rest => ?x => rest(guard(p)(x));
+step = ?p => ?rest => ?x => (rest(x) : p(x));
 allOf = ?requirements => foldList(identity)(step)(requirements);
 ```
+
+The step explicitly guards the remaining selector's result with the current
+predicate in the same joint context. Passing a failed guarded argument to rest
+alone would not establish conjunction under non-strict application. Preserve
+all required predicate restrictions even if an intermediate computation ignores
+its argument. The mathematical recurrence above denotes guarded composition,
+not permission to erase the guard through non-strict substitution.
 
 The final line describes the intended prelude composition once the fold protocol
 is supplied; it does not assume a primitive eager `foldList` expression or claim
@@ -155,12 +180,15 @@ unresolved lookup retains a guarded obligation; it is not accepted or dropped.
 
 `allOf` can require observations of an already constructed indexed relation.
 For example, store two predicates that require successful lookup at positions 0
-and 1. The resulting selector retains exactly the assignments in which both
+and 1. In the selected syntax, a bare indexed set is noncallable; expose its
+associations explicitly with `(any a) i` or use a library lookup relation. The resulting selector retains exactly the assignments in which both
 observations succeed. More extensive contracts can require all positions in a
 finite range, forbid extra positions or enforce functional outputs.
 
-This separates a complete-product contract from tuple/array construction. Missing
-fields may remain absent in the raw relation, but an explicit completeness selector
+This separates validation of an existing indexed set from construction. The
+selected bracket tuple syntax already imposes joint field existence; sparse
+indexed sets are expressed with ordinary associations, not partial tuple sugar.
+Missing fields may remain absent in the raw relation, but an explicit completeness selector
 can remove those partial values from a multivalued result. Required observations
 of unknown fields remain unresolved. The selector must validate the original
 value, not fabricate replacement fields or choose one arbitrary completion.
@@ -178,9 +206,11 @@ or total-space guarantee.
 
 ## Constraint complement and other schemes
 
-Products of data are not automatically logical conjunction. An indexed relation
-may retain some fields after another field's association fails. Logical conjunction
-is the joint requirement embodied by guard composition and this fold. Disjunction
+Ordinary indexed sets are not automatically logical conjunction: they may retain
+some fields after another field's association fails. Complete bracket tuples do
+impose joint existence through their selected guard elaboration and are useful
+in covariant constraint position. Logical conjunction is the joint requirement
+embodied by those guards and this fold, not a new primitive product semantics. Disjunction
 and complement likewise require a stated constraint interpretation; storing a
 choice value alone does not execute its alternatives.
 
