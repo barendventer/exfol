@@ -1,7 +1,11 @@
 # Core reduction, interactive refinement and source replacement
 
 This is the accepted direction for the next solver work, not a claim that the
-current implementation already satisfies it. Clouds retain set semantics.
+current implementation already satisfies it. Clouds are the language-level collection abstraction; their mathematical foundations remain open.
+
+## Migration boundary
+
+Apply this reduction contract together with [#3](https://github.com/barendventer/exfol/issues/3), [#5](https://github.com/barendventer/exfol/issues/5) and the [selected application contract](spec/application-and-construction.md). Preserve named identity and captured dependencies under substitution; unused ordinary arguments impose no existence obligation. Explicit required matches and guards remain binding. Distinguish irreducible intensions from unfinished work; [cloud cycle research](proposals/cloud-self-membership.md) is not an established matching law.
 
 ## Core work versus specialist descriptions
 
