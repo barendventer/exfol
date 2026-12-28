@@ -85,6 +85,12 @@ The empty-cloud association matches and returns {}. The other association reduce
 
 Both traces expose the same constrained identity. Trace A additionally demands that this identity equal its own collection; Trace B merely needs an admissible satisfying assignment. The empty cloud supplies such an assignment without creating a cyclic substitution. Thus the proposed negative matching rule or occurs-check account distinguishes successful cloudhood from unsuccessful self-membership without adding a special case to member or isSet, or introducing programmer-visible universe ranks.
 
+## Related negative matching property: any
+
+The same correlated identity should also fail to match its own exposure: X ≡ any X. Indeed, member X X expands to eq X (any X), so this property directly expresses the desired absence of self-membership. Unlike all X, any X exposes inhabitants rather than constructing a collection; an ordinary syntactic occurs check need not account for both in the same way.
+
+Treat both X ≡ all X and X ≡ any X as candidate universally refutable matching obligations, not axioms or special-case implementation rules. The research obligation is to derive them from general cloud construction, exposure, identity and matching semantics, establishing that self-referential clouds cannot be constructed without assuming that very invariant in the proof. Include symbolic/intensional collections, guarded expressions, indirect dependencies and extensional equality. The desired outcome is ordinary refutation, not suspension. Do not infer the general result merely from the particular C trace.
+
 ## Research obligations and regression probes
 
 - Establish collection ownership and dependency retention precisely, including scope-preserving expansion, cancellation and witness refinement. If all abstracts X as a bound variable, the displayed occurs check does not follow.
