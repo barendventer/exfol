@@ -23,6 +23,10 @@ and [reserved words](reserved-words.md). Detailed grammar and matching rules for
 this coordinated redesign remain pending. Examples below retain the current
 prototype's `...` and comprehension syntax until migration.
 
+## Selected construction contract
+
+The [selected application redesign](application-and-construction.md#selected-extension-redesign-2026-12-27) governs future implementation: bare clouds are noncallable; `any` exposes alternatives and `all` collects them, with variance-sensitive matching. Parenthesized products are removed; brackets require joint field existence and elaborate to indexed clouds. Sparse indexed clouds remain expressible directly. Cloud is neutral about mathematical foundations; see [self-membership research](../proposals/cloud-self-membership.md). The legacy callable-cloud, precipitation and product examples below are migration reference only, not target laws.
+
 ## Literal atoms and explicit interfaces
 
 Literals remain opaque atoms, distinct from modules and relations. A bare literal
@@ -46,7 +50,9 @@ implicit disjoint sums whose constructors label each alternative.
 
 ## Clouds and precipitation
 
-A **cloud** is an inspectable, set-valued choice: an ordinary value containing
+The following precipitation examples describe the pre-migration prototype.
+
+A **cloud** is an inspectable collection: an ordinary value containing
 alternatives. Braces construct clouds. **Precipitation**, written prefix `...`,
 exposes a cloud's members as result alternatives. The older descriptive terms
 "choice value" and "selection" refer to these same concepts. Neither term adds
@@ -108,7 +114,7 @@ relation between every cloud and each of its members would already require the
 capability being sought. Keep explicit one-level precipitation rather than
 claiming either construction implements general cloud elimination.
 
-### Why relations are directly callable
+### Historical rationale for directly callable clouds (superseded)
 
 A cloud of associations is a relation, so ordinary application explores its
 applicable associations without requiring precipitation at every call site:
@@ -142,7 +148,7 @@ symbolic descriptions, not non-symbolic infinite generators. Distribution such a
 First-result observation does not imply left-biased overlay. Exhaustion,
 unresolved work and proved divergence must not be conflated.
 
-## Products and a unified sequence notation
+## Historical product notation (superseded)
 
 Use `(x, y, z)` as the shared notation for tuple/array products, with `()`
 as the empty product and `(x,)` as a singleton product. The
@@ -273,8 +279,7 @@ selected execution without that guarantee. Diagnostics do not change values.
 
 Complete expression-node APIs and the initial executable prelude. Solver power
 may grow; soundness and the core prelude conformance cases are the common contract. Enumeration order is implementation-dependent.
-The [grammar](grammar.md) records the agreed parenthesized product
-notation, right-associative arrows, tight prefix selection and module declarations.
+The [grammar](grammar.md) distinguishes the selected migration from legacy productions; precise new precedence remains open.
 Specify the common product
 interface before choosing its relational representation. Finally, state the
 minimal kernel and derive the core prelude, testing its laws under each intended
