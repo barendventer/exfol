@@ -6,7 +6,8 @@
 
 Exfol is an experimental family of inspectable relational programming languages.
 Associations are the building blocks; relations are values that programs can
-construct, match and inspect. Mandatory evaluation must terminate, preserving
+construct, match and inspect. Collections are called clouds; their mathematical
+relationship to sets and types remains an open research question. Mandatory evaluation must terminate, preserving
 unknown work rather than claiming that it failed. The family has a
 [shared specification](docs/spec/README.md); no final public language name has
 been chosen.
