@@ -178,11 +178,11 @@ For example, the following schematic associations distinguish extracting a value
 '(~(?tree)) => tree
 ```
 
-On a quotation constructed by embedding the ordinary value 5, the first returns 5; the second returns the expression data for that embedded-value node, not 5 itself. On an application tree, the first fails to match the node shape; the second captures the application tree without executing it. An embedded quotation value is still a value node, not a splice. Whether source numeric literals elaborate to exactly the same node representation as embedded values remains part of the expression-data protocol.
+On a quotation constructed by embedding the ordinary value 5, the first returns 5; the second returns the expression data for that embedded-value node, not 5 itself. Under the opaque literal-node interpretation, on an application tree the first fails to match the node shape; the second captures the application tree without executing it. This interpretation needs further review: in particular, should `'($(?value))` match `'(?x => x)` and bind value to the ordinary association `?x => x`? Distinguish a quoted association expression from an embedded association value, and determine whether matching is structural or may recover a denoted value. Do not assume either answer as a settled acceptance case. Consider whether any such recovery requires evaluation and how it interacts with staging, scope and suspension. An embedded quotation value is still a value node, not a splice. Whether source numeric literals elaborate to exactly the same node representation as embedded values remains part of the expression-data protocol.
 
 A splice inserts one subtree, not a sequence of sibling nodes or an argument list. In an application, it may occupy either child position, including a child which is itself an application. Multiple result alternatives are alternatives for that subtree, not a request to flatten its contents. Extraction retains lexical dependencies; insertion checks them against the destination scope.
 
-Ordinary matching should preserve correlations, explicit required constraints and scoped identity. A known incompatible node shape refutes; unresolved shape or equality is not proven failure. An unused captured result does not erase the required structural match. The intended generalization to arbitrary escape operands in contravariant positions is a research/design question: determine whether ordinary matching suffices, including nested variance, rather than silently introducing an escape-specific inverse evaluator. The initial restricted pattern forms below remain the specified fragment pending that decision.
+Ordinary matching should preserve correlations, explicit required constraints and scoped identity. A known incompatible node shape refutes; unresolved shape or equality is not proven failure. An unused captured result does not erase the required structural match. Escape operands may be arbitrary ordinary expressions in contravariant positions, not just variable holes. Use ordinary matching and constraint propagation; formalize nested variance without introducing an escape-specific inverse evaluator. The exact boundary of value-node matching versus matching the denotation of quoted syntax remains open (see below).
 
 ## Quotation patterns
 
@@ -194,10 +194,7 @@ In an association's input pattern, the same escapes have matching roles:
 | `$(?value)` | Outer association-local hole matching an embedded literal value node |
 | `~(?tree)` | Outer association-local hole matching an arbitrary expression subtree |
 
-Initially a pattern escape contains one variable, not an arbitrary executable
-expression. Attach further restrictions in the enclosing association's constraint.
-This avoids implicitly running a parser, generator or effect while deciding what
-binds. Arbitrary inverse patterns can be discussed separately.
+Pattern escapes admit arbitrary ordinary expressions. A variable hole is merely a simple instance; a literal or constrained expression may also be matched. Ordinary matching governs the operand, subject to the quotation boundary and scope requirements. This does not authorize executing the quoted program or arbitrary effects.
 
 ```text
 '(~(?function) ~(?argument)) => [function, argument]
