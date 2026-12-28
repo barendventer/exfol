@@ -9,7 +9,7 @@ ordinary lexical name references, including in input patterns:
 
 ```text
 identity = ?x => x;
-eq = (?x, x) => {};
+eq = ?x => x => {};
 constant = ?x => (?ignored => x);
 converse = ?f => (f(?x) => x);
 ```
@@ -62,7 +62,11 @@ The Next surface AST, parser and printer represent this form directly. Evaluator
 and stopped-source support require their own semantic and reconstruction checks;
 parser round trips alone establish neither.
 
-## Comprehension-local introductions
+## Selected collection and application scope
+
+Named references and `expression as name` preserve logical identity; ordinary unused arguments impose no existence requirement, unlike explicit required matches and guards. Collection retains externally refinable dependencies; local source refinement must not freshen captured identities. Precise binder ownership and cancellation for arbitrary `any`/`all` expressions remain formalization obligations, not permission to adopt the legacy comprehension scope unchanged. See [selected application contract](application-and-construction.md) and [intensional cycle research](../proposals/cloud-self-membership.md).
+
+## Legacy comprehension-local introductions (migration reference)
 
 `collect head from { conditions; }` owns parameter introductions directly in its
 condition expressions, including guards. A name is available in its introducing
