@@ -226,23 +226,24 @@ output uniqueness, complete domain coverage or equality of entire result sets.
 Finding no outputs so far does not establish exhaustion. Invalid inputs and static
 errors must not be reported as logical proofs about otherwise valid queries.
 
-## 3. Branching, products and choice values
+## 3. Branching, clouds and demand
 
-Application obeys [successful argument requirements](application-and-construction.md).
-An ignored parameter does not permit dropping an unproved argument-existence
-obligation. Direct array construction and curried construction have distinct laws.
+The selected [application contract](application-and-construction.md) and issue
+[#5](https://github.com/barendventer/exfol/issues/5) supersede prototype strictness.
+Ordinary unconstrained binding does not impose argument existence. Required
+structural matches, explicit guards and independently required constraints remain
+obligations even if a bound parameter is unused. Demand must preserve shared
+identity and correlated constraints without replaying allocations.
 
-`{}` is an ordinary empty choice value. `...{}` yields no alternatives. Returning,
-matching or passing the former must not be confused with failure of the latter.
-A relation is a choice of associations; relation-valued endpoints remain values,
-not implicit instructions to apply or recursively select from them.
+An empty cloud is a value; `any {}` has no results. Clouds are not callable.
+Covariant `any` exposes inhabitants and `all` collects an exact extension;
+contravariant behavior follows the selected variance contract, not implicit
+strictness. Intensional clouds need not be enumerated or treated as suspensions.
 
-Prefix `...` selects exactly one level. Tuple/array construction may yield a
-partial indexed relation when a field association has no outputs; the other
-associations survive. A successfully returned empty choice field remains present.
-Completeness requires an explicit constraint or construction protocol. Logical
-conjunction is not inferred from raw tuple construction; the initial library
-route is [allOf through structural folding](structural-recursion.md).
+Complete bracket products require jointly successful fields by their ordinary
+guarded cloud elaboration. Sparse indexed association clouds may omit absent
+fields. Neither construction implies uniqueness or implicit Cartesian distribution.
+Contravariant bracket behavior derives from ordinary matching, not a special rule.
 
 Where computations are jointly required, their contexts are conjoined and
 inconsistent combinations are removed with justification. Shared variables must
@@ -272,7 +273,7 @@ unbounded mandatory solver operation or pretending it is a completed core value.
 For fixed admitted values, the selection-based construction law is:
 
 ```text
-{ x => ...{y; z} } has the same relational meaning as { x => y; x => z }
+{ x => any {y; z} } has the same relational meaning as { x => y; x => z }
 ```
 
 Distribution preserves guards, shared variables and local/captured scope. It must
