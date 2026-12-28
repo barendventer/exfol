@@ -178,11 +178,20 @@ For example, the following schematic associations distinguish extracting a value
 '(~(?tree)) => tree
 ```
 
-On a quotation constructed by embedding the ordinary value 5, the first returns 5; the second returns the expression data for that embedded-value node, not 5 itself. Under the opaque literal-node interpretation, on an application tree the first fails to match the node shape; the second captures the application tree without executing it. This interpretation needs further review: in particular, should `'($(?value))` match `'(?x => x)` and bind value to the ordinary association `?x => x`? Distinguish a quoted association expression from an embedded association value, and determine whether matching is structural or may recover a denoted value. Do not assume either answer as a settled acceptance case. Consider whether any such recovery requires evaluation and how it interacts with staging, scope and suspension. An embedded quotation value is still a value node, not a splice. Whether source numeric literals elaborate to exactly the same node representation as embedded values remains part of the expression-data protocol.
+On a quotation constructed by embedding the ordinary value 5, the first returns 5; the second returns the expression data for that embedded-value node, not 5 itself. On an application tree, association-construction tree or cloud-construction tree, the first fails to match the node shape; the second captures the tree without executing it. This is intentional: quotation exposes constructor structure even when the constructor is primitive in ordinary evaluation. Interpolation matching must not evaluate or collapse constructor syntax into a value. In particular, symbolic interpreters must be free to assign their own meaning to application rather than having core evaluation imposed by matching.
+
+```text
+'(?x => x)       # association-construction syntax
+'($(?x => x))    # embedded ordinary association value
+'({1; 2})        # cloud-construction syntax
+'($({1; 2}))     # embedded ordinary cloud value
+```
+
+The pattern `'($(?value))` refutes the first and third examples by node shape and matches the second and fourth, binding value to the ordinary association or cloud respectively. The pattern `'(~(?tree))` matches all four as scoped expression data. A structural pattern such as `'({~(?left); ~(?right)})` illustrates inspection of cloud-construction children rather than matching the evaluated cloud's inhabitants; the exact representation and matching of cloud syntax children (including ordering and duplicates) remain expression-data protocol work. An embedded quotation value is still a value node, not a splice. Whether source numeric literals elaborate to exactly the same node representation as embedded values remains part of the expression-data protocol.
 
 A splice inserts one subtree, not a sequence of sibling nodes or an argument list. In an application, it may occupy either child position, including a child which is itself an application. Multiple result alternatives are alternatives for that subtree, not a request to flatten its contents. Extraction retains lexical dependencies; insertion checks them against the destination scope.
 
-Ordinary matching should preserve correlations, explicit required constraints and scoped identity. A known incompatible node shape refutes; unresolved shape or equality is not proven failure. An unused captured result does not erase the required structural match. Escape operands may be arbitrary ordinary expressions in contravariant positions, not just variable holes. Use ordinary matching and constraint propagation; formalize nested variance without introducing an escape-specific inverse evaluator. The exact boundary of value-node matching versus matching the denotation of quoted syntax remains open (see below).
+Ordinary matching should preserve correlations, explicit required constraints and scoped identity. A known incompatible node shape refutes; unresolved shape or equality is not proven failure. An unused captured result does not erase the required structural match. Escape operands may be arbitrary ordinary expressions in contravariant positions, not just variable holes. Use ordinary matching and constraint propagation; formalize nested variance without introducing an escape-specific inverse evaluator. Value interpolation matches embedded value nodes, not the denotation of arbitrary quoted syntax. This structural distinction is selected; literal elaboration and concrete node interfaces remain open.
 
 ## Quotation patterns
 
