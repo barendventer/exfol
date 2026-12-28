@@ -1,4 +1,6 @@
-# Relational foundations and a specialized intermediate language
+# Relational foundations and a specialized intermediate language (historical research)
+
+This discussion records earlier models, not current implementation instructions. The [selected application contract](spec/application-and-construction.md) supersedes conflicting value and application assumptions. Cloud foundations remain open; preserve useful research without treating earlier set or tuple models as settled.
 
 This records the design discussion, not an implemented change to value semantics.
 The prototype still has distinct Boolean, integer, text, tuple, tag and relation
