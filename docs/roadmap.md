@@ -88,9 +88,9 @@ block starting #5. See
 
 ## Active exposure, collection and non-strict application
 
-Accepted direction (PR #10; implementation pending): retain ordinary `=>`, noncallable sets and non-strict application. Use variance-dual `any` and `all`, with `from` supplying a locally refined source set and arbitrary expression heads. Preserve the candidate equations `any S = any ?x from S` (fresh local x) and `all e from S = all (any e from S)` in both variances. Contravariant any collects successful matches including none, without a special exact-input-coverage rule; contravariant all requires exact coverage. Explicit extension equality uses ordinary equality with all. Retire `...`; no second association constructor or implicit freshening. Preserve sharing, externally refinable constraints and representable intensions distinct from suspensions.
+Accepted direction (PR #10; implementation pending): retain ordinary `=>`, noncallable clouds and non-strict application. Use variance-dual `any` and `all`, with `from` supplying a locally refined source cloud and arbitrary expression heads. Preserve the candidate equations `any S = any ?x from S` (fresh local x) and `all e from S = all (any e from S)` in both variances. Contravariant any collects successful matches including none, without a special exact-input-coverage rule; contravariant all requires exact coverage. Explicit extension equality uses ordinary equality with all. Retire `...`; no second association constructor or implicit freshening. Preserve sharing, externally refinable constraints and representable intensions distinct from suspensions.
 
-Remove parenthesized partial tuple syntax; retain complete noncallable indexed-set sugar with joint field existence, multivalued fields and explicit parameter-driven distribution. Its primary use is covariant construction and constraints. Derive contravariant behavior from hygienic elaboration, ordinary matching and guards; do not change underlying semantics to accommodate tuples. Non-strict application preserves monotonic refinement; impossible required LHS constraints refute.
+Remove parenthesized partial tuple syntax; retain complete noncallable indexed-cloud sugar with joint field existence, multivalued fields and explicit parameter-driven distribution. Its primary use is covariant construction and constraints. Derive contravariant behavior from hygienic elaboration, ordinary matching and guards; do not change underlying semantics to accommodate tuples. Non-strict application preserves monotonic refinement; impossible required LHS constraints refute.
 
 Formalize binder/domain scope, nested variance, known-source collection, exact coverage, symbolic reconstruction and explicit nested collection independently of tuple sugar before dependent implementation. See the [accepted application contract](spec/application-and-construction.md#selected-extension-redesign-2026-12-27), [acceptance matrix](spec/extension-acceptance.md) and [updated implementation handoff #5](https://github.com/barendventer/exfol/issues/5). Migrate Next coherently with #6 and #8; do not implement the redesign in Original.
 
@@ -307,7 +307,7 @@ target; removing a cap without a termination argument is not a solution.
 The feedback's printer rules are candidates, not adopted serialization rules.
 Inspection should expose useful structure, group outputs sharing a key, and
 simplify constraints while preserving meaning. In the migrated syntax, sparse indexed relations must reconstruct as ordinary
-association sets, not removed partial tuple syntax or complete `[]` products;
+association clouds, not removed partial tuple syntax or complete `[]` products;
 missing fields cannot be reprinted with sugar that eliminates the whole value.
 Context-sensitive interactive views must remain separate from canonical round-trip
 stability. Additional workflow sugar is deferred pending tractable, unambiguous reconstruction
@@ -779,7 +779,7 @@ scoped collection of multiple returns with relation generation. Its proposed
 historical `collect head from { condition; ... }` proposal used constraint-context
 requirements and comprehension-local introductions; there is no `for` form.
 The historical constraint-context spelling is superseded by `any e from S` and
-`all e from S` in #5, where S is a set. The selected redesign is not yet implemented.
+`all e from S` in #5, where S is a cloud. The selected redesign is not yet implemented.
 The initial prototype Next parser, finite solver and
 reusable quantified suspensions are implemented; see the
 [capability record](agents/work/cloud-comprehensions.md) for tests and remaining

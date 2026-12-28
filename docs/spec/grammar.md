@@ -287,7 +287,7 @@ Their names follow `@` immediately. An annotation argument list is consumed when
 target begins with `(`. Grouped expression annotations require their own outer
 parentheses, so their extent is unambiguous.
 
-Terminology: `{...}` constructs a **cloud** (a set-valued choice); prefix `...`
+Terminology: `{...}` constructs a **cloud** (Exfol's collection abstraction); prefix `...`
 is **precipitation**. See [clouds and precipitation](core-and-syntax.md#clouds-and-precipitation).
 The grammar names do not prescribe enumeration order or evaluation strategy.
 

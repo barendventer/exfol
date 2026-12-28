@@ -80,6 +80,6 @@ prototype and family syntax remain separate.
 [Annotations and checks](annotations.md) specifies inert declaration/expression
 metadata and the bootstrap testing protocol.
 
-Terminology: a set-valued choice is a **cloud**, and prefix `...` is
-**precipitation**. Their [core definitions](core-and-syntax.md#clouds-and-precipitation)
-distinguish stored alternatives from the results of precipitation.
+Terminology: a **cloud** is Exfol's collection abstraction. In the current prototype, prefix `...` is **precipitation**; the [core definitions](core-and-syntax.md#clouds-and-precipitation) distinguish stored alternatives from exposed results. The selected redesign uses `any` and `all` instead.
+
+Cloud is deliberately neutral about mathematical foundations: whether clouds are best modeled as sets, types, or another abstraction remains open ([#13](https://github.com/barendventer/exfol/issues/13)). Intensional clouds need not be enumerated. Repeated `all` is not idempotent and may motivate implicit universe stratification; no programmer-visible ranks or universe syntax are selected. The desired absence of self-membership, generalized occurs checking, admissibility of unrestricted collection, and cancellation of `any (all e)` remain foundational research questions. Do not treat these as established evaluator laws or confuse unsupported computation with proven refutation.
