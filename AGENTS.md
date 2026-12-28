@@ -4,6 +4,10 @@ Read `docs/principles.md` for the cross-cutting policies and review invariants.
 
 Read `docs/requirements.md`, `docs/roadmap.md`, `docs/implementation-approach.md` and the current specification before changing semantics.
 
+## Semantic source precedence
+
+For migration work, follow the selected [application contract](docs/spec/application-and-construction.md), [acceptance matrix](docs/spec/extension-acceptance.md) and issues #3/#5/#6/#8. Legacy grammar, prototype examples and historical work records are evidence, not target requirements where they conflict. Do not settle open binder ownership, nested variance, cancellation or cloud foundations by implementation heuristics. Research proposals are not normative acceptance rules. Report conflicts before implementing affected behavior.
+
 ## Standing implementation policy
 
 Next is the sole active implementation (decision 2026-12-27). Original is retired as a supported development target; physical removal is tracked in [#8](https://github.com/barendventer/exfol/issues/8). Current semantic contracts, not Original behavior, govern acceptance. Preserve useful algorithms, shared utilities, research examples and outstanding capability requirements before removing obsolete code, tests and documentation. Adapt inherited algorithms to current semantics; do not reintroduce obsolete tuple, combinator, equality or control-flow assumptions. Record immutable Git references and relevant capability issues; Git history is the archive, not a second maintained engine. Retirement does not wait for feature equivalence. Required gaps remain visible. Coordinate removal with #5/#6, including CLI, browser, editor, packaging and CI; preserve user drafts without silent reinterpretation.
