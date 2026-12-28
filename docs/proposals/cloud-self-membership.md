@@ -91,6 +91,20 @@ The same correlated identity should also fail to match its own exposure: X ≡ a
 
 Distinguish the two obligations. Rejecting X ≡ all X may be a foundational admissibility restriction on construction, analogous to rejecting X ≡ {X} for a single-valued X. Consider direct and indirect constructor cycles, including X ≡ {Y}, Y ≡ {X}. Whether the guarded/intensional all case follows from the same restriction still requires justification. By contrast, X ≡ any X is a candidate theorem of the resulting semantics, not an independent axiom. If cyclic construction X ≡ {X; 5} were admissible, exposure could yield X itself. The research obligation is to establish that the construction restriction is preserved by general cloud construction, exposure, identity, matching, refinement and recursion, and suffices to exclude self-membership without assuming that theorem in its proof. Include symbolic/intensional collections, guarded expressions, indirect dependencies and extensional equality. The desired outcome is ordinary refutation, not suspension. Do not infer the general result merely from the particular C trace.
 
+## Intensional collection cycles and substitution invariance
+
+For explicit constructor cycles, ordinary unification should suffice. Given X ≡ Y and Y ≡ {X}, eliminating either representative leaves X ≡ {X} or Y ≡ {Y}, respectively. Given X ≡ {Y} and Y ≡ {X}, substitution instead yields X ≡ {{X}} (or the symmetric Y obligation). A recursive occurs check rejects either nested cycle. Satisfiability must not depend on representative choice or substitution order.
+
+The corresponding argument for intensional collections is an open research obligation. An irreducible all expression is a potentially valid symbolic cloud, not necessarily a suspension or an opaque value. For example, X ≡ Y together with Y ≡ all E(X) should expose the same correlated dependency whichever representative is eliminated, provided that E retains X as a dependency rather than abstracting it. Establish which dependencies are retained, how substitution traverses them without capturing local binders, and whether the resulting cyclic obligation is genuinely inadmissible. Do not assume that a syntactic occurrence under all is always a constructor cycle: the scope and semantics of the occurrence matter.
+
+Keep irreducible intensional forms under review beyond this particular example:
+- Identity, aliasing and substitution must preserve relevant dependencies, including across reconstruction and module boundaries.
+- Refinement and exposure must preserve correlations without replaying introductions or destructively narrowing unrelated alternatives.
+- Extensional equality and alternate symbolic representations must not hide inadmissible cycles or cause rejection of legitimate clouds merely because their descriptions contain a recursive reference.
+- Investigate whether these properties remain invariant under reduction order, nested any/all, and later materialization. Distinguish a valid irreducible intension from suspended evaluator work.
+
+These are research questions, not a mandate to enumerate intensional clouds or to reject every symbolic dependency cycle. The aim is to justify ordinary refutation where construction is inadmissible while preserving legitimate symbolic clouds.
+
 ## Research obligations and regression probes
 
 - Establish collection ownership and dependency retention precisely, including scope-preserving expansion, cancellation and witness refinement. If all abstracts X as a bound variable, the displayed occurs check does not follow.
