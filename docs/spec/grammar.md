@@ -24,7 +24,7 @@ Adjacent tokens use maximal matching: `...` and `=>` are single tokens.
 
 ## Selected grammar migration (authoritative direction)
 
-Retain `=>`; use `any` and `all` with optional `from` supplying an ordinary cloud, and `expression as name` for identity-preserving aliasing. Parentheses group expressions; `()`, `(x,)` and comma-separated parenthesized products are removed. Brackets elaborate as specified in [application and construction](application-and-construction.md#selected-tuple-syntax). Retire expression precipitation `...` and constraint-block `collect`; declaration spread migration and precise precedence/binder productions remain to be formalized. Do not infer target grammar from the legacy BNF.
+Retain `=>`; use `any` and `all` with optional `from` supplying an ordinary cloud, and `expression as name` for identity-preserving aliasing. Parentheses group expressions; `()`, `(x,)` and comma-separated parenthesized products are removed. Brackets elaborate as specified in [application and construction](application-and-construction.md). Retire expression precipitation `...` and constraint-block `collect`; declaration spread migration and precise precedence/binder productions remain to be formalized. Do not infer target grammar from the legacy BNF.
 
 ## Legacy grammar reference (not target acceptance)
 
@@ -88,7 +88,7 @@ surrogates. Literals denote opaque atoms, distinct from modules and relations;
 their numeric interpretations follow the symbolic numeric contract. Literal
 syntax does not implicitly supply an arithmetic interface or module entries.
 
-## Expression productions
+## Legacy expression productions (migration reference)
 
 Here juxtaposition denotes consecutive tokens, allowing intervening whitespace
 or comments. `<identifier>`, `<numeric-literal>` and `<string-literal>` are tokens
@@ -227,7 +227,7 @@ Precipitation spelling additionally requires adjacency between `...` and its ope
 Repeated precipitation `......x` tokenizes as two precipitation operators. Parentheses allow an
 arbitrary expression as the selected operand.
 
-## Precedence and structural examples
+## Legacy precedence and structural examples
 
 The production levels determine precedence without a conflict-resolution table.
 Application associates left; association construction associates right.
@@ -284,7 +284,7 @@ decidability. Enumeration order is implementation-dependent and does not affect
 relational equality. Progress and fairness guarantees remain profile decisions.
 Interpolation and tree splicing are valid only inside quotation, with scope,
 pattern roles and staging defined
-in [symbolic expressions](symbolic-expressions.md). General parameter capture follows the binding rules; quotation and module forms are specified above. No prototype parser change is
+in [symbolic expressions](symbolic-expressions.md). Only active escape operands resolve names and introduce current-stage logical variables; raw quoted syntax is not resolved. Quotation and module forms are specified above. No prototype parser change is
 implied by this specification.
 
 Annotations are metadata, specified in [annotations and checks](annotations.md).
@@ -297,7 +297,7 @@ Terminology: `{...}` constructs a **cloud** (Exfol's collection abstraction); pr
 is **precipitation**. See [clouds and precipitation](core-and-syntax.md#clouds-and-precipitation).
 The grammar names do not prescribe enumeration order or evaluation strategy.
 
-## Comprehension constraint blocks
+## Legacy comprehension constraint blocks (superseded)
 
 `collect head from { condition; ... }` forms a scoped quantified collection.
 The braces after `from` delimit conjoined requirements, not ordinary cloud
