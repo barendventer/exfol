@@ -10,7 +10,11 @@ ordinary identifiers, qualified-name components, binder names or parameter names
 following `?`. They are case-sensitive, lowercase, whole-word tokens: `freshly`
 is an identifier; `fresh` is not. No escaped-identifier syntax is specified yet.
 
-## Active keywords
+## Selected redesign
+
+`any`, `all` and `from` are selected expression forms; `from` supplies a cloud, not a constraint block. `as` is selected for identity-preserving aliasing; its precise lexical treatment remains to be formalized. `fresh` is reserved pending module work. The old `collect` form and proposed `match` spelling are superseded; their eventual reservation status is not decided here. `anything` and `infallible` remain reserved without semantics. Retire expression `...`; declaration spread migration remains open. The tables below describe the pre-migration grammar, not the target keyword contract.
+
+## Legacy active keywords
 
 | Word | Meaning |
 | --- | --- |
@@ -93,6 +97,5 @@ value and subtree holes under the [quotation rules](symbolic-expressions.md). A 
 before a name does not introduce an atomic symbol. These tokens inside a string
 literal remain string content rather than quotation or interpolation syntax.
 
-"Cloud" and "precipitation" are documentation terms, not reserved words. Clouds
-denote sets; precipitation exposes members as result alternatives without
+"Cloud" and "precipitation" are documentation terms, not reserved words. Clouds are the language-level collection abstraction; their mathematical foundations remain open. Legacy precipitation exposes members as result alternatives without
 prescribing a range, enumeration order or storage representation.

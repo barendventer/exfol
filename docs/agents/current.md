@@ -6,8 +6,7 @@ source snapshot. Required acceptance failures are not expected errors.
 
 Language decisions awaiting review live in the [review queue](review-queue.md).
 The [roadmap](../roadmap.md) owns priority order, [transition guide](../next-transition.md)
-owns implementation status, and [parity acceptance](../parity-sprint.md) owns
-migration criteria. Completed authoring features live in the
+records historical implementation status, and [capability acceptance](../parity-sprint.md) records reusable acceptance evidence. Next is the sole implementation target; follow issues [#5](https://github.com/barendventer/exfol/issues/5), [#6](https://github.com/barendventer/exfol/issues/6) and [#8](https://github.com/barendventer/exfol/issues/8) over superseded prototype contracts. Completed authoring features live in the
 [desktop guide](../../desktop/README.md) and [tooling guide](../agent-tooling.md).
 Build/test commands live in [development](../development.md).
 

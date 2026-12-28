@@ -155,8 +155,7 @@ must give their supported rules soundness and termination arguments.
 ## Direction for future arithmetic implementation
 
 This is directional guidance for later arithmetic work, not an implemented
-capability or an additional parity requirement. Complete the current prototype
-parity sprint first; symbolic algebra is not required to recover prototype behavior.
+capability or an additional parity requirement. Prioritize the selected Next migration and capability acceptance before expanding symbolic algebra; Original parity is no longer a target.
 
 Distinguish reversing a concrete association from solving an arithmetic equation.
 If `sixTimesSeven` is expression data describing multiplication of six and seven,
@@ -186,6 +185,10 @@ one proves neither that a solution exists nor that none exists. Specialists may
 narrow the space monotonically, while the mandatory core reasoning terminates.
 Concrete symbolic results, successful constrained solution spaces and pending
 interpretation requests must retain their existing semantic distinctions.
+
+## Quoted arithmetic requests
+
+Follow the [explicit staging contract](symbolic-expressions.md): raw names and numeric literals remain syntax. A request such as `'($(Math.add) $(3) $(5))` embeds the operation value and operands explicitly. Aliases of a shared nominal operation tag match equally; independently allocated tags do not. Quotation does not execute application or resolve raw names. Arithmetic interpretation and inverse solving belong to the selected specialist, not quotation matching.
 
 ## Remaining numeric specification work
 

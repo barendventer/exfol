@@ -1,4 +1,6 @@
-# Open design questions
+# Open design questions (historical inventory)
+
+This inventory predates the selected extension redesign. Use [the current application contract](spec/application-and-construction.md), [roadmap](roadmap.md) and active issues for decisions; do not revive superseded syntax or strictness from this inventory. Individual questions still require triage before reuse.
 
 These notes record questions and candidate solutions, not additional language
 commitments except where explicitly identified as accepted. Examples below use Next notation where migrated; remaining Original-specific

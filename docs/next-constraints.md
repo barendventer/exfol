@@ -5,7 +5,11 @@ contradictions remove dependent contributions while independent definitions and
 alternatives survive. Local guard worlds remain joint contexts; they are separate
 from the declaration requirements followed when demanding a value.
 
-## Contract
+## Migration boundary
+
+This document records pre-migration Next behavior and solver evidence. Strict argument-support requirements below are not target semantics. Under [#5](https://github.com/barendventer/exfol/issues/5), ordinary unused arguments do not impose existence obligations; explicit matches, guards and demanded dependencies retain them. Coordinate guard reconstruction with [#6](https://github.com/barendventer/exfol/issues/6); do not complete strict-only metadata as a prerequisite. Preserve joint contexts and independent alternatives.
+
+## Current prototype contract
 
 A `free` occurrence supplies a successful symbolic value. An alias retains that
 variable's identity. Each executed occurrence inside a relation call is fresh;

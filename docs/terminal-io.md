@@ -22,6 +22,34 @@ redirect the echo example to a file or pipe it to another command. Cabal progres
 is suppressed by next-run so stdout contains program output. Build first when
 using the launcher in a pipeline for the first time.
 
+## Selected future symbolic request direction
+
+The examples below document the existing prototype protocol, not a final quotation-based encoding. Future symbolic I/O follows the [explicit staging contract](spec/symbolic-expressions.md): request syntax remains inspectable, operation identities and ordinary operands are embedded explicitly with `# Terminal I/O prototype
+
+The next iteration has an explicit request driver alongside its frontend. This
+is a small interpreter for constructing and running I/O descriptions, not the
+general family solver. The protocol
+has native and pure simulated interpretations. It adds no parser keywords.
+
+## Launch commands
+
+~~~sh
+./scripts/dev build
+printf 'hello\n' | ./scripts/dev next-run --standard-io examples/next/io/cat.exfol
+./scripts/dev next-run --standard-io examples/next/io/interactive.exfol
+printf 'hello\n' | ./scripts/dev next-run --standard-io examples/next/io/files.exfol
+./scripts/dev next-test
+~~~
+
+The cat example is a whole-input text passthrough; tee copies to a fixed path
+and stdout. Neither is yet a full POSIX utility. The file example creates/replaces exfol-output.txt in the current directory,
+appends text, then reads it back. Standard streams inherit shell redirection:
+redirect the echo example to a file or pipe it to another command. Cabal progress
+is suppressed by next-run so stdout contains program output. Build first when
+using the launcher in a pipeline for the first time.
+
+, and splices preserve syntax. Aliases of the same nominal tag must match equally. Constructing or matching a quotation does not perform I/O. Driver interpretation, continuation handling and effect authorization remain separate; the final request encoding is not selected here.
+
 ## Requests and continuations
 
 ~~~text

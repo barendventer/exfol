@@ -12,7 +12,7 @@ library relations imports the library through ordinary module syntax:
 ```text
 Application = module ApplicationModule {
   P = import Standard.Prelude;
-  pipeline = P.then({3 => 5}, {5 => 7});
+  pipeline = P.then (3 => 5) (5 => 7);
   answer = pipeline(3);
 };
 ```
@@ -35,7 +35,7 @@ incremental compilation boundaries explicit. An editor may offer an import edit;
 it must not change name resolution invisibly. The older prototype's built-in
 operators retain their existing semantics until that implementation is retired.
 
-## Initial relation API
+## Target relation API and migration
 
 The initial candidate source is `library/next/relations.exfol`. It exposes a
 static `Standard.Prelude` module with these higher-order relations:
@@ -43,17 +43,13 @@ static `Standard.Prelude` module with these higher-order relations:
 | Relation | Lookup behavior |
 | --- | --- |
 | `P.identity(x)` | Return x |
-| `P.then(f, g)(x)` | All g(y) for every y returned by f(x) |
-| `P.else(f, g)(x)` | All f(x) outputs if any exist; otherwise all g(x) outputs |
+| `P.then f g x` | All g(y) for every y returned by f(x) |
+| `P.else f g x` | All f(x) outputs if any exist; otherwise all g(x) outputs |
 | `P.converse(f)(y)` | All x such that f(x) returns y |
 
-These names are defined in Exfol, not primitive host operations. The comma call
-notation supplies one indexed product argument to `then`/`else`, not two
-independent application arguments. `P.then(f,g)` composes in the order g after f.
-`else` is left-domain-biased, not set union and not a request to take only one
-left result. A returned empty relation value counts as a left success.
+These are intended lookup laws, not validated migrated definitions. Use curried arguments; clouds require explicit exposure before application. Composition requires a successful intermediate result even when the second association ignores its argument. Overlay requires established absence of the primary result before fallback; unresolved work is not absence. A returned empty cloud counts as success. Exact definitions and inverse/materialization acceptance remain open under [#5](https://github.com/barendventer/exfol/issues/5).
 
-The definitions now pass all 28 current acceptance cases through general closed
+The pre-migration definitions passed 28 acceptance cases through general closed
 module execution, finite inverse input-position solving and scoped reconstruction.
 This is not a claim of general synthesis or arbitrary inverse-solving support.
 A host implementation of these operators is not a valid way to satisfy additional
@@ -64,7 +60,7 @@ next-version library acceptance tests.
 `next-prelude-tests` has two layers:
 
 - End-to-end fixtures use the explicit `Standard.Prelude` import and ordinary
-  module interfaces. Import execution is required; all current import cases pass.
+  module interfaces. Import execution is required; the recorded pre-migration import cases passed.
 - Core capability cases use the exact parsed library definitions, without an
   import wrapper, to distinguish solver/reconstruction gaps from the module gap.
   This is test isolation, not a replacement implementation of imports.
