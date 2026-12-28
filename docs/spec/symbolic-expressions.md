@@ -67,7 +67,7 @@ into independent identities.
 `~(expression)` instead evaluates its operand to an expression subtree and inserts
 that subtree as syntax, preserving its lexical binding information. It does not
 execute the inserted tree. `$` remains opaque value embedding, even if the value
-happens to look like code. `...` selects alternatives; it is not tree splicing.
+happens to look like code. Under the selected redesign, `any` exposes alternatives; it is not tree splicing. Legacy `...` is retired in the migration.
 
 ```text
 '(Math.add($(value), 1))
@@ -97,9 +97,9 @@ preserve quotation depth, binder scope and embedded sharing.
 
 ## Keyed expression protocols
 
-A domain-specific symbolic value is an ordinary relation exposing a quotation
+A domain-specific symbolic value is an ordinary association cloud exposing a quotation
 under a key provided by the standard library or an explicit dependency. The
-symbolic interpreter looks up its key to obtain the quotation. For example,
+symbolic interpreter explicitly exposes the cloud with `any` before applying its key to obtain the quotation. For example,
 using an illustrative arithmetic library key:
 
 ```text
@@ -161,6 +161,29 @@ with `holeF` bound to `Apply(f, x)` and `holeX` bound to `y`. A programmer expec
 that subtree. Ordinary constraints can require an appropriate node shape, resolved
 reference or other property under the selected expression protocol.
 
+## Variance of quotation and escapes
+
+The same forms have construction and matching roles. The following describes their intended structural relationship, not an evaluator algorithm or a new general inverse-solving guarantee.
+
+| Form | Covariant (construction) | Contravariant (matching) |
+| --- | --- | --- |
+| `'(e)` | Construct scoped expression data describing e, without executing the quoted program. | Require expression data matching the quoted structure, recursively matching its nodes and escapes. |
+| `$(e)` | Embed a resulting ordinary value as a literal value node. | Require a literal value node and match its embedded value against the escape operand. |
+| `~(e)` | Insert a resulting scoped expression subtree without executing it. | Match the entire corresponding scoped expression subtree against the escape operand. |
+
+For example, the following schematic associations distinguish extracting a value from extracting syntax:
+
+```text
+'($(?value)) => value
+'(~(?tree)) => tree
+```
+
+On a quotation constructed by embedding the ordinary value 5, the first returns 5; the second returns the expression data for that embedded-value node, not 5 itself. On an application tree, the first fails to match the node shape; the second captures the application tree without executing it. An embedded quotation value is still a value node, not a splice. Whether source numeric literals elaborate to exactly the same node representation as embedded values remains part of the expression-data protocol.
+
+A splice inserts one subtree, not a sequence of sibling nodes or an argument list. In an application, it may occupy either child position, including a child which is itself an application. Multiple result alternatives are alternatives for that subtree, not a request to flatten its contents. Extraction retains lexical dependencies; insertion checks them against the destination scope.
+
+Ordinary matching should preserve correlations, explicit required constraints and scoped identity. A known incompatible node shape refutes; unresolved shape or equality is not proven failure. An unused captured result does not erase the required structural match. The intended generalization to arbitrary escape operands in contravariant positions is a research/design question: determine whether ordinary matching suffices, including nested variance, rather than silently introducing an escape-specific inverse evaluator. The initial restricted pattern forms below remain the specified fragment pending that decision.
+
 ## Quotation patterns
 
 In an association's input pattern, the same escapes have matching roles:
@@ -177,7 +200,7 @@ This avoids implicitly running a parser, generator or effect while deciding what
 binds. Arbitrary inverse patterns can be discussed separately.
 
 ```text
-'(~(?function) ~(?argument)) => (function, argument)
+'(~(?function) ~(?argument)) => [function, argument]
 ```
 
 For input `'(f x y)`, this matches the outer application and captures the trees for
