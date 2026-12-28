@@ -44,7 +44,7 @@ isSet X
 
 Here ≡ denotes a solver equality obligation, not source syntax. The equality contains X on the right through a retained collection dependency. Its essential cyclic shape is X ≡ all X. The proposed occurs check forbids that cyclic substitution, including through a guarded collection. Do not discharge the guard by independently finding a witness for isSet C: the required equality must also succeed in the same context. Non-strictness cannot discard this required match just because the result is constant.
 
-Consequently this proposed reduction has no successful result. If the solver can establish that the cyclic obligation is inadmissible, it may refute the match; if it can only reject a representation or cannot decide extensional equality, it must not claim proven refutation. An unrecoverable suspension for unsupported cyclic construction is a possible conservative implementation outcome.
+Consequently the desired result of this reduction is ordinary match failure (refutation), not suspension. An alternative account is a general matching rule: `all X` never matches the same correlated `X`. More precisely, the proposed rule would reject matching a collection `all E(X)` against its own exposed expression `E(X)`, retaining the shared identity and guards. This could be an ordinary negative matching rule rather than an exceptional occurs-check outcome. Whether the two accounts are equivalent remains to be established; neither requires a special case for `member` or `isSet`. A justified negative matching rule should discharge the obligation immediately. Suspension is not the desired solution here; it remains a conservative fallback only if an implementation has not yet established the required negative result.
 
 ## Trace B: isSet C
 
@@ -83,14 +83,15 @@ The empty-cloud association matches and returns {}. The other association reduce
 
 ## Why the observations differ
 
-Both traces expose the same constrained identity. Trace A additionally demands that this identity equal its own collection; Trace B merely needs an admissible satisfying assignment. The empty cloud supplies such an assignment without creating a cyclic substitution. Thus the proposed occurs-check account distinguishes successful cloudhood from unsuccessful self-membership without adding a special case to member or isSet, or introducing programmer-visible universe ranks.
+Both traces expose the same constrained identity. Trace A additionally demands that this identity equal its own collection; Trace B merely needs an admissible satisfying assignment. The empty cloud supplies such an assignment without creating a cyclic substitution. Thus the proposed negative matching rule or occurs-check account distinguishes successful cloudhood from unsuccessful self-membership without adding a special case to member or isSet, or introducing programmer-visible universe ranks.
 
 ## Research obligations and regression probes
 
 - Establish collection ownership and dependency retention precisely, including scope-preserving expansion, cancellation and witness refinement. If all abstracts X as a bound variable, the displayed occurs check does not follow.
+- Investigate the general negative matching rule `all X` versus the same correlated `X`, including guarded expressions. Establish its soundness and relationship to occurs checking; do not confuse this with matching a collection against an independently introduced variable.
 - Justify that rejecting X ≡ all E(X) is semantically sound, not merely a limitation of syntactic unification. In particular, extensional equality and alternate representations of the same cloud must not evade or spuriously trigger the rule. Ordinary occurs checking is not by itself a proof of well-founded cloud membership.
 - Investigate indirect dependency cycles and whether the general desired invariant not (member x x) can be justified. Do not infer that universal invariant solely from this example.
 - Compare C with an alias of C, repeated named references, and independently introduced collections. Preserve correlations without confusing independent binders. Probe isSet C, member C C, member {} C, and the empty-cloud case. Check that unsuccessful matching does not poison subsequent independent observations.
 - Distinguish successful values, proven absence and unsupported cyclic obligations in test evidence. No change to selected evaluator acceptance rules is authorized by this note alone.
 
-The proposed observations are that isSet C succeeds and member C C does not succeed. Their full denotational justification remains research work; neither implicit stratification nor unrestricted comprehension is established here.
+The proposed observations are that isSet C succeeds and member C C refutes by ordinary match failure, without suspension. Their full denotational justification remains research work; neither implicit stratification nor unrestricted comprehension is established here.
