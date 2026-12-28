@@ -11,21 +11,7 @@ family shares syntax and a core prelude. A semantic profile identifies the
 partial-function semantics, solver and evaluation policy of a member. This is
 an initial specification draft, not a replacement for the prototype contract.
 
-Accepted directions are inspectable choices, indexed tuple/array relations,
-higher-order associations, explicit completeness constraints and a shared prelude.
-Braces construct inspectable choice values, generalizing relation notation.
-The upcoming redesign selects declarative `any`/`all` forms, non-strict
-application and noncallable clouds (decision 2026-12-22). Callable members of a
-cloud require explicit exposure before application. `match`, `collect`,
-`anything` and `infallible` remain reserved; the last two have no selected meaning.
-See [the application transition](application-and-construction.md#selected-redesign-and-current-implementation)
-and [reserved words](reserved-words.md). Detailed grammar and matching rules for
-this coordinated redesign remain pending. Examples below retain the current
-prototype's `...` and comprehension syntax until migration.
-
-## Selected construction contract
-
-The [selected application redesign](application-and-construction.md#selected-extension-redesign-2026-12-27) governs future implementation: bare clouds are noncallable; `any` exposes alternatives and `all` collects them, with variance-sensitive matching. Parenthesized products are removed; brackets require joint field existence and elaborate to indexed clouds. Sparse indexed clouds remain expressible directly. Cloud is neutral about mathematical foundations; see [self-membership research](../proposals/cloud-self-membership.md). The legacy callable-cloud, precipitation and product examples below are migration reference only, not target laws.
+The selected [application and construction contract](application-and-construction.md) governs Next migration. Clouds are noncallable; `any` and `all` have variance-sensitive exposure and collection roles. Parenthesized products are removed. Cloud terminology is neutral about mathematical foundations. Prototype behavior is historical evidence, not target acceptance.
 
 ## Literal atoms and explicit interfaces
 
@@ -38,153 +24,13 @@ not an implemented library or additional syntax guarantee. The wrapper is a modu
 the underlying literal remains an atom. This does not change the separate
 [symbolic-expression protocol](symbolic-expressions.md).
 
-## Expressions with alternatives
-
-A choice is an ordinary inspectable value containing alternatives. Selecting
-from it produces branches; failure eliminates a branch. Tuple/array construction
-exposes indexed associations and may retain partial values when a field's
-association produces no output. Completeness is an explicit property, not automatic
-annihilation of the containing relation. Shared variables and constraints must
-preserve correlations across alternatives. Choices are untagged alternatives, not
-implicit disjoint sums whose constructors label each alternative.
-
 ## Clouds and precipitation
 
-The following precipitation examples describe the pre-migration prototype.
+Braces construct ordinary clouds. The heading retains the historical term for incoming links; expression precipitation is retired in the selected migration. `any {3; 5}` exposes 3 and 5; `any {}` has no results, whereas `{}` is a successful empty cloud. `all` collects an extension under the selected variance contract. Ordinary cloud equality is insensitive to order and duplicate members, unlike quoted construction syntax. A cloud of associations requires explicit exposure: `(any {1 => 3; 1 => 5}) 1`. Exposure is not recursive flattening or mandatory enumeration. Intensional clouds remain values distinct from suspensions. Preserve correlations and distinguish unknown completeness from established absence.
 
-A **cloud** is an inspectable collection: an ordinary value containing
-alternatives. Braces construct clouds. **Precipitation**, written prefix `...`,
-exposes a cloud's members as result alternatives. The older descriptive terms
-"choice value" and "selection" refer to these same concepts. Neither term adds
-a runtime operation.
+## Complete products
 
-Precipitation is not a range or enumeration operator: it specifies membership-based
-alternatives, not an ordering, traversal strategy or eager materialization. A
-generator may implement observation without becoming the cloud's denotation.
-Repeated members are idempotent under set semantics.
-
-Braces construct a cloud:
-
-```text
-{ x; y; z; }
-{}
-{ input => output; otherInput => otherOutput; }
-```
-
-A cloud of associations constitutes a relation. Optional trailing semicolons are
-permitted. Empty choice `{}` is itself a value, usable
-as an association endpoint and matchable as data. It has no alternatives when
-selected. Constructing it does not itself fail.
-
-The precipitation syntax is prefix `...`, adjacent to its operand and
-binding more tightly than ordinary application:
-
-```text
-...inputs
-...{3; 4; 7}
-...(makeChoices x)
-r ...inputs                 means r (...inputs)
-```
-
-`...` is a primitive expression operation, not a first-class relation or an
-argument-spreading convention. It selects one level of alternatives; it does
-not recursively flatten nested choice values. `choose` was a discussion name,
-not an additional accepted source spelling. For example:
-
-```text
-...{}                       produces no alternatives: failure
-...{3; 5}                   produces alternatives 3 and 5
-...{ {}; {3; 5} }            produces {} and {3; 5} as values
-```
-
-A solver's alternatives for a variable assignment are not automatically a choice
-value: either `x = 3` or `x = 5` differs from `x = {3; 5}`. Explicit selection
-keeps these levels distinct. Applying a relation explores its association
-alternatives; selecting a choice of relation values first is another level.
-
-### Why precipitation is primitive
-
-The singleton extractor `{?x} => x` does not replace `...`. Cloud patterns match
-the whole cloud: it unwraps `{3}`, fails on `{}`, and fails on `{3; 5}`. Multiple
-solutions for `x` describe multiple singleton clouds, not the members of one
-larger cloud. Conversely, reversing `?x => {x}` gives that same singleton
-extractor. Converse reverses existing associations; it does not merge singleton
-inputs into an arbitrary cloud or supply a membership operation. Defining the
-relation between every cloud and each of its members would already require the
-capability being sought. Keep explicit one-level precipitation rather than
-claiming either construction implements general cloud elimination.
-
-### Historical rationale for directly callable clouds (superseded)
-
-A cloud of associations is a relation, so ordinary application explores its
-applicable associations without requiring precipitation at every call site:
-
-```text
-{1 => 3; 1 => 5}(1)          produces 3 and 5
-```
-
-This is relational lookup, not implicit recursive precipitation. A nested cloud
-of relation values is a different level of data:
-
-```text
-...{{1 => 3}; {1 => 5}}(1)   explicitly exposes the two relations to application
-```
-
-Do not infer automatic descent through nested clouds from the direct-call rule.
-The application and precipitation rules should preserve this distinction; the
-examples here state the design rationale, not a claim of complete implementation
-parity for every nested form. This convenience is justified by associations being
-the constituents of relations, rather than by arbitrary container overloading.
-
-Runtime representation is implementation-defined. A generator is a useful
-recommendation for incremental observation, not a language requirement. Choices and relations denote sets: repeated identical members are idempotent.
-Implementations may generate duplicates internally, but multiplicity must not
-affect semantic observations. Bags with meaningful multiplicity require an explicit
-library representation. Enumeration
-order is implementation-dependent; fairness guarantees belong to semantic profiles.
-Concrete alternatives are finite. Infinite domains and ranges remain finite
-symbolic descriptions, not non-symbolic infinite generators. Distribution such as
-`{x => ...{y; z}}` into `{x => y; x => z}` preserves relational meaning and scope.
-First-result observation does not imply left-biased overlay. Exhaustion,
-unresolved work and proved divergence must not be conflated.
-
-## Historical product notation (superseded)
-
-Use `(x, y, z)` as the shared notation for tuple/array products, with `()`
-as the empty product and `(x,)` as a singleton product. The
-[expression grammar](grammar.md) specifies grouping and precedence.
-Brackets `[x, y, z]` additionally require all field computations to succeed,
-through the complete-product sugar in the [construction contract](application-and-construction.md#complete-product-sugar).
-`[x, y] : d` conjoins `d` with those implicit requirements. `[]` succeeds as `{}`.
-Both forms yield ordinary indexed relations; brackets add no value category.
-Length, indexing and updates still need library interfaces.
-
-For determined successful components, `()` is the empty product: one successful
-unit value. Empty choice `{}` is also a value; selecting it produces no branch.
-Direct fields contribute indexed associations:
-
-```text
-({a; b}, c)       stores a choice value at its first index
-(...{a; b}, c)    stores both a and b at its first index
-(a, {})          retains a field returning an empty choice
-(a, ...{})       retains only the association for the first field
-```
-
-Curried constructors can instead produce complete alternative arrays by requiring
-each supplied argument before construction. The [application and construction
-contract](application-and-construction.md) states the required laws, including
-`()` denoting `{}` and absent trailing fields denoting shorter arrays.
-
-These examples do not impose eager execution. An unresolved field is not proved
-absent and must retain its computation and constraints. Complete-product contracts
-can explicitly require all intended positions to have outputs.
-
-Tuple/array syntax must have the semantics of sugar over an array relation;
-there is no separate primitive tuple value semantics. The precise index,
-extent and representation protocol remains to be specified. Missing entries do
-not eliminate the other associations. An empty choice stored in a field remains
-a successful value. Logical conjunction therefore cannot be defined merely as
-construction of a tuple of tests. See [structural folds and allOf](structural-recursion.md).
+Brackets elaborate to ordinary indexed clouds with jointly required field existence. Sparse indexed clouds are expressible directly. Fields may have multiple outputs; direct construction does not implicitly distribute into Cartesian products. Parentheses group expressions only. See the [application contract](application-and-construction.md) for elaboration and unresolved contravariant details.
 
 ## Associations and relation construction
 
@@ -261,7 +107,7 @@ Each family member must specify:
 
 - What failure, partiality, divergence and unresolved computation mean, and how
   each interacts with sums, products, lookup and negative observations.
-- What progress or fairness guarantees hold while observing set-valued clouds;
+- What progress or fairness guarantees hold while observing clouds;
   enumeration order is implementation-dependent and multiplicity is not semantic.
 - Which analysis and evaluation operations must terminate, which may suspend,
   and what additional execution policies can be selected explicitly.
@@ -285,7 +131,7 @@ interface before choosing its relational representation. Finally, state the
 minimal kernel and derive the core prelude, testing its laws under each intended
 semantic profile. Existing prototype syntax remains unchanged during this work.
 
-Quotation and interpolation use `'(...)` and `$(...)` respectively; see
+Quotation preserves raw syntax; active escapes alone cross staging boundaries. Quotation and interpolation use `'(...)` and `$(...)` respectively; see
 [symbolic expressions](symbolic-expressions.md). Domain-specific symbolic values
 expose quotations under ordinary standard-library keys through associations.
 There is no separate atomic-symbol literal syntax.
