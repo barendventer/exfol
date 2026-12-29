@@ -208,6 +208,28 @@ main = hspec $ do
       fmap fst result `shouldBe` Right []
       fmap (length . snd) result `shouldBe` Right 8
   describe "stopped complement allocation support" $ do
+    it "does not replay an evaluated callable body that returns no outputs" $ do
+      let identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (result,remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "empty-body-complement" ""
+              "not ((?ignored=>(let{tag=new;}in ...{})) 0)") identifiers
+      result `shouldBe` Probe.Success [Probe.Reusable "{}"]
+      remaining `shouldBe` drop 1 identifiers
+    it "resumes a conditional complement without replaying its evaluated callable body" $ do
+      let source = "gate=free;eq=?v=>v=>{};"
+          query = "not ((?ignored=>(let{tag=new;}in (7:gate))) 0)"
+          identifiers = [UUID.fromWords 0 0 0 identifier | identifier <- [1..10]]
+          (original,remaining) = State.runState
+            (Probe.probeWith Fresh.fromList "conditional-body-complement" source query) identifiers
+      remaining `shouldBe` drop 1 identifiers
+      rendered <- case original of
+        Probe.Stopped (Probe.Reusable expression) _ -> pure expression
+        other -> fail ("expected reusable conditional complement; got " ++ show other)
+      let saved = source ++ "saved=" ++ rendered ++ ";first=eq gate 3;second=eq gate 5;"
+          (resumed,after) = State.runState
+            (Probe.probeWith Fresh.fromList "conditional-body-resumed" saved "saved") remaining
+      resumed `shouldBe` Probe.Success [Probe.Reusable "{}"]
+      after `shouldBe` remaining
     it "does not replay a resolved allocation from its discarded argument" $ do
       let source = "x=free;g=free;eq=?v=>v=>{};"
           query = "not ((?ignored=>g 0) (let{tag=new;}in x))"

@@ -2,10 +2,11 @@
 {-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE KindSignatures #-}
 {-# LANGUAGE StandaloneDeriving #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | Bootstrap pure evaluator. Grammar algorithms live in Exfol source.
 -- Symbolic recursion is data until an explicit fueled interpreter is requested.
-module Exfol.Next.Evaluation (Value (..), project, prepareValue, bounded, apply, single, probeValues, reconstructValue, prepareValueWith, prepareBindingsWith, boundedWith, probeValuesWith, reconstructValueIn, reconstructValuesIn, hasLogicalContext, Inspection (..), InspectionOutcome (..), inspectionOutcome, SavedLookup, inspectValuesWith, reconstructLookupIn, InspectionOptions (..), defaultInspectionOptions, InspectionDiagnostic (..), InspectionFailure (..), InspectionReport (..), FailureKind (..), StopReason (..), inspectValuesDetailedWith, InspectionCheckpoint, resumeInspectionWith, inspectValuesDetailedProfiledWith, reconstructValueInProfiled, reconstructValuesInProfiled, reconstructLookupInProfiled, reduceSelectionWith) where
+module Exfol.Next.Evaluation (Value (..), project, prepareValue, bounded, apply, single, probeValues, reconstructValue, prepareValueWith, prepareBindingsWith, boundedWith, probeValuesWith, reconstructValueIn, reconstructValuesIn, hasLogicalContext, Inspection (CallInspection, CompleteInspection, StoppedInspection, MixedInspection), InspectionOutcome (..), inspectionOutcome, SavedLookup, inspectValuesWith, reconstructLookupIn, InspectionOptions (..), defaultInspectionOptions, InspectionDiagnostic (..), InspectionFailure (..), InspectionReport (..), FailureKind (..), StopReason (..), inspectValuesDetailedWith, InspectionCheckpoint, resumeInspectionWith, inspectValuesDetailedProfiledWith, reconstructValueInProfiled, reconstructValuesInProfiled, reconstructLookupInProfiled, reduceSelectionWith) where
 
 import qualified Exfol.Next.Profile as Profile
 import Control.Monad (filterM, foldM)
@@ -141,6 +142,7 @@ mapWork :: (Value -> Value) -> Work -> Work
 mapWork transform work = case work of
   BindingOccurrence origin support target -> BindingOccurrence origin support (recur target)
   Evaluated value -> Evaluated (transform value)
+  StrictOperands operands target -> StrictOperands [(recur proof,recur snapshot) | (proof,snapshot) <- operands] (recur target)
   Application f x -> Application (recur f) (recur x)
   Alternatives xs -> Alternatives (map recur xs)
   ConstructCloud xs -> ConstructCloud (map recur xs)
@@ -208,14 +210,93 @@ data Value where
 
 -- | Inspection completion is separate from successful language values. A saved
 -- lookup is not an argument, cloud member, or logical-variable solution.
-data Inspection where
-  -- Per-alternative demanded matching and callable-safety worlds.
-  -- Empty worlds refute a required logical obligation independently of outputs.
-  CallInspection :: [Value] -> Inspection -> Inspection
-  CompleteInspection :: [Value] -> Inspection
-  StoppedInspection :: SavedLookup -> Inspection
-  MixedInspection :: [Value] -> SavedLookup -> Inspection
-  deriving (Show)
+-- | Evaluated producer evidence is separate from ordinary outcomes. It is
+-- consumed only by negative availability/reconstruction; computed source frames
+-- always use 'inspectionWork'. The wrapper prevents producer evidence being
+-- accidentally passed as executable checkpoint work.
+newtype ProducerEvidence = ProducerEvidence Work
+  deriving (Eq, Show)
+
+data Inspection = Inspected
+  { inspectionProducer :: Maybe ProducerEvidence
+  , inspectionBody :: InspectionBody
+  }
+
+data InspectionBody where
+  CallBody :: [Value] -> Inspection -> InspectionBody
+  CompleteBody :: [Value] -> InspectionBody
+  StoppedBody :: SavedLookup -> InspectionBody
+  MixedBody :: [Value] -> SavedLookup -> InspectionBody
+
+pattern CallInspection :: [Value] -> Inspection -> Inspection
+pattern CallInspection worlds target <- Inspected _ (CallBody worlds target)
+  where CallInspection worlds target = Inspected Nothing (CallBody worlds target)
+pattern CompleteInspection :: [Value] -> Inspection
+pattern CompleteInspection values <- Inspected _ (CompleteBody values)
+  where CompleteInspection values = Inspected Nothing (CompleteBody values)
+pattern StoppedInspection :: SavedLookup -> Inspection
+pattern StoppedInspection saved <- Inspected _ (StoppedBody saved)
+  where StoppedInspection saved = Inspected Nothing (StoppedBody saved)
+pattern MixedInspection :: [Value] -> SavedLookup -> Inspection
+pattern MixedInspection values saved <- Inspected _ (MixedBody values saved)
+  where MixedInspection values saved = Inspected Nothing (MixedBody values saved)
+{-# COMPLETE CallInspection, CompleteInspection, StoppedInspection, MixedInspection #-}
+
+instance Show Inspection where
+  showsPrec precedence result = case result of
+    CallInspection worlds target -> showParen (precedence > 10)
+      (showString "CallInspection " . showsPrec 11 worlds . showChar ' ' . showsPrec 11 target)
+    CompleteInspection values -> showParen (precedence > 10)
+      (showString "CompleteInspection " . showsPrec 11 values)
+    StoppedInspection saved -> showParen (precedence > 10)
+      (showString "StoppedInspection " . showsPrec 11 saved)
+    MixedInspection values saved -> showParen (precedence > 10)
+      (showString "MixedInspection " . showsPrec 11 values . showChar ' ' . showsPrec 11 saved)
+
+setInspectionProducer :: ProducerEvidence -> Inspection -> Inspection
+setInspectionProducer producer result = result { inspectionProducer = Just producer }
+
+producerWork :: Inspection -> Work
+producerWork result = case inspectionProducer result of
+  Just (ProducerEvidence work) -> work
+  Nothing -> inspectionWork result
+
+-- Outcome-only transformations preserve their producer record explicitly.
+-- They neither compare full captured environments nor merge the same record
+-- repeatedly. Semantic constructors below assemble new complete evidence.
+carryInspectionProducer :: Inspection -> Inspection -> Inspection
+carryInspectionProducer original result = case inspectionProducer original of
+  Nothing -> result
+  Just producer -> setInspectionProducer producer result
+
+-- A negative observation can change when its conditional support is refined.
+-- Keep its evaluated operand checkpoint even if the current observation has no
+-- outputs. Only explicit complement snapshots qualify; producer syntax is not
+-- a replayable computation. Ground checkpoints cannot change under refinement.
+negativeRecheck :: Inspection -> Maybe Work
+negativeRecheck result = case inspectionProducer result of
+  Just (ProducerEvidence work) | negative work && not (null (concatMap logicalIds (workValues work))) -> Just work
+  _ -> Nothing
+  where
+    negative (Scoped _ target) = negative target
+    negative Complement {} = True
+    negative _ = False
+
+retainWorkOrigin :: Work -> Work -> Work
+retainWorkOrigin (BindingOccurrence origin support _) target = BindingOccurrence origin support target
+retainWorkOrigin _ target = target
+
+-- A completed invocation contributes its executed body's producer roles in
+-- addition to operand availability. The neutral snapshot is metadata only;
+-- it never executes the body's original invocation again.
+applicationProducer :: Work -> Inspection -> Work -> Inspection -> Inspection -> Work
+applicationProducer functionProof functions argumentProof arguments result =
+  StrictOperands ([(functionProof,inspectionWork functions),
+    (argumentProof,inspectionWork arguments)] ++ body) (inspectionWork result)
+  where
+    body = case inspectionProducer result of
+      Nothing -> []
+      Just (ProducerEvidence work) -> [(work,Evaluated (Cloud []))]
 
 -- Outcome and capability safety are separate. These combinators are the only
 -- metadata constructors: alternatives union worlds; sequential operations admit
@@ -225,13 +306,14 @@ callWorlds (CallInspection worlds _) = worlds
 callWorlds _ = [Cloud []]
 
 withoutCallWorlds :: Inspection -> Inspection
-withoutCallWorlds (CallInspection _ result) = withoutCallWorlds result
+withoutCallWorlds wrapped@(CallInspection _ result) =
+  carryInspectionProducer wrapped (withoutCallWorlds result)
 withoutCallWorlds result = result
 
 setCallWorlds :: [Value] -> Inspection -> Inspection
-setCallWorlds worlds result
-  | Cloud [] `elem` worlds = withoutCallWorlds result
-  | otherwise = CallInspection (List.nub worlds) (withoutCallWorlds result)
+setCallWorlds worlds result = carryInspectionProducer result
+  (if Cloud [] `elem` worlds then withoutCallWorlds result
+   else CallInspection (List.nub worlds) (withoutCallWorlds result))
 
 withCallWorlds :: Monad m => [Value] -> Inspection -> Evaluation m Inspection
 withCallWorlds worlds result = do
@@ -253,11 +335,11 @@ data InspectionOutcome where
   MixedOutcome :: [Value] -> SavedLookup -> InspectionOutcome
 
 inspectionOutcome :: Inspection -> Maybe InspectionOutcome
-inspectionOutcome result = case result of
-  CompleteInspection values -> Just (CompleteOutcome values)
-  StoppedInspection saved -> Just (StoppedOutcome saved)
-  MixedInspection values saved -> Just (MixedOutcome values saved)
-  CallInspection {} -> Nothing
+inspectionOutcome result = case inspectionBody result of
+  CompleteBody values -> Just (CompleteOutcome values)
+  StoppedBody saved -> Just (StoppedOutcome saved)
+  MixedBody values saved -> Just (MixedOutcome values saved)
+  CallBody {} -> Nothing
 
 -- Reify successful safety worlds onto existing values or saved scoped work.
 -- This never resumes a pending lookup or establishes its output existence.
@@ -265,11 +347,11 @@ reifyInspection :: Monad m => Inspection -> Evaluation m Inspection
 reifyInspection wrapped@(CallInspection worlds target) = do
   scopes <- concatMapM (admit emptyEnvironment) worlds
   values <- concatMapM (\scope -> concatMapM (attach scope) (knownValues target)) scopes
-  pure (case withoutCallWorlds target of
+  pure (carryInspectionProducer wrapped (case withoutCallWorlds target of
     CompleteInspection _ -> CompleteInspection (List.nub values)
     _ | null scopes -> CompleteInspection []
       | null values -> StoppedInspection (SavedLookup (inspectionWork wrapped) emptyEnvironment)
-      | otherwise -> MixedInspection (List.nub values) (SavedLookup (inspectionWork wrapped) emptyEnvironment))
+      | otherwise -> MixedInspection (List.nub values) (SavedLookup (inspectionWork wrapped) emptyEnvironment)))
 reifyInspection result = pure result
 
 -- | Finite structural continuations. Evaluated leaves are successful values;
@@ -283,6 +365,10 @@ data ExportBoundary where
 
 data Work where
   Evaluated :: Value -> Work
+  -- Producer evidence is inspected only by finite availability analysis. The
+  -- second component is the computed snapshot used by execution and source.
+  -- Keeping both roles retains strict prerequisites even for an empty tail.
+  StrictOperands :: [(Work,Work)] -> Work -> Work
   Application :: Work -> Work -> Work
   Alternatives :: [Work] -> Work
   ConstructCloud :: [Work] -> Work
@@ -419,13 +505,18 @@ memoOccurrence scope origin support work action = do
 -- Remove the current occurrence wrapper inside its own saved checkpoint to
 -- avoid a memo-hit/resume cycle; callers receive that wrapper again on return.
 completionCheckpoint :: Environment -> CompletionContext -> Int -> Inspection -> Inspection
-completionCheckpoint scope context origin result = case result of
+completionCheckpoint scope context origin result = preserve (case result of
   CallInspection worlds target -> setCallWorlds (map value worlds)
     (completionCheckpoint scope context origin target)
   CompleteInspection values -> CompleteInspection (map value values)
   StoppedInspection saved -> StoppedInspection (savedCheckpoint saved)
   MixedInspection values saved -> MixedInspection (map value values) (savedCheckpoint saved)
+  )
   where
+    preserve outcome = case inspectionProducer result of
+      Nothing -> outcome
+      Just (ProducerEvidence proof) -> setInspectionProducer
+        (ProducerEvidence (completionWork scope context proof)) outcome
     value = completionPayload scope context
     savedCheckpoint (SavedLookup target saved) = SavedLookup
       (completionWork scope context (withoutSelf target)) (completionEnvironment scope context saved)
@@ -460,6 +551,7 @@ completionWork scope context target = case target of
   ModuleExports boundary name keys saved -> ModuleExports boundary name keys (environment saved)
   BindingOccurrence current ids inner -> BindingOccurrence current ids (work inner)
   Evaluated actual -> Evaluated (completionPayload scope context actual)
+  StrictOperands operands result -> StrictOperands [(work proof,work snapshot) | (proof,snapshot) <- operands] (work result)
   Application f x -> Application (work f) (work x)
   Alternatives members -> Alternatives (map work members)
   ConstructCloud members -> ConstructCloud (map work members)
@@ -478,6 +570,7 @@ semanticWork :: Work -> Work
 semanticWork work = case work of
   BindingOccurrence origin support target -> BindingOccurrence origin support (recur target)
   Evaluated value -> Evaluated (semanticValue value)
+  StrictOperands operands target -> StrictOperands [(recur proof,recur snapshot) | (proof,snapshot) <- operands] (recur target)
   Application f x -> Application (recur f) (recur x)
   Alternatives members -> Alternatives (map recur members)
   ConstructCloud members -> ConstructCloud (map recur members)
@@ -1042,6 +1135,7 @@ liveDiagnosticWork options result needle = case result of
           (True,next) -> (True,next)
           (False,next) -> descend next rest
     children work = case work of
+      StrictOperands operands target -> concatMap (\(proof,snapshot) -> [proof,snapshot]) operands ++ [target]
       Application f x -> [f,x]
       Alternatives members -> members
       ConstructCloud members -> members
@@ -1107,6 +1201,7 @@ attachDiagnostics options report = report
       | length path > diagnosticFrameLimit options = [(path,Nothing)]
       | otherwise = (path,Just work) : concatMap (walk (path ++ ["continuation"])) (children work)
     children work = case work of
+      StrictOperands operands target -> concatMap (\(proof,snapshot) -> [proof,snapshot]) operands ++ [target]
       Application f x -> [f,x]
       Guarded target condition -> [condition,target]
       Alternatives members -> members
@@ -1214,24 +1309,52 @@ prepareQuery environment expression = do
       (second,secondNames) <- visit right
       pure (constructor first second, firstNames ++ secondNames)
 
+-- | Inspect once while retaining the evaluated semantic operand. The work is
+-- immutable evidence of constructor and contribution boundaries, not a second
+-- execution plan for an already invoked callable. In particular applications
+-- retain their computed result, and names retain their stored contribution
+-- before observation can erase a refuted conditional owner.
 inspectTail :: Monad m => Environment -> Core.Expression -> Evaluation m Inspection
-inspectTail environment expression = case envLookup Required environment of
-  Nothing -> inspectTailBare environment expression
-  Just [] -> pure (CompleteInspection [])
+inspectTail environment expression = do
+  (proof,result) <- inspectOperand environment expression
+  pure (setInspectionProducer (ProducerEvidence proof) result)
+
+inspectOperand :: Monad m => Environment -> Core.Expression -> Evaluation m (Work,Inspection)
+inspectOperand environment expression = case envLookup Required environment of
+  Nothing -> inspectOperandBare environment expression
+  Just [] -> pure (Alternatives [],CompleteInspection [])
   Just contexts -> do
     let lexical = envDelete Required environment
     allocating <- mayAllocate lexical expression
-    if allocating && length contexts > 1 then
-      CompleteInspection <$> evaluate environment expression
-    else inspectSourceAlternatives
+    if allocating && length contexts > 1 then do
+      values <- evaluate environment expression
+      let result = CompleteInspection values
+      pure (inspectionWork result,result)
+    else inspectOperandAlternatives
       [(Guarded (Deferred expression lexical) (Evaluated context), do
         admitted <- admit lexical context
         scopes <- mapM refreshBindings admitted
-        inspectSourceAlternatives
+        inspectOperandAlternatives
           [(scopedWork scope (Deferred expression scope),
-            withSourceFrame (Scoped scope) (Deferred expression scope)
-              (inspectTailBare scope expression >>= attachInspection scope)) | scope <- scopes])
+            withSourceFrame (Scoped scope) (Deferred expression scope) $ do
+              (work,result) <- inspectOperandBare scope expression
+              attached <- attachInspection scope result
+              pure (scopedWork scope work,attached)) | scope <- scopes])
       | context <- contexts]
+
+-- Every child executes once. Completed alternatives retain their cached work
+-- even when their result set is empty; future alternatives remain deferred.
+inspectOperandAlternatives :: Monad m => [(Work,Evaluation m (Work,Inspection))]
+  -> Evaluation m (Work,Inspection)
+inspectOperandAlternatives = go []
+  where
+    go completed [] = do
+      result <- combineInspection (map snd completed)
+      pure (alternativeWork (map fst completed),result)
+    go completed ((fallback,action):remaining) = do
+      let frame hole = Alternatives (map (inspectionWork . snd) completed ++ [hole] ++ map fst remaining)
+      result <- withSourceFrame frame fallback action
+      go (completed ++ [result]) remaining
 
 -- | Allocation fallback executes once. Only exact evidence already carried
 -- by its returned contribution becomes an independent positive requirement;
@@ -1242,11 +1365,29 @@ strictProducedInspection values = inspectSourceAlternatives
     worlds <- requirementWorlds (producedFacts value)
     withCallWorlds worlds (CompleteInspection [value])) | value <- values]
 
-inspectTailBare :: Monad m => Environment -> Core.Expression -> Evaluation m Inspection
-inspectTailBare environment expression = withSourceLeaf (Deferred expression environment) $ do
+inspectOperandBare :: Monad m => Environment -> Core.Expression -> Evaluation m (Work,Inspection)
+inspectOperandBare environment expression = withSourceLeaf (Deferred expression environment) $ do
   tick
+  let completed action = do
+        result <- action
+        pure (producerWork result,result)
+      binding key = do
+        let work = bindingWork environment key
+            -- An immutable capture can currently have no outputs while its
+            -- completed producer still identifies the refuted logical operand.
+            -- Retain that raw evidence; its consumer decides the role. Merely
+            -- reading a conditional binding must not impose its existence.
+            proof = case (envLookup key environment,Map.lookup key (bindingOrigins environment)) of
+              (Just [],Just origin)
+                | Just original <- Map.lookup origin (completedBindings environment)
+                , not (null original)
+                , all (availabilityRestricted . Evaluated) original ->
+                    alternativeWork (map Evaluated original)
+              _ -> work
+        result <- inspectBinding environment key
+        pure (proof,result)
   case expression of
-    Core.Collect headExpression conditions -> do
+    Core.Collect headExpression conditions -> completed $ do
       result <- attemptUnsupported (evaluateCollect environment headExpression conditions)
       case result of
         Right values -> pure (CompleteInspection values)
@@ -1255,21 +1396,23 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
           mapM_ (recordDiagnostic work) (failureDiagnostics failure)
           pure (StoppedInspection (SavedLookup work emptyEnvironment))
     Core.Local identifier | Map.member (Generated identifier) (pendingBindings environment) ->
-      inspectBinding environment (Generated identifier)
-    Core.Name name | envMember (Source name) environment -> inspectBinding environment (Source name)
-    Core.Name (root:members@(_:_)) | envMember (Source [root]) environment ->
+      binding (Generated identifier)
+    Core.Name name | envMember (Source name) environment -> binding (Source name)
+    Core.Name (root:members@(_:_)) | envMember (Source [root]) environment -> completed $
       inspectBinding environment (Source [root]) >>= inspectMembers environment members
     Core.Let declarations body -> do
       (scope, _) <- bindDeclarations environment declarations
       (bodyScope, target) <- prepareQuery scope body
-      inspectTail bodyScope target >>= mapKnownInspection (refineStored bodyScope)
-    Core.Module name declarations -> do
+      (work,result) <- inspectOperand bodyScope target
+      refined <- mapKnownInspection (refineStored bodyScope) result
+      pure (scopedWork (contextEnvironment bodyScope) work,refined)
+    Core.Module name declarations -> completed $ do
       (scope, exports) <- bindDeclarations (envInsert ModuleScope [] environment) declarations
       let keys = declarationKeys declarations
       if moduleUnfinished keys scope
         then pure (StoppedInspection (SavedLookup (ModuleExports ModuleBoundary name keys scope) emptyEnvironment))
         else pure (CompleteInspection [Sealed (Cloud (List.nub exports))])
-    Core.Import fresh target -> do
+    Core.Import fresh target -> completed $ do
       if envMember ModuleScope environment then pure () else reject "import requires an enclosing module boundary"
       if fresh then reject "generative import requires nominal ownership support" else do
         result <- inspectTail environment target
@@ -1278,53 +1421,66 @@ inspectTailBare environment expression = withSourceLeaf (Deferred expression env
       allocating <- case envLookup Required environment of
         Just contexts | length contexts > 1 -> mayAllocate (envDelete Required environment) expression
         _ -> pure False
-      if allocating then evaluate environment expression >>= strictProducedInspection else do
+      if allocating then completed (evaluate environment expression >>= strictProducedInspection) else do
         let futureFunction = Deferred function environment
             futureArgument = Deferred argument environment
-        functions <- withSourceFrame (\hole -> Application hole futureArgument) futureFunction
-          (inspectTail environment function)
-        arguments <- withSourceFrame (Application (inspectionWork functions)) futureArgument
-          (inspectTail environment argument)
-        withSourceLeaf (Application (inspectionWork functions) (inspectionWork arguments)) $ do
-          inspectApplication functions arguments
+        (functionWork,functions) <- withSourceFrame (\hole -> Application hole futureArgument) futureFunction
+          (inspectOperand environment function)
+        (argumentWork,arguments) <- withSourceFrame (Application (inspectionWork functions)) futureArgument
+          (inspectOperand environment argument)
+        result <- withSourceLeaf (Application (inspectionWork functions) (inspectionWork arguments))
+          (inspectApplication functions arguments)
+        pure (applicationProducer functionWork functions argumentWork arguments result,result)
     Core.Guard {} | Just (input, _) <- guardedAssociation expression, binds input ->
-      CompleteInspection <$> constructGuardedRule environment expression
+      completed (CompleteInspection <$> constructGuardedRule environment expression)
     Core.Guard target condition -> do
       let targetWork = Deferred target environment
           conditionWork = Deferred condition environment
-      admitted <- withSourceFrame (Guarded targetWork) conditionWork
-        (inspectTail environment condition >>= reifyInspection)
+      (predicate,raw) <- withSourceFrame (Guarded targetWork) conditionWork
+        (inspectOperand environment condition)
+      admitted <- reifyInspection raw
       withSourceLeaf (Guarded targetWork (inspectionWork admitted)) $ do
-        result <- case admitted of
-          CompleteInspection values -> inspectGuard environment target values
+        (work,result) <- case admitted of
+          CompleteInspection values -> inspectGuardOperand environment target values
           _ -> do
             deferred <- suspendAllocations environment target
-            inspectPendingGuard environment deferred admitted
-        reifyInspection result
+            outcome <- inspectPendingGuard environment deferred admitted
+            pure (inspectionWork outcome,outcome)
+        reified <- reifyInspection result
+        pure (Guarded work predicate,reified)
     Core.Share identifier computation body -> do
-      result <- withSourceFrame (\hole -> Shared [(identifier,hole)] body environment)
-        (Deferred computation environment) (inspectTail environment computation)
-      mapCallInspection (\outcome -> case outcome of
+      (proof,result) <- withSourceFrame (\hole -> Shared [(identifier,hole)] body environment)
+        (Deferred computation environment) (inspectOperand environment computation)
+      outcome <- mapCallInspection (\outcome -> case outcome of
         CompleteInspection values -> inspectTail (envInsert (Generated identifier) values environment) body
         _ -> inspectSharing environment [(identifier,inspectionWork outcome)] body) result
+      let evidence = StrictOperands
+            [(proof,Evaluated (Cloud [])),(producerWork outcome,Evaluated (Cloud []))]
+            (inspectionWork outcome)
+      pure (evidence,setInspectionProducer (ProducerEvidence evidence) outcome)
     Core.Choice members -> do
-      works <- inspectCloudMembers environment [] members
-      withSourceLeaf (ConstructCloud works) (constructCloud works)
+      membersWithWork <- inspectCloudOperands environment [] members
+      let work = ConstructCloud (map fst membersWithWork)
+          operands = map (inspectionWork . snd) membersWithWork
+      result <- withSourceLeaf (ConstructCloud operands) (constructCloud operands)
+      pure (work,result)
     Core.Associate input output | not (binds input) -> do
       let futureKey = Deferred input environment
           futureValue = Deferred output environment
-      keys <- withSourceFrame (\hole -> ConstructRow hole futureValue) futureKey
-        (inspectTail environment input)
-      values <- withSourceFrame (ConstructRow (inspectionWork keys)) futureValue
-        (inspectTail environment output)
-      withSourceLeaf (ConstructRow (inspectionWork keys) (inspectionWork values))
-        (inspectRow keys values)
+      (keyWork,keys) <- withSourceFrame (\hole -> ConstructRow hole futureValue) futureKey
+        (inspectOperand environment input)
+      (valueWork,values) <- withSourceFrame (ConstructRow (inspectionWork keys)) futureValue
+        (inspectOperand environment output)
+      let work = ConstructRow keyWork valueWork
+      result <- withSourceLeaf (ConstructRow (inspectionWork keys) (inspectionWork values)) (inspectRow keys values)
+      pure (work,result)
     Core.Select operand -> do
-      result <- withSourceFrame Precipitation (Deferred operand environment)
-        (inspectTail environment operand)
-      withSourceLeaf (Precipitation (inspectionWork result)) (inspectPrecipitation result)
-    Core.Not condition -> inspectNegation environment condition
-    _ -> CompleteInspection <$> evaluate environment expression
+      (work,result) <- withSourceFrame Precipitation (Deferred operand environment)
+        (inspectOperand environment operand)
+      outcome <- withSourceLeaf (Precipitation (inspectionWork result)) (inspectPrecipitation result)
+      pure (Precipitation work,outcome)
+    Core.Not condition -> completed (inspectNegation environment condition)
+    _ -> completed (CompleteInspection <$> evaluate environment expression)
 
 
 -- | Certify only a direct, unconditional leaf comparison. This certificate is
@@ -1349,18 +1505,18 @@ inspectNegation environment condition = do
   if allocating then uncertified else inspectDirect
   where
     uncertified = do
-      result <- withSourceFrame Complement (Deferred condition environment)
-        (inspectTail environment condition)
+      (proof,result) <- withSourceFrame Complement (Deferred condition environment)
+        (inspectOperand environment condition)
       withSourceLeaf (Complement (inspectionWork result))
-        (inspectComplement (expressionLogicalIds environment condition) environment result)
+        (inspectComplement proof environment result)
     inspectDirect = case condition of
       Core.Apply function argument -> do
         let futureFunction = Deferred function environment
             futureArgument = Deferred argument environment
-        functions <- withSourceFrame (\hole -> Complement (Application hole futureArgument))
-          futureFunction (inspectTail environment function)
-        arguments <- withSourceFrame (Complement . Application (inspectionWork functions))
-          futureArgument (inspectTail environment argument)
+        (functionProof,functions) <- withSourceFrame (\hole -> Complement (Application hole futureArgument))
+          futureFunction (inspectOperand environment function)
+        (argumentProof,arguments) <- withSourceFrame (Complement . Application (inspectionWork functions))
+          futureArgument (inspectOperand environment argument)
         let application = Application (inspectionWork functions) (inspectionWork arguments)
             certificate = exactLeafComparison functions arguments
         result <- withSourceFrame Complement application (inspectApplication functions arguments)
@@ -1368,7 +1524,8 @@ inspectNegation environment condition = do
               Just _ -> application
               Nothing -> inspectionWork result
         withSourceLeaf (Complement reusableOperand) $ do
-          negated <- inspectComplement (expressionLogicalIds environment condition) environment result
+          let proof = applicationProducer functionProof functions argumentProof arguments result
+          negated <- inspectComplement proof environment result
           case certificate of
             Just (left,right) -> retainProduced [NegativeEquation left right] negated
             Nothing -> pure negated
@@ -1392,14 +1549,15 @@ inspectNegationWork scope condition = case condition of
           Just _ -> application
           Nothing -> inspectionWork result
     withSourceLeaf (Complement reusableOperand) $ do
-      negated <- inspectComplement (occurrenceSupport condition) scope result
+      let proof = applicationProducer function functions argument arguments result
+      negated <- inspectComplement proof scope result
       case certificate of
         Just (left,right) -> retainProduced [NegativeEquation left right] negated
         Nothing -> pure negated
   _ -> do
     result <- withSourceFrame Complement (scopedWork scope condition) (resumeWork scope condition)
     withSourceLeaf (Complement (inspectionWork result))
-      (inspectComplement (occurrenceSupport condition) scope result)
+      (inspectComplement condition scope result)
 
 exactLeafComparison :: Inspection -> Inspection -> Maybe (Value,Value)
 exactLeafComparison functions arguments = do
@@ -1427,14 +1585,17 @@ exactLeafComparison functions arguments = do
 -- | Completed cloud members remain in the enclosing constructor while the next
 -- member runs. Each step consumes one syntax node; no member is re-evaluated to
 -- build its frame, and completed empty alternatives stay distinct from clouds.
-inspectCloudMembers :: Monad m => Environment -> [Work] -> [Core.Expression] -> Evaluation m [Work]
-inspectCloudMembers _ completed [] = pure completed
-inspectCloudMembers environment completed (member:remaining) = do
+inspectCloudOperands :: Monad m => Environment -> [(Work,Inspection)] -> [Core.Expression]
+  -> Evaluation m [(Work,Inspection)]
+inspectCloudOperands _ completed [] = pure completed
+inspectCloudOperands environment completed (member:remaining) = do
   let future = map (`Deferred` environment) remaining
       current = Deferred member environment
-  result <- withSourceFrame (\hole -> ConstructCloud (completed ++ [hole] ++ future)) current
-    (inspectTail environment member)
-  inspectCloudMembers environment (completed ++ [inspectionWork result]) remaining
+  result <- withSourceFrame (\hole -> ConstructCloud
+    (map (inspectionWork . snd) completed ++ [hole] ++ future)) current
+    (inspectOperand environment member)
+  inspectCloudOperands environment (completed ++ [result]) remaining
+
 
 -- | Keep every alternative while a child replaces the active source leaf.
 -- Completed branches are immutable semantic work; future branches retain their
@@ -1573,16 +1734,34 @@ specializeWork environment occurrence@(BindingOccurrence origin support work) = 
   Nothing -> case work of
     ModuleExports {} -> specializeWork environment work >>= retainOccurrence origin support
     _ -> do
-      worlds <- refineContexts (contextEnvironment environment) (refinementEntries environment) (Cloud (workValues work))
-      mapM (\world -> mapM (\scope -> resumeWork scope occurrence) (contextsPure world)
-        >>= combineInspection) worlds >>= combineInspection
+      worlds <- specializationWorlds environment work
+      mapM (\scope -> resumeWork scope occurrence) worlds >>= combineInspection
 
 specializeWork environment (ModuleExports boundary name keys captured) =
   resumeModule boundary name keys (envUnion (contextEnvironment environment) captured)
 specializeWork environment work = do
-  worlds <- refineContexts (contextEnvironment environment) (refinementEntries environment) (Cloud (workValues work))
-  mapM (\world -> mapM (\scope -> resumeWork scope work) (contextsPure world)
-    >>= combineInspection) worlds >>= combineInspection
+  worlds <- specializationWorlds environment work
+  mapM (\scope -> resumeWork scope work) worlds >>= combineInspection
+
+-- Negative checkpoints admit their independently required operand worlds before
+-- inspecting conditional outputs. This is distinct from reconstruction's full
+-- value traversal: an output-owned condition cannot erase a saved negation
+-- before its role-aware consumer runs. Caller context remains the rollback floor.
+specializationWorlds :: Monad m => Environment -> Work -> Evaluation m [Environment]
+specializationWorlds environment work = case negativeOperand work of
+  Just (captured,operand) -> do
+    roots <- foldM (\worlds saved -> concatMapM (`admitSaved` saved) worlds)
+      [contextEnvironment environment] captured
+    concatMapM (\root -> strictWorlds root (strictPrerequisites operand)) roots
+  Nothing -> concatMap contextsPure <$> refineContexts (contextEnvironment environment)
+    (refinementEntries environment) (Cloud (workValues work))
+  where
+    negativeOperand (BindingOccurrence _ _ target) = negativeOperand target
+    negativeOperand (Scoped captured target) = do
+      (inner,operand) <- negativeOperand target
+      pure (captured : inner,operand)
+    negativeOperand (Complement operand) = Just ([],operand)
+    negativeOperand _ = Nothing
 
 contextEnvironment :: Environment -> Environment
 contextEnvironment = envFilter (\key _ -> case key of
@@ -1712,10 +1891,10 @@ mapKnownInspection transform wrapped@(CallInspection _ _) =
   mapCallInspection (mapKnownInspection transform) wrapped
 mapKnownInspection transform result = do
   values <- fmap List.nub (concatMapM transform (knownValues result))
-  pure (case result of
+  pure (carryInspectionProducer result (case result of
     CompleteInspection _ -> CompleteInspection values
     StoppedInspection saved -> StoppedInspection saved
-    MixedInspection _ saved -> if null values then StoppedInspection saved else MixedInspection values saved)
+    MixedInspection _ saved -> if null values then StoppedInspection saved else MixedInspection values saved))
 
 reifiedKnownValues :: Inspection -> [Value]
 reifiedKnownValues result = case result of
@@ -1791,6 +1970,8 @@ refreshNamed keys initial = foldM refresh initial
       Just work -> do
         result <- specializeWork environment work
         case withoutCallWorlds result of
+          CompleteInspection _ | Just target <- negativeRecheck result ->
+            pure (envPending (Source [name]) (retainWorkOrigin work target) environment)
           CompleteInspection _ -> do
             -- A previously pending declaration can discover a successful
             -- guarded callee only now. Commit its exact producer requirements
@@ -1903,6 +2084,7 @@ allWorkIds work = concatMap allValueIds (workValues work) ++ case work of
   Shared bindings _ scope -> allEnvironmentIds scope ++ concatMap (allWorkIds . snd) bindings
   Deferred _ scope -> allEnvironmentIds scope
   ModuleExports _ _ _ scope -> allEnvironmentIds scope
+  StrictOperands operands target -> concat [allWorkIds proof ++ allWorkIds snapshot | (proof,snapshot) <- operands] ++ allWorkIds target
   Application f x -> allWorkIds f ++ allWorkIds x
   Alternatives xs -> concatMap allWorkIds xs
   ConstructCloud xs -> concatMap allWorkIds xs
@@ -1947,6 +2129,7 @@ renameWork :: Map.Map Int Int -> Work -> Work
 renameWork renaming work = case work of
   BindingOccurrence origin support target -> BindingOccurrence (Map.findWithDefault origin origin renaming) (map (\i -> Map.findWithDefault i i renaming) support) (recur target)
   Evaluated value -> Evaluated (renameValue renaming value)
+  StrictOperands operands target -> StrictOperands [(recur proof,recur snapshot) | (proof,snapshot) <- operands] (recur target)
   Application f x -> Application (recur f) (recur x)
   Alternatives xs -> Alternatives (map recur xs)
   ConstructCloud xs -> ConstructCloud (map recur xs)
@@ -1960,8 +2143,28 @@ renameWork renaming work = case work of
   ModuleExports boundary name keys scope -> ModuleExports boundary name keys (renameEnvironment renaming scope)
   where recur = renameWork renaming
 
-inspectGuard :: Monad m => Environment -> Core.Expression -> [Value] -> Evaluation m Inspection
-inspectGuard = inspectGuardUsing inspectTail retainOwned (\_ _ action -> action)
+-- The paired guard path mirrors the existing allocation-sharing policy while
+-- retaining each executed target. No Deferred target survives its execution.
+inspectGuardOperand :: Monad m => Environment -> Core.Expression -> [Value]
+  -> Evaluation m (Work,Inspection)
+inspectGuardOperand environment target values = do
+  branches <- concatMapM (\value -> do
+    scopes <- admit environment value >>= mapM refreshBindings
+    pure [(scope,conditionEvidence value) | scope <- scopes]) values
+  allocating <- if length branches > 1 then mayAllocate environment target else pure False
+  if allocating then do
+    (work,shared) <- inspectOperand
+      (envInsert Required [scopeResult scope (Cloud []) | (scope,_) <- branches] environment) target
+    inspectOperandAlternatives
+      [(inspectionWork shared,do
+        result <- retainOwned facts shared >>= attachInspection scope
+        pure (scopedWork scope work,result)) | (scope,facts) <- branches]
+  else inspectOperandAlternatives
+    [(Deferred target scope,withSourceFrame (Scoped scope) (Deferred target scope) $ do
+      (work,result) <- inspectOperand scope target
+      owned <- retainOwned facts result >>= attachInspection scope
+      pure (scopedWork scope work,owned)) | (scope,facts) <- branches]
+
 
 inspectGuardUsing :: Monad m
   => (Environment -> Core.Expression -> Evaluation m Inspection)
@@ -2492,65 +2695,242 @@ inspectPrecipitation result = case inspectionWork result of
         >>= fmap (List.nub . concatMap knownValues) . mapM (attachInspection scope)
       _ -> pure []
 
+-- | Strict availability is a finite role walk, not support-ID subtraction.
+-- Guards and cloud members own conditional contributions; neither their payload
+-- nor a callable capture establishes a caller prerequisite. An application does
+-- require each complete operand snapshot, including an empty alternative set.
+-- Nested applications retain their prerequisites before their computed outputs.
+strictPrerequisites :: Work -> [Work]
+strictPrerequisites = walk True
+  where
+    walk raw work = case work of
+      StrictOperands operands _ -> List.nub (concat
+        [walk False proof ++ directIdentity proof snapshot ++
+          (if emptySnapshot snapshot then conditionalSupport proof
+           else [snapshot | availabilityRestricted snapshot]) | (proof,snapshot) <- operands])
+      BindingOccurrence _ _ target -> walk raw target
+      Scoped scope target -> map (scopedWork scope) (walk raw target)
+      ConstructRow key target -> walk raw key ++ walk raw target
+      -- The target is conditional, but evaluating the condition itself can
+      -- require an independent strict argument. A raw logical guard is only
+      -- its contribution owner, never an independent requirement.
+      Guarded _ condition -> walk False condition
+      Precipitation target -> walk raw target
+      Alternatives members -> case members of
+        [] -> []
+        [target] -> walk raw target
+        _ -> let requirements = map (walk raw) members
+             in if any null requirements then [] else
+               [alternativeWork [StrictOperands [(Alternatives [],operand) | operand <- branch]
+                  (Evaluated (Cloud [])) | branch <- requirements]]
+      Evaluated logical@Logical {} | raw -> [Evaluated logical]
+      _ -> []
+
+-- A local zero-result computation is not an inconsistent caller world.
+-- Only its conditional support can remain an independent prerequisite; e.g.
+-- an explicitly empty precipitation has no such support. These finite walks
+-- inspect cached producer structure and never run a discarded operand.
+emptySnapshot :: Work -> Bool
+emptySnapshot (Alternatives alternatives) = all emptySnapshot alternatives
+emptySnapshot (Scoped _ target) = emptySnapshot target
+emptySnapshot (BindingOccurrence _ _ target) = emptySnapshot target
+emptySnapshot _ = False
+
+conditionalSupport :: Work -> [Work]
+conditionalSupport work = case work of
+  BindingOccurrence _ _ target -> conditionalSupport target
+  Scoped scope target -> map (scopedWork scope) (conditionalSupport target)
+  Guarded target condition -> condition : conditionalSupport target
+  Evaluated value | contextual value -> [Evaluated value]
+  ConstructRow key output -> conditionalSupport key ++ conditionalSupport output
+  Alternatives alternatives -> alternativesSupport alternatives
+  Precipitation (ConstructCloud members) -> alternativesSupport members
+  Precipitation target -> conditionalSupport target
+  _ -> []
+  where
+    alternativesSupport alternatives = case map conditionalSupport alternatives of
+      [] -> []
+      branches | any null branches -> []
+      branches -> [alternativeWork [StrictOperands [(Alternatives [],operand) | operand <- branch]
+        (Evaluated (Cloud [])) | branch <- branches]]
+
+-- A strict raw variable retains its public identity when observation has
+-- specialized its snapshot to a literal. Conditional owners stop this walk.
+directIdentity :: Work -> Work -> [Work]
+directIdentity proof snapshot = case proof of
+  BindingOccurrence _ _ target -> directIdentity target snapshot
+  Scoped captured target -> map (scopedWork captured) (directIdentity target snapshot)
+  Evaluated logical@(Logical identifier)
+    | identifier `notElem` concatMap logicalIds (workValues snapshot) -> [Evaluated logical]
+  _ -> []
+
+-- Constructor availability is independent of member/capture contents. Retain
+-- full conditional worlds, raw logical operands and empty/pending snapshots;
+-- remove only values whose outer existence is unconditional.
+availabilityRestricted :: Work -> Bool
+availabilityRestricted work = case work of
+  Evaluated value -> case value of
+    RuleGuard _ target -> availabilityRestricted (Evaluated target)
+    ProducedEvidence {} -> True
+    OwnedGuard {} -> True
+    ContextualValue {} -> True
+    Solved {} -> True
+    Restricted {} -> True
+    Logical {} -> True
+    _ -> False
+  ConstructCloud _ -> False
+  Alternatives members -> null members || all availabilityRestricted members
+  BindingOccurrence _ _ target -> availabilityRestricted target
+  Scoped scope target -> scopeResult scope (Cloud []) /= Cloud [] || availabilityRestricted target
+  StrictOperands operands target -> not (null (strictPrerequisites (StrictOperands operands target)))
+    || availabilityRestricted target
+  _ -> True
+
+strictSourcePrerequisites :: [(Work,Work)] -> Work -> [Work]
+strictSourcePrerequisites operands target =
+  [operand | operand <- strictPrerequisites (StrictOperands operands target),
+    not (demanded operand target)]
+  where
+    same left right = semanticWork left == semanticWork right || case
+        (availabilityValue left,availabilityValue right) of
+      (Just a,Just b) -> semanticValue a == semanticValue b
+      _ -> False
+    -- A generated, unused argument alias is not an additional availability
+    -- condition. Use the existing lexical projection, retaining every public
+    -- identity and every identity visible in the remaining computation. Saved
+    -- directed refinements remain opaque to this read-only comparison.
+    visible = Set.fromList (concatMap logicalIds (payloads target))
+    availabilityValue (BindingOccurrence _ _ inner) = availabilityValue inner
+    availabilityValue (Scoped saved inner)
+      | not (hasRefinements saved) = do
+          value <- availabilityValue inner
+          let public = concat [concatMap logicalIds values | (Source _,values) <- envToList saved]
+              external = Set.unions [visible,Set.fromList public,Set.fromList (logicalIds value)]
+          pure (projectInScope external (scopeResult saved value))
+    availabilityValue (Evaluated value) = Just value
+    availabilityValue _ = Nothing
+    payloads (Scoped _ inner) = payloads inner
+    payloads (BindingOccurrence _ _ inner) = payloads inner
+    payloads (Application function argument) = payloads function ++ payloads argument
+    payloads (Alternatives members) = concatMap payloads members
+    payloads (ConstructCloud members) = concatMap payloads members
+    payloads (ConstructRow key output) = payloads key ++ payloads output
+    payloads (Guarded output condition) = payloads output ++ payloads condition
+    payloads (Precipitation inner) = payloads inner
+    payloads work = workValues work
+    demanded operand (Alternatives members) = not (null members) && all (demanded operand) members
+    demanded operand work = any (same operand) (children work)
+      || any (demanded operand) (children work)
+    children work = case work of
+      Application function argument -> [function,argument]
+      ConstructRow key output -> [key,output]
+      BindingOccurrence _ _ inner -> children inner
+      Scoped captured inner -> map (scopedWork captured) (children inner)
+      Guarded _ condition -> children condition
+      Precipitation inner -> children inner
+      StrictOperands prior output -> strictSourcePrerequisites prior output ++ children output
+      _ -> []
+
+-- | Check immutable, already computed worlds without invoking saved work.
+-- A stopped prerequisite remains stopped. Structural descent and finite folds
+-- decrease the snapshot tree/list; admission uses the common bounded solver.
+strictWorlds :: Monad m => Environment -> [Work] -> Evaluation m [Environment]
+strictWorlds = strictWorldsWith True
+
+-- Intrinsic fact admission never re-enters directed refinements. A surrounding
+-- refinement traversal has already selected its record and will consume it;
+-- restarting that traversal from a supporting availability fact would revisit
+-- the same record. Both modes descend only finite snapshot children.
+strictWorldsWith :: Monad m => Bool -> Environment -> [Work] -> Evaluation m [Environment]
+strictWorldsWith refine scope = foldM
+  (\worlds operand -> concatMapM (`availableWorlds` operand) worlds) [scope]
+  where
+    availableWorlds world operand = do
+      tick
+      case operand of
+        Evaluated value -> (if refine then refineStored world value else pure [value])
+          >>= concatMapM (admit world)
+        Alternatives members -> concatMapM (availableWorlds world) members
+        Scoped captured target -> admitSaved world captured
+          >>= concatMapM (`availableWorlds` target)
+        BindingOccurrence _ _ target -> availableWorlds world target
+        StrictOperands operands target -> strictWorldsWith refine world
+          (strictPrerequisites (StrictOperands operands target) ++ [target])
+        ConstructCloud _ -> pure [world]
+        ConstructRow key target -> availableWorlds world key
+          >>= concatMapM (`availableWorlds` target)
+        Guarded target condition -> availableWorlds world condition
+          >>= concatMapM (`availableWorlds` target)
+        _ -> rejectStop UnsupportedMatching "strict operand availability remains unresolved"
+
+-- Ordinary ignored-argument applications preserve strict availability on
+-- readback; no marker syntax or reflexive equality is used.
+strictSource :: Monad m => [String] -> [Syntax.Expression] -> Syntax.Expression
+  -> Evaluation m Syntax.Expression
+strictSource occupied arguments body = do
+  reserved <- reservedNames <$> State.get
+  let names = sourceNames (Set.toList reserved ++ occupied) (length arguments)
+  pure (foldr (\(name,argument) target ->
+    Syntax.Apply (Syntax.Associate (Syntax.Introduce name) target) argument)
+    body (zip names arguments))
+
 -- Original operand dependencies survive a zero-output intermediate condition.
 -- They select only caller requirements; they never certify positive equations
 -- or change the meaning of a failed condition's required worlds.
-inspectComplement :: Monad m => [Int] -> Environment -> Inspection -> Evaluation m Inspection
-inspectComplement support scope (CallInspection _ target) = inspectComplement support scope target
-inspectComplement support scope result@(CompleteInspection values) = do
-  -- The caller's directed requirements are assumptions of negation. Use only
-  -- a neutral dependency carrier to obtain their worlds: admitting an answer
-  -- here would incorrectly promote that answer's local guard to an assumption.
-  let identifiers = List.nub (support ++ concatMap logicalIds values)
-      carrier = Cloud (map Logical identifiers)
-  ambient <- refineContexts (contextEnvironment scope) (refinementEntries scope) carrier
-  bases <- concatMapM (\world -> concatMapM (admitSaved scope) (contextsPure world)) ambient
-  attempted <- attemptUnsupported (concatMapM (`negateResults` values) bases)
+inspectComplement :: Monad m => Work -> Environment -> Inspection -> Evaluation m Inspection
+inspectComplement proof scope wrapped@(CallInspection _ target) =
+  inspectComplement (withResultProducer proof wrapped) scope
+    (target { inspectionProducer = Nothing })
+inspectComplement proof scope result@(CompleteInspection values) = do
+  attempted <- attemptUnsupported $ do
+    bases <- strictWorlds (contextEnvironment scope)
+      (strictPrerequisites (withResultProducer proof result))
+    -- Conditional witnesses are cached contributions, not caller assumptions.
+    -- Apply later directed refinements before testing their absence, after the
+    -- independent strict floor has been checked. This never replays producers.
+    concatMapM (\base -> do
+      refined <- concatMapM (refineExistenceWitness base) values
+      negateResults base refined) bases
   case attempted of
     Right scopes -> do
       let answers = [scopeResult branch (Cloud []) | branch <- scopes]
-      pure (if null answers then CompleteInspection [] else setCallWorlds answers (CompleteInspection answers))
+          outcome = if null answers then CompleteInspection [] else setCallWorlds answers (CompleteInspection answers)
+          cached = scopedWork (contextEnvironment scope)
+            (Complement (complementOperand (withResultProducer proof result) result))
+      pure (setInspectionProducer (ProducerEvidence cached) outcome)
     Left failure -> do
-      operand <- retainComplementSupport support (inspectionWork result)
-      let work = Complement operand
+      let work = Complement (complementOperand (withResultProducer proof result) result)
       mapM_ (recordDiagnostic work) (failureDiagnostics failure)
       pure (StoppedInspection (SavedLookup work scope))
-inspectComplement support scope result = do
+inspectComplement proof scope result = do
   covered <- knownExistence scope result
-  if covered then pure (CompleteInspection []) else do
-    operand <- retainComplementSupport support (inspectionWork result)
-    pure (StoppedInspection (SavedLookup (Complement operand) emptyEnvironment))
+  if covered then pure (CompleteInspection []) else
+    pure (StoppedInspection (SavedLookup (Complement (complementOperand (withResultProducer proof result) result)) scope))
 
--- | Preserve original availability dependencies erased by a completed ignored
--- parameter match. A strict ignored-argument application witnesses existence,
--- without asserting an equation for the argument or replaying the original
--- operand. All witnesses lead to one shared occurrence of the computed Work.
--- Source reconstruction emits these ordinary applications inside the complement,
--- so subsequent inspection can recover the same dependencies from its operand.
---
--- Only currently missing IDs are added, in identity order rather than syntax
--- discovery order: nested applications visit their inner body first on readback.
--- The finite wrapper has one application
--- per missing ID and does not evaluate its captured computation while building
--- it; resumption uses the ordinary bounded interpreter and occurrence cache.
-retainComplementSupport :: Monad m => [Int] -> Work -> Evaluation m Work
-retainComplementSupport support operand = do
-  let missing = List.sort (List.nub [identifier | identifier <- support,
-        identifier `notElem` occurrenceSupport operand])
-  if null missing then pure operand else do
-    state <- State.get
-    let origin = nextLogical state
-        resultIdentifier = negate (origin + 1)
-        argumentIdentifiers = [negate (origin + offset + 2) | offset <- [0 .. length missing - 1]]
-        captured = foldr (\(local,identifier) -> envInsert (Generated local) [Logical identifier])
-          (envPending (Generated resultIdentifier)
-            (BindingOccurrence origin (occurrenceSupport operand) operand) emptyEnvironment)
-          (zip argumentIdentifiers missing)
-        expression = foldr (\local body -> Core.Apply
-          (Core.Associate (Core.Introduce "ignored") body) (Core.Local local))
-          (Core.Local resultIdentifier) argumentIdentifiers
-    State.put state { nextLogical = origin + length missing + 1 }
-    pure (Deferred expression captured)
+-- Only an explicit conditional owner can establish that its cached witness
+-- has disappeared. Refining arbitrary equation payloads here would treat a
+-- caller's alternative assignment as absence instead of complementing it.
+refineExistenceWitness :: Monad m => Environment -> Value -> Evaluation m [Value]
+refineExistenceWitness scope value
+  | any existence (conditionEvidence value) = refineStored scope value
+  | otherwise = pure [value]
+  where
+    existence Existence {} = True
+    existence _ = False
+
+withResultProducer :: Work -> Inspection -> Work
+withResultProducer proof result = case inspectionProducer result of
+  Nothing -> proof
+  Just (ProducerEvidence body) -> StrictOperands
+    [(proof,Evaluated (Cloud [])),(body,Evaluated (Cloud []))] (inspectionWork result)
+
+-- Producer syntax is never replayed. Only strict snapshots and the computed
+-- result cross the reusable source/execution boundary.
+complementOperand :: Work -> Inspection -> Work
+complementOperand proof result = case strictPrerequisites proof of
+  [] -> inspectionWork result
+  requirements -> StrictOperands [(Alternatives [],operand) | operand <- requirements]
+    (inspectionWork result)
 
 -- Known conditional witnesses yield progress in their own worlds. Keep the
 -- whole guarded checkpoint as well: uncovered worlds may still produce answers.
@@ -2803,13 +3183,29 @@ resumeWork scope work = withSourceLeaf (scopedWork scope work) $ do
       Just values -> CompleteInspection <$> concatMapM (attach scope) values
       Nothing -> memoOccurrence scope origin support target (resumeWork scope target >>= retainOccurrence origin support)
     Evaluated value -> CompleteInspection <$> attach scope value
+    StrictOperands operands target -> do
+      attempted <- attemptUnsupported (strictWorlds scope (strictPrerequisites (StrictOperands operands target)))
+      case attempted of
+        Right worlds -> inspectSourceAlternatives
+          [(scopedWork world target,do
+            result <- resumeWork world target
+            let proof = StrictOperands
+                  ([(scopedWork world original,scopedWork world snapshot)
+                    | (original,snapshot) <- operands]
+                    ++ [(producerWork result,Evaluated (Cloud []))])
+                  (inspectionWork result)
+            pure (setInspectionProducer (ProducerEvidence proof) result))
+          | world <- worlds]
+        Left _ -> pure (StoppedInspection (SavedLookup work scope))
     Application function argument -> do
       functions <- withSourceFrame (\hole -> Application hole (scopedWork scope argument))
         (scopedWork scope function) (resumeWork scope function)
       arguments <- withSourceFrame (Application (inspectionWork functions))
         (scopedWork scope argument) (resumeWork scope argument)
-      withSourceLeaf (Application (inspectionWork functions) (inspectionWork arguments))
+      result <- withSourceLeaf (Application (inspectionWork functions) (inspectionWork arguments))
         (inspectApplication functions arguments)
+      pure (setInspectionProducer
+        (ProducerEvidence (applicationProducer function functions argument arguments result)) result)
     Alternatives alternatives -> inspectSourceAlternatives
       [(scopedWork scope alternative, resumeWork scope alternative) | alternative <- alternatives]
     ConstructCloud members -> constructCloud (map (scopedWork scope) members)
@@ -2825,7 +3221,8 @@ resumeWork scope work = withSourceLeaf (scopedWork scope work) $ do
     Complement condition -> inspectNegationWork scope condition
     Guarded target condition -> do
       admitted <- withSourceFrame (Guarded (scopedWork scope target))
-        (scopedWork scope condition) (resumeWork scope condition)
+        (scopedWork scope condition)
+        (resumeWork scope condition >>= mapKnownInspection (refineStored scope))
       withSourceLeaf (Guarded (scopedWork scope target) (inspectionWork admitted)) $
         mapCallInspection (\outcome -> case outcome of
           CompleteInspection values -> do
@@ -2872,10 +3269,10 @@ occurrenceSupport work = case work of
 retainOccurrence :: Monad m => Int -> [Int] -> Inspection -> Evaluation m Inspection
 retainOccurrence origin support wrapped@(CallInspection _ _) =
   mapCallInspection (retainOccurrence origin support) wrapped
-retainOccurrence origin support result = pure (case result of
+retainOccurrence origin support result = pure (carryInspectionProducer result (case result of
   CompleteInspection _ -> result
   StoppedInspection _ -> StoppedInspection (SavedLookup (BindingOccurrence origin support (inspectionWork result)) emptyEnvironment)
-  MixedInspection values _ -> MixedInspection values (SavedLookup (BindingOccurrence origin support (inspectionWork result)) emptyEnvironment))
+  MixedInspection values _ -> MixedInspection values (SavedLookup (BindingOccurrence origin support (inspectionWork result)) emptyEnvironment)))
 
 resolveWork :: Environment -> Work -> Work
 resolveWork scope work = case work of
@@ -2883,6 +3280,7 @@ resolveWork scope work = case work of
     Just values -> alternativeWork (map (Evaluated . resolve scope) values)
     Nothing -> BindingOccurrence origin support (resolveWork scope target)
   Evaluated value -> Evaluated (resolve scope value)
+  StrictOperands operands target -> StrictOperands [(resolveWork scope proof,resolveWork scope snapshot) | (proof,snapshot) <- operands] (resolveWork scope target)
   Application function argument -> Application (resolveWork scope function) (resolveWork scope argument)
   Alternatives alternatives -> Alternatives (map (resolveWork scope) alternatives)
   ConstructCloud members -> ConstructCloud (map (resolveWork scope) members)
@@ -2900,6 +3298,7 @@ workValues :: Work -> [Value]
 workValues work = case work of
   BindingOccurrence _ _ target -> workValues target
   Evaluated value -> [value]
+  StrictOperands operands target -> concatMap workValues (strictSourcePrerequisites operands target ++ [target])
   Application function argument -> workValues function ++ workValues argument
   Alternatives alternatives -> concatMap workValues alternatives
   ConstructCloud members -> concatMap workValues members
@@ -2916,7 +3315,24 @@ workValues work = case work of
   Deferred expression captured -> environmentValues (usedCapture (Core.Choice []) expression captured)
 
 attachInspection :: Monad m => Environment -> Inspection -> Evaluation m Inspection
-attachInspection scope result = case result of
+attachInspection scope result = do
+  outcome <- attachInspectionBare scope result
+  pure (case inspectionProducer result of
+    Nothing -> outcome
+    Just (ProducerEvidence proof) -> case inspectionProducer outcome of
+      Just (ProducerEvidence progressed) ->
+        -- Preserve only the old availability floor, not the old producer tree.
+        -- Newly resumed bodies supply their own roles; unchanged attachments
+        -- below retain their exact existing record without another wrapper.
+        let prerequisites = strictPrerequisites (scopedWork scope proof)
+            combined = StrictOperands
+              ([(Alternatives [],operand) | operand <- prerequisites]
+                ++ [(progressed,Evaluated (Cloud []))]) (inspectionWork outcome)
+        in setInspectionProducer (ProducerEvidence combined) outcome
+      Nothing -> setInspectionProducer (ProducerEvidence (scopedWork scope proof)) outcome)
+
+attachInspectionBare :: Monad m => Environment -> Inspection -> Evaluation m Inspection
+attachInspectionBare scope result = case result of
   CallInspection worlds target -> do
     specialized <- filterM (fmap (not . null) . admit scope) worlds
     attachInspection scope target >>= withCallWorlds specialized
@@ -2935,7 +3351,12 @@ combineInspection inputs = do
         CompleteInspection [] -> False
         _ -> True) inputs
       required = if null contributing then inputs else contributing
-  pure (setCallWorlds (if null required then [Cloud []] else concatMap callWorlds required) result)
+  let outcome = setCallWorlds (if null required then [Cloud []] else concatMap callWorlds required) result
+      evidence = alternativeWork [producerWork input | input <- inputs]
+      hasProducer input = case inspectionProducer input of Just _ -> True; Nothing -> False
+  pure (if any hasProducer inputs
+    then setInspectionProducer (ProducerEvidence evidence) outcome
+    else outcome)
   where
   combineOutcomes results = do
     values <- literalUnique (concatMap knownValues results)
@@ -2957,6 +3378,7 @@ workBinderNames :: Work -> [String]
 workBinderNames work = case work of
   BindingOccurrence _ _ target -> workBinderNames target
   Evaluated value -> valueNames value
+  StrictOperands operands target -> concat [workBinderNames proof ++ workBinderNames snapshot | (proof,snapshot) <- operands] ++ workBinderNames target
   Application f x -> workBinderNames f ++ workBinderNames x
   Alternatives xs -> concatMap workBinderNames xs
   ConstructCloud xs -> concatMap workBinderNames xs
@@ -3017,6 +3439,7 @@ prepareSourceSharing work = State.modify' (\state -> state
     occurrences node = case node of
       BindingOccurrence origin _ target -> (origin,target) : occurrences target
       Evaluated value -> valueOccurrences value
+      StrictOperands operands target -> concatMap occurrences (strictSourcePrerequisites operands target ++ [target])
       Application f x -> occurrences f ++ occurrences x
       Alternatives members -> concatMap occurrences members
       ConstructCloud members -> concatMap occurrences members
@@ -3115,6 +3538,7 @@ reconstructionWork inherited work = do
           stripped = if null retained then envDelete ApplicationContexts saved
             else envPending ApplicationContexts (ConstructCloud retained) saved
       Scoped stripped <$> reconstructionWork (List.nub (inherited ++ contexts)) target
+    StrictOperands operands target -> StrictOperands <$> mapM (\(proof,snapshot) -> (,) <$> recur proof <*> recur snapshot) operands <*> recur target
     Application function argument -> Application <$> recur function <*> recur argument
     Alternatives members -> Alternatives <$> mapM recur members
     ConstructCloud members -> ConstructCloud <$> mapM recur members
@@ -3177,6 +3601,12 @@ reconstructLookupInAction bindings (SavedLookup originalWork scope) = do
               Nothing -> emit occupied target operands
       (Evaluated _,value:remaining) -> do
         source <- sourceIn occupied value
+        pure (source,remaining)
+      (StrictOperands prerequisites target,_) -> do
+        (arguments,afterArguments) <- emitMany occupied
+          (strictSourcePrerequisites prerequisites target) operands
+        (body,remaining) <- emit occupied target afterArguments
+        source <- strictSource occupied arguments body
         pure (source,remaining)
       (Application function argument,_) -> do
         (functionSource,afterFunction) <- emit occupied function operands
@@ -3544,6 +3974,8 @@ bindDeclarationsFrom initial priorNames declarations = do
               support = List.nub (dependencies ++ occurrenceSupport (inspectionWork result)
                 ++ concatMap occurrenceSupport earlier)
               stored = case withoutCallWorlds result of
+                CompleteInspection _ | Just target <- negativeRecheck result, null earlier ->
+                  envPending (Source [name]) (BindingOccurrence origin support target) required
                 CompleteInspection _ | not (any pending earlier) -> required
                 _ -> envPending (Source [name]) (BindingOccurrence origin support
                   (alternativeWork (earlier ++ [inspectionWork result]))) required
@@ -4360,6 +4792,10 @@ sourceWork occupied work = do
           references <- sourceOccurrences <$> State.get
           maybe (recur target) pure (Map.lookup origin references)
     Evaluated value -> sourceIn occupied value
+    StrictOperands operands target -> do
+      body <- recur target
+      arguments <- mapM recur (strictSourcePrerequisites operands target)
+      strictSource occupied arguments body
     Application f x -> Syntax.Apply <$> recur f <*> recur x
     Alternatives xs -> Syntax.Select . Syntax.Choice <$> mapM recur xs
     ConstructCloud xs -> Syntax.Choice <$> mapM recur xs
@@ -6163,10 +6599,10 @@ admitEquation scope (NegativeEquation left right) = admit scope (Restricted [(le
 retainOwned :: Monad m => [LeafRequirement] -> Inspection -> Evaluation m Inspection
 retainOwned [] result = pure result
 retainOwned facts wrapped@(CallInspection _ _) = mapCallInspection (retainOwned facts) wrapped
-retainOwned facts result = pure (case result of
+retainOwned facts result = pure (carryInspectionProducer result (case result of
   CompleteInspection values -> CompleteInspection (map (ownedGuard facts) values)
   StoppedInspection saved -> StoppedInspection (retain saved)
-  MixedInspection values saved -> MixedInspection (map (ownedGuard facts) values) (retain saved))
+  MixedInspection values saved -> MixedInspection (map (ownedGuard facts) values) (retain saved)))
   where
     retain (SavedLookup work scope) = SavedLookup
       (Guarded work (Evaluated (producedEvidence facts (Cloud [])))) scope
@@ -6174,11 +6610,11 @@ retainOwned facts result = pure (case result of
 retainProduced :: Monad m => [LeafRequirement] -> Inspection -> Evaluation m Inspection
 retainProduced [] result = pure result
 retainProduced facts wrapped@(CallInspection _ _) = mapCallInspection (retainProduced facts) wrapped
-retainProduced facts result = pure (case result of
+retainProduced facts result = pure (carryInspectionProducer result (case result of
   CompleteInspection values -> CompleteInspection (map (producedEvidence facts) values)
   StoppedInspection (SavedLookup work scope) -> StoppedInspection (SavedLookup (producedWork facts work) scope)
   MixedInspection values (SavedLookup work scope) -> MixedInspection
-    (map (producedEvidence facts) values) (SavedLookup (producedWork facts work) scope))
+    (map (producedEvidence facts) values) (SavedLookup (producedWork facts work) scope)))
 
 
 restrictionsOf :: Value -> [(Value, Value)]
